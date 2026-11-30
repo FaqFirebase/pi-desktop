@@ -564,18 +564,24 @@ export function buildPiArgs(options: PiStartOptions): string[] {
     args.push(NO_SESSION_FLAG)
   }
 
-  if (options.provider) {
+  // A session that already exists keeps the model and effort it recorded. The
+  // engine restores them itself, and a flag here would replace them with
+  // whatever the user last picked in some other session.
+  const opensExistingSession = Boolean(
+    options.sessionPath || options.forkSessionPath || (options.continueSession && !options.noSession)
+  )
+
+  if (options.provider && !opensExistingSession) {
     args.push(PROVIDER_FLAG, options.provider)
   }
 
-  if (options.model) {
+  if (options.model && !opensExistingSession) {
     args.push(MODEL_FLAG, options.model)
   }
 
   if (
     options.defaultThinkingLevel &&
-    !options.sessionPath && !options.forkSessionPath &&
-    !(options.continueSession && !options.noSession) &&
+    !opensExistingSession &&
     !options.args?.some((arg) => arg === '--thinking' || arg.startsWith('--thinking='))
   ) {
     args.push('--thinking', options.defaultThinkingLevel)

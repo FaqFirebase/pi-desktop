@@ -84,8 +84,9 @@ export function applyResumePreference(options: PiStartOptions, settings: AppSett
 
 /**
  * Fill in the model the user last chose in the GUI wherever the caller named
- * none. Every start needs it: an engine started without one runs its own
- * default model, which may be one the user cannot use.
+ * none. Every start carries it: an engine started without one runs its own
+ * default model, which may be one the user cannot use. buildPiArgs leaves it
+ * out for a session that already exists, which keeps its own model.
  */
 export function applyModelDefaults(options: PiStartOptions, settings: AppSettings): PiStartOptions {
   return {

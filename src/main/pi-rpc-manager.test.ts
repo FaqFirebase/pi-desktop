@@ -103,6 +103,18 @@ test('remembered reasoning never overrides a resumed or forked session', () => {
   }
 })
 
+test('the remembered model never overrides a resumed or forked session', () => {
+  for (const binding of [
+    { sessionPath: '/sessions/existing.jsonl' },
+    { forkSessionPath: '/sessions/parent.jsonl' },
+    { continueSession: true },
+  ]) {
+    const args = buildPiArgs({ provider: 'test', model: 'test-model', ...binding })
+    assert.equal(args.includes('--model'), false)
+    assert.equal(args.includes('--provider'), false)
+  }
+})
+
 test('explicit thinking arguments override the saved preference', () => {
   for (const args of [['--thinking', 'low'], ['--thinking=low']]) {
     assert.deepEqual(buildPiArgs({ defaultThinkingLevel: 'high', args }), ['--mode', 'rpc', ...args])

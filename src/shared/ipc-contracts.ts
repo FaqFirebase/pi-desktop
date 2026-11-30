@@ -469,6 +469,7 @@ export interface GitConveyorPullRequestResult {
 
 export interface PiStartOptions {
   cwd?: string
+  /** Model and provider for fresh sessions only; never override a resumed session. */
   model?: string
   provider?: string
   /** Saved effort for fresh sessions only; never overrides a resumed session. */
