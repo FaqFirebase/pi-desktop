@@ -533,6 +533,28 @@ test('pickWorkspace on a fresh manager creates the first workspace without activ
   }
 })
 
+test('an extension status change keeps the runtime recency stamp, a real change moves it', async (t) => {
+  await withBridge(async (h) => {
+    const context = await h.invoke(QUICK_CHAT_CHANNELS.context) as QuickChatContext
+    const stampBefore = context.runtimeUpdatedAt[h.beta.runtimeId]
+    const laterMs = stampBefore + 60_000
+    t.mock.method(Date, 'now', () => laterMs)
+    const lastStamp = (): number | undefined => {
+      const update = h.updates.filter((u) => u.type === 'runtimes').at(-1)
+      return update?.type === 'runtimes' ? update.updatedAt[h.beta.runtimeId] : undefined
+    }
+
+    h.updates.length = 0
+    h.wm.getSessionRuntimeManager(h.beta.runtimeId)!.emit('extension_ui_request', {
+      type: 'extension_ui_request', id: 'status-usage', method: 'setStatus', statusKey: 'usage', statusText: '5h 6%',
+    })
+    assert.equal(lastStamp(), stampBefore, 'a status line change is not activity')
+
+    h.wm.setSessionRuntimeActivity(h.beta.runtimeId, 'working')
+    assert.equal(lastStamp(), laterMs, 'an activity change is')
+  })
+})
+
 test('runtimes and visibility updates reach the popup for any runtime change', async () => {
   await withBridge(async (h) => {
     await h.invoke(QUICK_CHAT_CHANNELS.context)

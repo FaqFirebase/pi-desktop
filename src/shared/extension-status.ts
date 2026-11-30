@@ -11,6 +11,20 @@ export type ExtensionStatuses = Readonly<Record<string, string>>
 /** The key an engine's setStatus request falls under when it names none. */
 export const DEFAULT_EXTENSION_STATUS_KEY = 'default'
 
+const EXTENSION_STATUSES_FIELD = 'extensionStatuses'
+
+/** true when two runtime snapshots differ in their extension statuses and nothing else */
+export function differsInExtensionStatusesOnly<Snapshot extends { extensionStatuses?: ExtensionStatuses }>(
+  previous: Snapshot,
+  next: Snapshot,
+): boolean {
+  if (previous.extensionStatuses === next.extensionStatuses) return false
+  const before: Record<string, unknown> = previous
+  const after: Record<string, unknown> = next
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .every((field) => field === EXTENSION_STATUSES_FIELD || Object.is(before[field], after[field]))
+}
+
 /**
  * Apply one setStatus request: a string sets the key, anything else clears it
  * (the engine sends no text to clear). Returns `statuses` itself when nothing

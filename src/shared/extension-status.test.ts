@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyExtensionStatus, DEFAULT_EXTENSION_STATUS_KEY } from './extension-status'
+import { applyExtensionStatus, DEFAULT_EXTENSION_STATUS_KEY, differsInExtensionStatusesOnly, type ExtensionStatuses } from './extension-status'
+
+test('two snapshots differ in statuses only when every other field is the same', () => {
+  type Snapshot = { runtimeId: string; activity: string | null; extensionStatuses?: ExtensionStatuses }
+  const snapshot: Snapshot = { runtimeId: 'rt-1', activity: null, extensionStatuses: { usage: '5h 6%' } }
+  assert.equal(differsInExtensionStatusesOnly(snapshot, { ...snapshot, extensionStatuses: { usage: '5h 7%' } }), true)
+  const withoutStatuses: Snapshot = { runtimeId: snapshot.runtimeId, activity: snapshot.activity }
+  assert.equal(differsInExtensionStatusesOnly(snapshot, withoutStatuses), true, 'the last status was cleared')
+  assert.equal(differsInExtensionStatusesOnly(snapshot, { ...snapshot }), false, 'nothing changed')
+  assert.equal(
+    differsInExtensionStatusesOnly(snapshot, { ...snapshot, activity: 'working', extensionStatuses: {} }),
+    false,
+    'another field changed too'
+  )
+})
 
 test('a status text sets its key and leaves the other keys alone', () => {
   const first = applyExtensionStatus(undefined, 'usage', '5h 35%')

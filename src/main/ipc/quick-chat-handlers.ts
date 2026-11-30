@@ -6,6 +6,7 @@ import { QUICK_CHAT_CHANNELS } from '../../shared/quick-chat'
 import { IPC_CHANNELS, isRuntimeBusy, promptRefusal, type ModelInfo, type PiExtensionUiRequest, type PiResponseEvent, type PiRpcEvent, type PromptImage, type SessionRuntimeInfo, type UserThemeRecord, type Workspace } from '../../shared/ipc-contracts'
 import { buildPlanningPrompt } from '../../shared/planning-prompt'
 import { pathsEqual } from '../../shared/path-compare'
+import { differsInExtensionStatusesOnly } from '../../shared/extension-status'
 import { t } from '../../shared/i18n'
 import { getConfiguredEngineKind, type PiRpcManager } from '../pi-rpc-manager'
 import type { PiEventRouter, PiEventRouterDeps } from '../pi-event-router'
@@ -108,6 +109,7 @@ export function createQuickChatHandlers(
   const listSessions = createListSessions(wm, () => ctx.pinnedSessions.getAll())
   // Recency per runtime for the popup's recent-task order; wall clock is enough for ordering.
   const runtimeUpdatedAt = new Map<string, number>()
+  const lastRuntimeSnapshots = new Map<string, SessionRuntimeInfo>()
   for (const runtime of wm.getSessionRuntimes()) stampRuntime(runtime)
 
   function send(update: QuickChatUpdate): void {
@@ -120,14 +122,23 @@ export function createQuickChatHandlers(
   }
 
   function stampRuntime(runtime: SessionRuntimeInfo): void {
+    const previous = lastRuntimeSnapshots.get(runtime.runtimeId)
+    lastRuntimeSnapshots.set(runtime.runtimeId, runtime)
+    // a status line change is not activity, so it keeps the recent-task order
+    if (previous && differsInExtensionStatusesOnly(previous, runtime)) return
     runtimeUpdatedAt.set(runtime.runtimeId, Date.now())
+  }
+
+  function forgetRuntimeStamp(runtimeId: string): void {
+    runtimeUpdatedAt.delete(runtimeId)
+    lastRuntimeSnapshots.delete(runtimeId)
   }
 
   function emitRuntimes(): void {
     const runtimes = wm.getSessionRuntimes()
     const live = new Set(runtimes.map((runtime) => runtime.runtimeId))
     for (const id of runtimeUpdatedAt.keys()) {
-      if (!live.has(id)) runtimeUpdatedAt.delete(id)
+      if (!live.has(id)) forgetRuntimeStamp(id)
     }
     for (const ids of [popupOpened, popupPrompted]) {
       for (const id of ids) if (!live.has(id)) ids.delete(id)
@@ -255,7 +266,7 @@ export function createQuickChatHandlers(
 
   wm.onSessionRuntime((runtime) => {
     if (runtime.closed) {
-      runtimeUpdatedAt.delete(runtime.runtimeId)
+      forgetRuntimeStamp(runtime.runtimeId)
       if (createdRuntimeId === runtime.runtimeId) createdRuntimeId = null
     } else stampRuntime(runtime)
     emitRuntimes()
