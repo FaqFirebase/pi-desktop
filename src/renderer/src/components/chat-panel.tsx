@@ -27,6 +27,8 @@ import { ReviewRail } from './review-rail'
 import { groupToolMessages, prepareChatMessages } from '../message-grouping'
 import { latestNextSteps } from '../next-steps'
 import { NextStepsBar } from './next-steps-bar'
+import { ContinueTurnButton } from './continue-turn-button'
+import { latestTurnStopped } from '../../../shared/continue-turn'
 import { PermissionModeRestartNotice } from './permission-mode-restart-notice'
 import { NowContext } from '../utils/relative-time'
 import { FileTree, FileSearch, FilePreview } from './file-tree'
@@ -141,6 +143,7 @@ export function ChatPanel(): React.JSX.Element {
     [messages, t, isStreaming]
   )
   const nextSteps = useMemo(() => latestNextSteps(messages), [messages])
+  const turnStopped = useMemo(() => latestTurnStopped(messages), [messages])
 
   const handleRetry = useCallback(async (messageId: string) => {
     // Read from the store so this callback stays referentially stable, keeping
@@ -426,6 +429,7 @@ export function ChatPanel(): React.JSX.Element {
                                 />
                               )
                             )}
+                            {!isStreaming && turnStopped && <ContinueTurnButton />}
                             {!isStreaming && <NextStepsBar steps={nextSteps} />}
                             {isStreaming && (
                               <StreamingBubble

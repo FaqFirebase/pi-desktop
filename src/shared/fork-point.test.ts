@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { forkPointForUserMessage, normalizeForkMessages, type ForkPoint } from './fork-point'
+import { PI_CONTINUE_PROMPT } from './continue-turn'
 import { PLANNING_PREAMBLE_OPENING, PLANNING_PREAMBLE_SENTINEL } from './session-preview'
 
 test('returns [] for non-array input', () => {
@@ -59,4 +60,12 @@ test('forkPointForUserMessage refuses when the session does not hold the message
   assert.equal(forkPointForUserMessage(chat, 'u2', [{ entryId: 'e1', text: 'first' }]), null)
   assert.equal(forkPointForUserMessage(chat, 'u1', [{ entryId: 'e1', text: 'first' }]), null)
   assert.equal(forkPointForUserMessage(chat, 'u1', []), null)
+})
+
+test('drops the Pi continue prompt, which the chat hides', () => {
+  const r = normalizeForkMessages([
+    { entryId: 'a1', text: 'fix the bug' },
+    { entryId: 'b2', text: PI_CONTINUE_PROMPT },
+  ])
+  assert.deepEqual(r, [{ entryId: 'a1', text: 'fix the bug' }] satisfies ForkPoint[])
 })

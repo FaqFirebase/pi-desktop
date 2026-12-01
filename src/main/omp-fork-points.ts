@@ -3,6 +3,7 @@ import { stat } from 'fs/promises'
 import { createInterface } from 'readline'
 import type { ForkPoint } from '../shared/fork-point'
 import { isUserMessageRecord, userMessageText } from './session-metadata'
+import { isHiddenUserMessage } from '../shared/continue-turn'
 
 /**
  * Fork-point discovery for OMP sessions.
@@ -38,7 +39,8 @@ export function forkPointFromLine(line: string): ForkPoint | null {
   const id = (record as { id?: unknown }).id
   if (typeof id !== 'string' || id.length === 0) return null
   const text = userMessageText(record)
-  if (text === null) return null
+  // The chat hides continue prompts, so they are no fork points either.
+  if (text === null || isHiddenUserMessage(record.message, text)) return null
   return { entryId: id, text }
 }
 

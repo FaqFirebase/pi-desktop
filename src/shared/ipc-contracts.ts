@@ -29,6 +29,7 @@ export const IPC_CHANNELS = {
   PI_STEER: 'pi:steer',
   PI_FOLLOW_UP: 'pi:follow-up',
   PI_ABORT: 'pi:abort',
+  PI_CONTINUE: 'pi:continue',
   PI_BASH: 'pi:bash',
   PI_ABORT_BASH: 'pi:abort-bash',
 

@@ -75,6 +75,10 @@
       "placeholderNotRunning": "Агент {{agent}} не запущен…",
       "placeholderQueue": "Сообщение в очередь — Ctrl+Enter отправит сразу"
     },
+    "continueTurn": {
+      "hint": "Продолжить остановленный ход (или отправьте . или c)",
+      "label": "Продолжить"
+    },
     "council": {
       "planWithCouncil": "Планирование с советом",
       "startEngineFirst": "Запустите Pi/OMP для планирования с советом"
@@ -749,6 +753,7 @@
       "nodeNotFound": "Исполняемый файл Node не найден по определённому пути:\n  {{node}}\n\nДля запуска Pi через .js нужен Node. Установите Node с https://nodejs.org или задайте путь к нему в переменной окружения NODE.",
       "noManagerForWorkspace": "Нет менеджера Pi для проекта",
       "notFound": "Исполняемый файл Pi не найден. Проверены PATH оболочки входа, глобальный префикс npm, менеджеры версий Node (nvm, fnm, volta, asdf, mise, nodenv, n) и стандартные папки установки.\n\n{{installHint}}\n\nУже установлен? Укажите полный путь к cli.js Pi в {{settingsHint}}.",
+      "nothingToContinue": "Пока нечего продолжать: в этом сеансе нет сообщений.",
       "processExited": "Процесс Pi завершён",
       "processKilled": "Процесс Pi принудительно завершён",
       "processNotRunning": "Процесс Pi не запущен",

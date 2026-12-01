@@ -5,6 +5,7 @@ import { applyUiFont } from './utils/ui-font'
 import { t } from '../../shared/i18n'
 import { agentEngineLabel, DEFAULT_AGENT_ENGINE_LABEL } from '../../shared/agent-engine-label'
 import { buildPlanningPrompt } from '../../shared/planning-prompt'
+import { isContinueShortcut } from '../../shared/continue-turn'
 import { composePrompt } from './utils/compose-prompt'
 import { firstQueued, withQueued, withoutQueued, withoutChats, type SendQueueHold, type SendQueueHolds, type SendQueues } from './send-queue'
 import { withEditorTerminal, withoutEditorTerminal } from './editor-terminal-state'
@@ -607,6 +608,8 @@ interface AppActions {
   sendPrompt: (message: string, options?: { images?: PromptImage[]; attachments?: DisplayAttachment[] }) => Promise<void>
   sendSteer: (message: string) => Promise<void>
   sendFollowUp: (message: string) => Promise<void>
+  /** Continue the previous turn without a new user message. */
+  continueTurn: () => Promise<void>
   runCouncil: (request: string) => Promise<void>
   approveCouncilPlan: () => Promise<void>
   reviseCouncilPlan: (feedback: string) => Promise<void>
@@ -1098,6 +1101,47 @@ async function endTurnUnlessRunning(
 ): Promise<void> {
   const state = await window.piDesktop.session.getState()
   if (isCurrent() && agentRunStarts === runsAtSend && reportsNoAgentRun(state)) endTurnWithoutAgent(set, get)
+}
+
+/**
+ * A stopped runtime starts on the first send: the bound session when the chat
+ * shows one, otherwise a new session for the empty chat. False when it did not
+ * start. Callers check piStatus first, so a send to a running runtime goes
+ * out with no extra await.
+ */
+async function startStoppedRuntime(get: () => AppState & AppActions): Promise<boolean> {
+  await get().startPi()
+  return get().piStatus === 'running'
+}
+
+/**
+ * Send a command that starts an agent turn and settle the turn when its answer
+ * says no turn runs. `outcomeEvent`: the engine reports the outcome as a
+ * prompt_result event instead (see the event below).
+ */
+async function sendTurnCommand(
+  set: ZustandSet,
+  get: () => AppState & AppActions,
+  send: () => Promise<unknown>,
+  outcomeEvent: boolean
+): Promise<void> {
+  const gen = sessionLoadGeneration
+  const workspaceId = get().activeWorkspace?.id
+  // The answer belongs to the chat the command was sent from.
+  const isCurrent = (): boolean => gen === sessionLoadGeneration && workspaceId === get().activeWorkspace?.id
+  const runsAtSend = agentRunStarts
+  // Set before the command goes out: OMP can report the outcome before its answer.
+  latestPrompt = { generation: gen, runsAtSend }
+  const response = await send()
+  if (!isCurrent()) return
+  // None of these answers starts a turn, so no agent_end will end the stream.
+  const refusal = promptRefusal(response)
+  if (refusal) endTurnWithoutAgent(set, get, refusal.reason)
+  // OMP answers a local slash command (`/context`) in the response itself.
+  else if (promptRanWithoutAgent(response)) endTurnWithoutAgent(set, get)
+  else if (agentRunStarts === runsAtSend && !outcomeEvent) {
+    await endTurnUnlessRunning(set, get, isCurrent, runsAtSend)
+  }
 }
 
 // Keeps the refusal line's React key stable across history loads.
@@ -1766,12 +1810,11 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     }
     if (trimmed.startsWith('/workflows run ')) get().setWorkflowPanelOpen(true)
 
-    // A stopped runtime starts on the first prompt: the bound session when
-    // the chat shows one, otherwise a new session for the empty chat.
-    if (get().piStatus !== 'running') {
-      await get().startPi()
-      if (get().piStatus !== 'running') return
+    if (!options?.images?.length && isContinueShortcut(message)) {
+      await get().continueTurn()
+      return
     }
+    if (get().piStatus !== 'running' && !(await startStoppedRuntime(get))) return
     releaseInterruptedSendQueue(set, get().activeSessionRuntimeId)
 
     const { sessionState, settings } = get()
@@ -1812,24 +1855,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         // Record the text actually sent (plan mode wraps it), not the text
         // displayed — Pi's message_start echo carries the sent form.
         recordLocalEcho(prompt)
-        const gen = sessionLoadGeneration
-        const workspaceId = get().activeWorkspace?.id
-        // The answer belongs to the chat the prompt was sent from.
-        const isCurrent = (): boolean => gen === sessionLoadGeneration && workspaceId === get().activeWorkspace?.id
-        const runsAtSend = agentRunStarts
-        // Set before the prompt goes out: OMP can report the outcome before its answer.
-        latestPrompt = { generation: gen, runsAtSend }
-        const response = await window.piDesktop.commands.prompt(prompt, options)
-        if (!isCurrent()) return
-        // None of these answers starts a turn, so no agent_end will end the stream.
-        const refusal = promptRefusal(response)
-        if (refusal) endTurnWithoutAgent(set, get, refusal.reason)
-        // OMP answers a local slash command (`/context`) in the response itself.
-        else if (promptRanWithoutAgent(response)) endTurnWithoutAgent(set, get)
-        // OMP's prompt_result settles a prompt that runs no turn (see the event below).
-        else if (agentRunStarts === runsAtSend && !reportsPromptOutcome(get().piEngine)) {
-          await endTurnUnlessRunning(set, get, isCurrent, runsAtSend)
-        }
+        await sendTurnCommand(set, get, () => window.piDesktop.commands.prompt(prompt, options), reportsPromptOutcome(get().piEngine))
       }
     } catch (err) {
       get().addMessage({
@@ -1870,6 +1896,31 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         content: t('store.messages.followUpError', { detail: err instanceof Error ? err.message : String(err) }),
         timestamp: Date.now(),
       })
+    }
+  },
+
+  continueTurn: async () => {
+    if (get().piStatus !== 'running' && !(await startStoppedRuntime(get))) return
+    const { isStreaming, activeSessionRuntimeId } = get()
+    if (isStreaming) {
+      // Continuing a running turn stops it first, as the Stop button does: its
+      // end must not send the next queued message.
+      holdSendQueue(set, activeSessionRuntimeId, 'interrupted')
+    } else {
+      releaseInterruptedSendQueue(set, activeSessionRuntimeId)
+      set({ isStreaming: true, streamingContent: '', streamingThinking: '', streamingToolCalls: new Map() })
+    }
+    try {
+      // OMP sends no prompt_result for resume, and Pi none at all.
+      await sendTurnCommand(set, get, () => window.piDesktop.commands.continueTurn(), false)
+    } catch (err) {
+      get().addMessage({
+        id: generateId(),
+        role: 'system',
+        content: t('store.messages.error', { detail: formatIpcError(err) }),
+        timestamp: Date.now(),
+      })
+      if (!isStreaming) set({ isStreaming: false })
     }
   },
 

@@ -1,6 +1,7 @@
 import { t } from '../../shared/i18n'
 import { isStoppedAnswer } from '../../shared/stopped-answer'
 import { isImportedMessage } from '../../shared/chat-import'
+import { isHiddenUserMessage } from '../../shared/continue-turn'
 import { splitClaudeCliMarkers } from './claude-cli-markers'
 
 export interface DisplayAttachment {
@@ -111,10 +112,12 @@ export function parseAgentMessage(msg: unknown): DisplayMessage | null {
   const role = m.role as string
 
   if (role === 'user') {
+    const content = extractTextContent(m.content)
+    if (isHiddenUserMessage(m, content)) return null
     return {
       id: String(m.id ?? generateFallbackId()),
       role: 'user',
-      content: extractTextContent(m.content),
+      content,
       timestamp: parseTimestamp(m.timestamp),
       attachments: extractImageAttachments(m.content),
     }

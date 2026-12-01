@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseAgentMessage } from './message-parsing'
+import { PI_CONTINUE_PROMPT } from '../../shared/continue-turn'
 import { IMPORTED_MESSAGE_API, IMPORTED_MESSAGE_MODEL, IMPORTED_MESSAGE_PROVIDER } from '../../shared/chat-import'
 
 test('parses user image blocks into named attachments', () => {
@@ -103,4 +104,10 @@ test('imported assistant messages have no model', () => {
   })
   assert.equal(parsed?.content, 'from an imported chat')
   assert.equal(parsed?.model, undefined)
+})
+
+test('hides the Pi continue prompt and OMP synthetic user messages', () => {
+  assert.equal(parseAgentMessage({ role: 'user', content: [{ type: 'text', text: PI_CONTINUE_PROMPT }] }), null)
+  assert.equal(parseAgentMessage({ role: 'user', content: 'Go on.', synthetic: true }), null)
+  assert.equal(parseAgentMessage({ role: 'user', content: 'Go on.' })?.content, 'Go on.')
 })

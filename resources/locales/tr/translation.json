@@ -75,6 +75,10 @@
       "placeholderNotRunning": "{{agent}} ajanı çalışmıyor...",
       "placeholderQueue": "Kuyruğa mesaj eklemek için yaz — Ctrl+Enter hemen gönderir"
     },
+    "continueTurn": {
+      "hint": "Durdurulan turu sürdür (veya . ya da c gönder)",
+      "label": "Devam et"
+    },
     "council": {
       "planWithCouncil": "Konseyle planla",
       "startEngineFirst": "Konseyle planlamadan önce Pi/OMP'yi başlatın"
@@ -721,6 +725,7 @@
       "nodeNotFound": "Çözümlenen yolda Node çalıştırılabilir dosyası bulunamadı:\n  {{node}}\n\nPi'nin .js giriş noktası Node gerektirir. Node'u https://nodejs.org adresinden kurun ya da NODE ortam değişkenini Node çalıştırılabilir dosyasının yoluna ayarlayın.",
       "noManagerForWorkspace": "Çalışma alanı için Pi yöneticisi yok",
       "notFound": "Pi çalıştırılabilir dosyası bulunamadı. Giriş kabuğunun PATH'i, npm'in global öneki, Node sürüm yöneticileri (nvm, fnm, volta, asdf, mise, nodenv, n) ve yaygın kurulum konumları tarandı.\n\n{{installHint}}\n\nZaten kurulu mu? Pi'nin cli.js dosyasının tam yolunu {{settingsHint}} içinde ayarlayın.",
+      "nothingToContinue": "Henüz devam edilecek bir şey yok: bu oturumda mesaj yok.",
       "processExited": "Pi süreci sonlandı",
       "processKilled": "Pi süreci öldürüldü",
       "processNotRunning": "Pi süreci çalışmıyor",
