@@ -588,3 +588,24 @@ export function buildOpenPathMenuItems(resolvePath: () => Promise<string | null>
     { id: 'show-in-folder', label: t('openPath.showInFolder'), icon: <FolderOpen size={14} />, action: run('reveal') },
   ]
 }
+
+/**
+ * "Copy Path" (relative to the project root) and "Copy Absolute Path" for a
+ * file, read when an item is picked; a null path copies nothing. Without
+ * `resolveRelativePath` (a file outside the project) only the absolute item shows.
+ */
+export function buildCopyPathMenuItems(
+  resolveAbsolutePath: () => Promise<string | null>,
+  resolveRelativePath?: () => Promise<string | null>
+): ContextMenuItem[] {
+  const copy = (resolve: () => Promise<string | null>) => async (): Promise<void> => {
+    const path = await resolve()
+    if (path) await navigator.clipboard.writeText(path)
+  }
+  return [
+    ...(resolveRelativePath
+      ? [{ id: 'copy-path', label: t('contextMenu.copyPath'), icon: <Copy size={14} />, action: copy(resolveRelativePath) }]
+      : []),
+    { id: 'copy-absolute-path', label: t('contextMenu.copyAbsolutePath'), icon: <Copy size={14} />, action: copy(resolveAbsolutePath) },
+  ]
+}

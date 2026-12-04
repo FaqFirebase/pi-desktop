@@ -3,11 +3,23 @@ import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import 'katex/dist/katex.min.css'
-import { useContextMenu, buildCodeBlockContextMenu, buildLinkContextMenu, buildOpenPathMenuItems } from './context-menu'
+import {
+  useContextMenu,
+  buildCodeBlockContextMenu,
+  buildCopyPathMenuItems,
+  buildLinkContextMenu,
+  buildOpenPathMenuItems,
+} from './context-menu'
 import { CopyButton } from './copy-button'
 import { LineNumberedCode } from './line-numbered-code'
 import { splitReadTruncationNote } from '../message-grouping'
-import { looksLikeFilePath, openFileFromChat, resolveChatFileTarget } from './chat-file-link'
+import {
+  chatFileReferenceScope,
+  openFileFromChat,
+  resolveChatFileAbsolutePath,
+  resolveChatFileRelativePath,
+  resolveChatFileTarget,
+} from './chat-file-link'
 import { ErrorBoundary } from './error-boundary'
 import { useAppStore } from '../store'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
@@ -110,10 +122,13 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
       }
 
       const inlineText = typeof children === 'string' ? children : ''
+      const fileScope = view ? null : chatFileReferenceScope(inlineText)
+      const menuDivider = (id: string) => ({ id, label: '', divider: true, action: () => {} })
 
-      // Inline code that reads like a real filename opens in the editor;
-      // everything else (keywords, function names, literals) copies on click.
-      if (!view && looksLikeFilePath(inlineText)) {
+      // Inline code that reads like a filename in the project opens in the
+      // editor; everything else (keywords, function names, literals, files
+      // outside the project) copies on click.
+      if (fileScope === 'workspace') {
         return (
           <code
             className="chat-file-link"
@@ -123,7 +138,12 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
             onContextMenu={(e) => {
               show(e, [
                 ...buildOpenPathMenuItems(async () => (await resolveChatFileTarget(inlineText))?.path ?? null),
-                { id: 'open-path-divider', label: '', divider: true, action: () => {} },
+                menuDivider('open-path-divider'),
+                ...buildCopyPathMenuItems(
+                  () => resolveChatFileAbsolutePath(inlineText),
+                  () => resolveChatFileRelativePath(inlineText)
+                ),
+                menuDivider('copy-path-divider'),
                 ...buildCodeBlockContextMenu(inlineText),
               ])
             }}
@@ -139,9 +159,14 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
             if (inlineText) navigator.clipboard.writeText(inlineText)
           }}
           onContextMenu={(e) => {
-            if (inlineText && !view) {
-              show(e, buildCodeBlockContextMenu(inlineText))
-            }
+            if (!inlineText || view) return
+            show(e, fileScope === 'outside'
+              ? [
+                  ...buildCopyPathMenuItems(() => resolveChatFileAbsolutePath(inlineText)),
+                  menuDivider('copy-path-divider'),
+                  ...buildCodeBlockContextMenu(inlineText),
+                ]
+              : buildCodeBlockContextMenu(inlineText))
           }}
         >
           {children}
