@@ -12,7 +12,7 @@ import { toFileUrl } from '../../../shared/file-url'
 import { HTML_PREVIEW_PARTITION, PDF_PREVIEW_PARTITION } from '../../../shared/preview-partitions'
 import { CodeEditor } from './code-editor'
 import { MarkdownRenderer } from './markdown-renderer'
-import { isImagePath } from './chat-file-link'
+import { isImagePath } from '../utils/file-reference'
 import { buildOpenPathMenuItems, useContextMenu } from './context-menu'
 import { clsx } from 'clsx'
 import {
