@@ -668,8 +668,10 @@ test('an OMP session subscribes to subagent progress when it starts; a Pi sessio
 test('an OMP runtime in the home directory opts into --allow-home; Pi and other folders do not', async () => {
   await freshDataDir()
   const home = makeTempDir('pi-home-')
-  const savedHome = process.env.HOME
-  process.env.HOME = home
+  // os.homedir() reads USERPROFILE on Windows and HOME elsewhere, so both move.
+  const homeEnvKeys = ['HOME', 'USERPROFILE'] as const
+  const savedHome = new Map(homeEnvKeys.map((key) => [key, process.env[key]]))
+  for (const key of homeEnvKeys) process.env[key] = home
   try {
     await withManager(async (mgr) => {
       const homeWorkspace = await mgr.createWorkspace('Home', home, { activate: false })
@@ -703,8 +705,10 @@ test('an OMP runtime in the home directory opts into --allow-home; Pi and other 
     // An assertion failure above must not leave later tests spawning the OMP
     // override this test installed, so the reset runs on every exit path.
     setPiExecutableOverride(null, 'auto')
-    if (savedHome === undefined) delete process.env.HOME
-    else process.env.HOME = savedHome
+    for (const [key, value] of savedHome) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
   }
 })
 

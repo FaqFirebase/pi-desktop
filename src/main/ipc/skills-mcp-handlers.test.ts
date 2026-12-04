@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { listMcpServers } from './skills-mcp-handlers'
 
-const ISOLATED_ENV_KEYS = ['HOME', 'PI_CODING_AGENT_DIR', 'OMP_PROFILE', 'PI_PROFILE'] as const
+// os.homedir() reads USERPROFILE on Windows and HOME elsewhere, so both move.
+const HOME_ENV_KEYS = ['HOME', 'USERPROFILE'] as const
+const ISOLATED_ENV_KEYS = [...HOME_ENV_KEYS, 'PI_CODING_AGENT_DIR', 'OMP_PROFILE', 'PI_PROFILE'] as const
 
 /** Run `fn` with HOME at a fresh folder and Pi's agent directory moved out of it. */
 async function withRelocatedPiAgentDir(fn: (paths: { home: string; agentDir: string }) => Promise<void>): Promise<void> {
@@ -13,7 +15,7 @@ async function withRelocatedPiAgentDir(fn: (paths: { home: string; agentDir: str
   const saved = new Map(ISOLATED_ENV_KEYS.map((key) => [key, process.env[key]]))
   const home = join(base, 'home')
   const agentDir = join(base, 'relocated-agent')
-  process.env.HOME = home
+  for (const key of HOME_ENV_KEYS) process.env[key] = home
   process.env.PI_CODING_AGENT_DIR = agentDir
   delete process.env.OMP_PROFILE
   delete process.env.PI_PROFILE
