@@ -1,4 +1,5 @@
 import { sidePanelHidesPreview, useAppStore, type PreviewTarget } from '../store'
+import { workspaceRelativePath } from '../utils/workspace-path'
 
 // Image extensions the viewer can render. png/jpg/jpeg/gif/webp/avif/bmp/ico
 // arrive as base64 from readAttachment; svg comes back as text and is rendered
@@ -38,37 +39,32 @@ function isAbsolutePath(normalized: string): boolean {
   return /^(?:[A-Za-z]:\/|\/)/.test(normalized)
 }
 
-// True when a forward-slash-normalized absolute path lives inside the active
-// workspace. Used to keep the preview scoped to the workspace (case-insensitive
-// to be forgiving on Windows).
-function isInsideWorkspace(normalizedAbsolute: string): boolean {
+/** An absolute path relative to the active workspace root; null outside it or with no workspace. */
+function activeWorkspaceRelativePath(absolutePath: string): string | null {
   const root = useAppStore.getState().activeWorkspace?.path
-  if (!root) return false
-  const normRoot = root.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
-  const p = normalizedAbsolute.toLowerCase()
-  return p === normRoot || p.startsWith(normRoot + '/')
+  return root ? workspaceRelativePath(root, absolutePath) : null
 }
 
 /**
  * Heuristic: does this inline-code text read like a file reference (relative or
  * absolute)? Requires path-safe characters ending in a known extension, and
  * rejects function calls / quoted literals so keywords stay non-clickable.
+ * `workspace`: a relative name (resolved by workspace search) or an absolute
+ * path inside the active workspace; such a reference opens in the preview.
+ * `outside`: an absolute path outside it. Null: not a file reference.
  */
-export function looksLikeFilePath(text: string): boolean {
+export function chatFileReferenceScope(text: string): 'workspace' | 'outside' | null {
   const t = text.trim()
-  if (!t || /\s/.test(t)) return false
+  if (!t || /\s/.test(t)) return null
   // Reject function calls, quoted strings, comparisons, globs, etc. (a lone `:`
   // is allowed so Windows drive letters like `C:\…` still qualify).
-  if (/[()"'`=<>|*?{}[\];,!@#$%^&~]/.test(t)) return false
-  if (t.includes('://')) return false // URLs
+  if (/[()"'`=<>|*?{}[\];,!@#$%^&~]/.test(t)) return null
+  if (t.includes('://')) return null // URLs
   const match = /^(?:[A-Za-z]:)?[A-Za-z0-9_.\-/\\]+\.([A-Za-z0-9]+)$/.exec(t)
-  if (!match) return false
-  if (!FILE_EXTENSIONS.has(match[1].toLowerCase())) return false
-  // Absolute paths are only clickable when they resolve inside the workspace;
-  // relative names resolve via workspace search, so they're always fine.
+  if (!match) return null
+  if (!FILE_EXTENSIONS.has(match[1].toLowerCase())) return null
   const normalized = t.replace(/\\/g, '/')
-  if (isAbsolutePath(normalized) && !isInsideWorkspace(normalized)) return false
-  return true
+  return isAbsolutePath(normalized) && activeWorkspaceRelativePath(normalized) === null ? 'outside' : 'workspace'
 }
 
 /**
@@ -110,7 +106,7 @@ export async function resolveChatFileTarget(text: string): Promise<Omit<PreviewT
 
   try {
     if (isAbsolutePath(raw)) {
-      return isInsideWorkspace(raw) ? { name: base, path: original, relativePath: base } : null
+      return activeWorkspaceRelativePath(raw) === null ? null : { name: base, path: original, relativePath: base }
     }
 
     const results = await window.piDesktop.files.search(base)
@@ -125,6 +121,28 @@ export async function resolveChatFileTarget(text: string): Promise<Omit<PreviewT
     // File service unavailable or no active workspace.
     return null
   }
+}
+
+/**
+ * Full path of the file inline-code text refers to: an absolute path as
+ * written (inside the workspace or not), a relative name as workspace search
+ * resolves it. Null when nothing resolves.
+ */
+export async function resolveChatFileAbsolutePath(text: string): Promise<string | null> {
+  const original = text.trim()
+  if (isAbsolutePath(original.replace(/\\/g, '/'))) return original
+  return (await resolveChatFileTarget(original))?.path ?? null
+}
+
+/**
+ * Path of the referenced file relative to the active workspace root, with `/`
+ * separators. Null when it lies outside the workspace or nothing resolves.
+ */
+export async function resolveChatFileRelativePath(text: string): Promise<string | null> {
+  const original = text.trim()
+  const normalized = original.replace(/\\/g, '/')
+  if (isAbsolutePath(normalized)) return activeWorkspaceRelativePath(normalized)
+  return (await resolveChatFileTarget(original))?.relativePath ?? null
 }
 
 /**

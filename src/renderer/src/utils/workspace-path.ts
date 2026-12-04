@@ -22,6 +22,18 @@ export function workspaceRelativeGitPath(repoPath: string, gitPrefix: string): s
   return path.startsWith(directory) ? path.slice(directory.length) : null
 }
 
+/**
+ * Workspace-relative `/` path of an absolute path, or null when it lies outside
+ * the workspace (or is the workspace itself). Case-insensitive, so a Windows path
+ * written with another drive-letter or folder case still matches.
+ */
+export function workspaceRelativePath(workspacePath: string, absolutePath: string): string | null {
+  const root = toPosix(workspacePath).replace(TRAILING_SEPARATORS_RE, '') + POSIX_SEPARATOR
+  const path = toPosix(absolutePath)
+  if (path.length <= root.length || !path.toLowerCase().startsWith(root.toLowerCase())) return null
+  return path.slice(root.length)
+}
+
 /** Absolute path of a workspace-relative `/` path, in the workspace path's own separator style. */
 export function joinWorkspacePath(workspacePath: string, relativePath: string): string {
   const separator = workspacePath.includes(WINDOWS_SEPARATOR) ? WINDOWS_SEPARATOR : POSIX_SEPARATOR

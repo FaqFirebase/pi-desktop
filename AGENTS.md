@@ -591,6 +591,7 @@ Right-click for:
 - Messages: Copy Message, Copy Selection, Add Message (or Selection) to Notes
 - Code blocks: Copy Code Block, Search Selection
 - Links: Open Link, Copy Link
+- File names in chat text: Open in Editor, Open with System App, Show in Folder, Copy Path (relative to the project root, shown only for a file inside the project), Copy Absolute Path. An absolute path outside the project gets Copy Absolute Path only and does not open in the preview
 - Session rows: Open Session, Workflow Runs, Pin/Unpin, Archive/Unarchive, Rename…, Delete…
 - Session tabs: Rename… (active tab only), Close session tab
 - Terminal: Copy, Paste, Select All, Clear
