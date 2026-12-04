@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { listMcpServers } from './skills-mcp-handlers'
+import { fetchCommands, listMcpServers, requestCommandCatalog } from './skills-mcp-handlers'
 
 // os.homedir() reads USERPROFILE on Windows and HOME elsewhere, so both move.
 const HOME_ENV_KEYS = ['HOME', 'USERPROFILE'] as const
@@ -58,4 +58,30 @@ test('listMcpServers under OMP still lists Pi servers from PI_CODING_AGENT_DIR',
 
     assert.deepEqual(names.sort(), ['omp', 'relocated'])
   })
+})
+
+function catalogEngine(engine: 'pi' | 'omp', response: unknown, sent: string[] = []) {
+  return {
+    getEngineKind: () => engine,
+    sendCommand: async (command: Record<string, unknown>) => {
+      sent.push(String(command.type))
+      return response
+    },
+  }
+}
+
+test('requestCommandCatalog asks each engine by its own command name', async () => {
+  const sent: string[] = []
+  const commands = [{ name: 'skill:a', source: 'skill' }]
+  const ok = { success: true, data: { commands } }
+  assert.deepEqual(await requestCommandCatalog(catalogEngine('pi', ok, sent)), commands)
+  assert.deepEqual(await requestCommandCatalog(catalogEngine('omp', ok, sent)), commands)
+  assert.deepEqual(sent, ['get_commands', 'get_available_commands'])
+})
+
+test('requestCommandCatalog throws when the engine sends no list; fetchCommands gives []', async () => {
+  const refused = catalogEngine('pi', { success: false, error: 'session not ready' })
+  await assert.rejects(() => requestCommandCatalog(refused), /session not ready/)
+  await assert.rejects(() => requestCommandCatalog(catalogEngine('pi', null)), /get_commands sent no command list/)
+  assert.deepEqual(await fetchCommands(refused), [])
 })

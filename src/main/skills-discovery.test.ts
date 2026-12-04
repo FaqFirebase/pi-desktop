@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { RPC_SKILL_PATH_PREFIX, type InstalledSkill } from '../shared/ipc-contracts'
-import { listSkills, mergeRpcSkills, parseSkillFrontmatter, readListedSkillFile } from './skills-discovery'
+import { catalogSkills, listSkills, mergeRpcSkills, parseSkillFrontmatter, readListedSkillFile } from './skills-discovery'
 
 const skillMd = (name: string): string => `---\nname: ${name}\ndescription: ${name} does things\n---\n\nBody.\n`
 
@@ -93,6 +93,31 @@ test('listSkills for Pi sees only Pi and .agents roots, recursively', async () =
     const skills = await listSkills(cwd, 'pi', home)
     assert.deepEqual(names(skills), ['alpha', 'nested', 'note', 'proj-pi', 'shared'])
   })
+})
+
+test('listSkills for Pi follows Pi rules for skill folders, bare files and skipped folders', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'skills-discovery-rules-'))
+  try {
+    const home = join(base, 'home')
+    const cwd = join(base, 'proj')
+    const root = join(home, '.pi', 'agent', 'skills')
+    await writeSkill(root, 'docs-skill')
+    // Markdown inside a skill folder is the skill's own reference, not a skill.
+    await writeFile(join(root, 'docs-skill', 'reference.md'), skillMd('reference'), 'utf-8')
+    await writeSkill(join(root, 'docs-skill', 'examples'), 'inner')
+    // A bare markdown file counts only at the root, not in a nested folder.
+    await mkdir(join(root, 'group'), { recursive: true })
+    await writeFile(join(root, 'group', 'notes.md'), skillMd('notes'), 'utf-8')
+    await writeSkill(join(root, 'group'), 'grouped')
+    await writeSkill(join(root, '.hidden'), 'hidden')
+    await writeSkill(join(root, 'node_modules'), 'dependency')
+
+    const skills = await listSkills(cwd, 'pi', home)
+
+    assert.deepEqual(names(skills), ['docs-skill', 'grouped'])
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
 })
 
 test('listSkills for OMP sees .omp, .claude and .agents roots, one level deep', async () => {
@@ -216,5 +241,37 @@ test('OMP global skills come from the profile OMP runs under (OMP_PROFILE)', asy
     // Project, .claude and .agents roots are shared by every profile.
     assert.equal(skills.includes('proj-omp'), true)
     assert.equal(skills.includes('shared'), true)
+  })
+})
+
+// ─── catalogSkills ───────────────────────────────────────────────────────────
+
+test('catalogSkills reads Pi sourceInfo for the file, the group and the name', () => {
+  const skills = catalogSkills([
+    { name: 'skill:user-skill', description: 'u', source: 'skill', sourceInfo: { path: '/home/me/.pi/agent/skills/user-skill/SKILL.md', scope: 'user', origin: 'top-level' } },
+    { name: 'skill:proj-skill', description: 'p', source: 'skill', sourceInfo: { path: '/proj/.pi/skills/proj-skill/SKILL.md', scope: 'project', origin: 'top-level' } },
+    { name: 'skill:pkg-skill', description: 'k', source: 'skill', sourceInfo: { path: '/pkgs/x/skills/pkg-skill/SKILL.md', scope: 'user', origin: 'package' } },
+    { name: 'skill:flag-skill', description: 'f', source: 'skill', sourceInfo: { path: '/tmp/flag/SKILL.md', scope: 'temporary', origin: 'top-level' } },
+    { name: 'skill:inline', description: 'i', source: 'skill', sourceInfo: { path: '<inline:inline>', scope: 'temporary', origin: 'top-level' } },
+    { name: 'skill:user-skill', description: 'duplicate', source: 'skill' },
+    { name: 'review', description: 'prompt', source: 'prompt' },
+  ])
+  assert.deepEqual(skills.map((s) => ({ name: s.name, path: s.path, source: s.source })), [
+    { name: 'user-skill', path: '/home/me/.pi/agent/skills/user-skill/SKILL.md', source: 'global' },
+    { name: 'proj-skill', path: '/proj/.pi/skills/proj-skill/SKILL.md', source: 'project' },
+    { name: 'pkg-skill', path: '/pkgs/x/skills/pkg-skill/SKILL.md', source: 'package' },
+    { name: 'flag-skill', path: '/tmp/flag/SKILL.md', source: 'cli' },
+    { name: 'inline', path: `${RPC_SKILL_PATH_PREFIX}inline`, source: 'cli' },
+  ])
+})
+
+test('catalogSkills lists only what the catalogue holds, so a skill turned off in Pi is gone', async () => {
+  await withSkillTree(async (home, cwd) => {
+    const onDisk = await listSkills(cwd, 'pi', home)
+    assert.ok(onDisk.some((skill) => skill.name === 'alpha'))
+    const fromCatalogue = catalogSkills([
+      { name: 'skill:shared', description: 'shared', source: 'skill', sourceInfo: { path: join(home, '.agents', 'skills', 'shared', 'SKILL.md'), scope: 'user', origin: 'top-level' } },
+    ])
+    assert.deepEqual(names(fromCatalogue), ['shared'])
   })
 })

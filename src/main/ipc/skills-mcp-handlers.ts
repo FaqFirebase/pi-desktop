@@ -7,7 +7,8 @@ import { join } from 'path'
 import { existsSync } from 'fs'
 import type { IpcContext } from './context'
 import { getConfiguredEngineKind, getPiCli } from '../pi-rpc-manager'
-import { listSkills, mergeRpcSkills, readListedSkillFile } from '../skills-discovery'
+import { catalogSkills, listSkills, mergeRpcSkills, readListedSkillFile } from '../skills-discovery'
+import { appLog } from '../app-log'
 import { isPiBuiltInExtensionCommand } from '../../shared/pi-command'
 import { currentOmpProfile, ompAgentDirIn } from '../omp-paths'
 import { getPiAgentDir } from '../pi-paths'
@@ -22,13 +23,21 @@ export function registerSkillsMcpHandlers(ctx: IpcContext): void {
     const cwd = ws?.path ?? process.cwd()
     const pi = workspaceManager.getActivePiManager()
     const engine = pi?.getEngineKind() ?? getPiCli().kind ?? 'pi'
-    const skills = await listSkills(cwd, engine)
-    // The disk scan cannot see skills shipped by installed packages/plugins,
-    // but the running engine reports them in its command catalog — merge those
-    // in so the panel matches what the agent can actually invoke.
-    if (pi && pi.getStatus().status === 'running') {
-      mergeRpcSkills(skills, await fetchCommands(pi))
+    const running = pi !== null && pi.getStatus().status === 'running'
+    // A running Pi's catalogue is the list the agent can use: it holds package
+    // skills and leaves out the skills Pi settings turn off, which the disk
+    // scan cannot know about.
+    if (running && engine === 'pi') {
+      try {
+        return catalogSkills(await requestCommandCatalog(pi))
+      } catch (err) {
+        appLog.warn('skills', 'Could not read the skill list from the running Pi; showing the skills found on disk', err)
+      }
     }
+    const skills = await listSkills(cwd, engine)
+    // The OMP disk scan cannot see plugin skills, but the running engine
+    // reports them in its command catalogue, so merge those in.
+    if (running) mergeRpcSkills(skills, await fetchCommands(pi))
     return skills
   }
 
@@ -54,21 +63,32 @@ export function registerSkillsMcpHandlers(ctx: IpcContext): void {
 
 // ─── Command Catalog ─────────────────────────────────────────────────────────
 
-/** Command catalog from the running engine (Pi and OMP name the request differently). */
-export async function fetchCommands(pi: {
+interface CommandCatalogSource {
   getEngineKind(): 'pi' | 'omp'
   sendCommand(command: Record<string, unknown>): Promise<unknown>
-}): Promise<unknown[]> {
+}
+
+/**
+ * Command catalog from the running engine (Pi and OMP name the request
+ * differently). Throws when the engine refuses or sends no command list.
+ */
+export async function requestCommandCatalog(pi: CommandCatalogSource): Promise<unknown[]> {
+  const command = pi.getEngineKind() === 'omp' ? 'get_available_commands' : 'get_commands'
+  const response = (await pi.sendCommand({ type: command })) as {
+    success?: boolean
+    error?: unknown
+    data?: { commands?: unknown[] }
+  } | null
+  if (!response?.success || !Array.isArray(response.data?.commands)) {
+    throw new Error(typeof response?.error === 'string' ? response.error : `${command} sent no command list`)
+  }
+  return response.data.commands.filter((c) => !isPiBuiltInExtensionCommand(c))
+}
+
+/** The command catalog, or [] when the engine cannot send it. */
+export async function fetchCommands(pi: CommandCatalogSource): Promise<unknown[]> {
   try {
-    const command = pi.getEngineKind() === 'omp' ? 'get_available_commands' : 'get_commands'
-    const response = (await pi.sendCommand({ type: command })) as {
-      success?: boolean
-      data?: { commands?: unknown[] }
-    } | null
-    if (response?.success && Array.isArray(response.data?.commands)) {
-      return response.data.commands.filter((c) => !isPiBuiltInExtensionCommand(c))
-    }
-    return []
+    return await requestCommandCatalog(pi)
   } catch {
     return []
   }
