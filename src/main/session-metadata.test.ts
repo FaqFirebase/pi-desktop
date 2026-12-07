@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import {
+  GAP_CHUNK_BYTES,
   HEAD_SCAN_BYTES,
   MAX_PREVIEW_SCAN_BYTES,
   TAIL_SCAN_BYTES,
@@ -571,6 +572,157 @@ test('readSessionMetadata finds a rename buried mid-file behind large output', a
       assert.equal((await readSessionMetadata(path)).name, 'Buried rename')
     }
   )
+})
+
+// ─── Names between head and tail ────────────────────────────────────────────
+
+/** Bytes a line takes in the file, line break included. */
+const lineBytes = (line: string): number => Buffer.byteLength(line, 'utf-8') + 1
+
+/** File offset right after the given lines. */
+const offsetAfter = (lines: readonly string[]): number =>
+  lines.reduce((sum, line) => sum + lineBytes(line), 0)
+
+/** An assistant answer that takes exactly `bytes` in the file, line break included. */
+function paddingLine(bytes: number): string {
+  const fill = bytes - lineBytes(messageLine('assistant', textBlocks('')))
+  assert.ok(fill >= 0, 'padding too small for a message line')
+  return messageLine('assistant', textBlocks('x'.repeat(fill)))
+}
+
+/** A grep tool call: its arguments are stored unescaped, so the record's marker appears in the file. */
+const grepCall = (id: string): unknown =>
+  ({ type: 'toolCall', id, name: 'grep', arguments: { pattern: 'session_info' } })
+
+/** An assistant turn that ends with a grep for session_info, after any other blocks. */
+const toolCallLine = (...content: unknown[]): string => messageLine('assistant', [...content, grepCall('t1')])
+
+/** Header, an early placeholder name, and the first user turn, as pi-gui writes them. */
+const placeholderStart = (): string[] => [
+  headerLine(),
+  sessionInfoLine('New thread'),
+  userLine(textBlocks('Refactor auth')),
+]
+
+test('a rename just past the head replaces an early placeholder name', async () => {
+  // The head sees only the placeholder and the tail holds no name, so the gap
+  // between them must still be searched.
+  await withSessionFile(
+    [
+      ...placeholderStart(),
+      paddingLine(HEAD_SCAN_BYTES),
+      sessionInfoLine('Real title'),
+      paddingLine(TAIL_SCAN_BYTES + 1024),
+    ],
+    async (path) => {
+      const meta = await readSessionMetadata(path)
+      assert.equal(meta.name, 'Real title')
+      assert.equal(meta.preview, 'Refactor auth')
+    }
+  )
+})
+
+test('an empty name between head and tail clears an early name', async () => {
+  await withSessionFile(
+    [...placeholderStart(), paddingLine(HEAD_SCAN_BYTES), sessionInfoLine(''), paddingLine(TAIL_SCAN_BYTES + 1024)],
+    async (path) => {
+      assert.equal((await readSessionMetadata(path)).name, null)
+    }
+  )
+})
+
+test('an empty name in the tail clears an early name', async () => {
+  await withSessionFile(
+    [...placeholderStart(), paddingLine(HEAD_SCAN_BYTES + TAIL_SCAN_BYTES), sessionInfoLine('')],
+    async (path) => {
+      assert.equal((await readSessionMetadata(path)).name, null)
+    }
+  )
+})
+
+test('the last of several renames between head and tail wins, across chunks', async () => {
+  // Over a chunk of plain output sits between the last rename and the tail.
+  await withSessionFile(
+    [
+      ...placeholderStart(),
+      paddingLine(HEAD_SCAN_BYTES),
+      sessionInfoLine('First rename'),
+      paddingLine(1024),
+      sessionInfoLine('Second rename'),
+      paddingLine(2 * GAP_CHUNK_BYTES),
+      paddingLine(TAIL_SCAN_BYTES + 1024),
+    ],
+    async (path) => {
+      assert.equal((await readSessionMetadata(path)).name, 'Second rename')
+    }
+  )
+})
+
+test('the marker in message text does not hide an earlier rename', async () => {
+  const long = 'x'.repeat(100 * 1024)
+  await withSessionFile(
+    [
+      ...placeholderStart(),
+      paddingLine(HEAD_SCAN_BYTES),
+      sessionInfoLine('Real title'),
+      // Short line with the marker in a tool call.
+      toolCallLine(),
+      // Marker near the start of a line too long to be a record.
+      messageLine('assistant', [grepCall('t2'), { type: 'text', text: long }]),
+      // Marker near the end of a line too long to be a record.
+      toolCallLine({ type: 'text', text: long }),
+      paddingLine(TAIL_SCAN_BYTES + 1024),
+    ],
+    async (path) => {
+      assert.equal((await readSessionMetadata(path)).name, 'Real title')
+    }
+  )
+})
+
+test('a rename that crosses the end of the head is found', async () => {
+  const start = placeholderStart()
+  const recordStart = HEAD_SCAN_BYTES - 10
+  const lines = [...start, paddingLine(recordStart - offsetAfter(start)), sessionInfoLine('Crossing head')]
+  assert.ok(offsetAfter(lines) > HEAD_SCAN_BYTES, 'record must end past the head')
+  await withSessionFile([...lines, paddingLine(TAIL_SCAN_BYTES + 1024)], async (path) => {
+    assert.equal((await readSessionMetadata(path)).name, 'Crossing head')
+  })
+})
+
+test('a rename that crosses the start of the tail is found', async () => {
+  // The tail starts 5 bytes before the end of the record, inside it.
+  await withSessionFile(
+    [
+      ...placeholderStart(),
+      paddingLine(HEAD_SCAN_BYTES),
+      sessionInfoLine('Crossing tail'),
+      paddingLine(TAIL_SCAN_BYTES - 5),
+    ],
+    async (path) => {
+      assert.equal((await readSessionMetadata(path)).name, 'Crossing tail')
+    }
+  )
+})
+
+test('a rename cut by a chunk edge of the gap scan is found', async () => {
+  // The last line is longer than the tail, so the gap runs to the end of the
+  // file and its first chunk starts GAP_CHUNK_BYTES before the end. The record's
+  // marker is placed across that edge.
+  const record = sessionInfoLine('At chunk edge')
+  const markerOffset = record.indexOf('"session_info"')
+  const tail = paddingLine(TAIL_SCAN_BYTES + 1024)
+  const bytesFromRecord = GAP_CHUNK_BYTES + markerOffset + 5
+  const fill = paddingLine(bytesFromRecord - lineBytes(record) - lineBytes(tail))
+  const lines = [...placeholderStart(), paddingLine(HEAD_SCAN_BYTES), record, fill, tail]
+
+  const size = offsetAfter(lines)
+  const markerStart = size - bytesFromRecord + markerOffset
+  const edge = size - GAP_CHUNK_BYTES
+  assert.ok(markerStart < edge && edge < markerStart + '"session_info"'.length, 'marker must cross the chunk edge')
+
+  await withSessionFile(lines, async (path) => {
+    assert.equal((await readSessionMetadata(path)).name, 'At chunk edge')
+  })
 })
 
 // ─── readSessionMetadataCached ───────────────────────────────────────────────
