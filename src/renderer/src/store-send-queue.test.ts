@@ -184,6 +184,27 @@ test('a turn Pi retries by itself stays busy and sends the queue once the retry 
   assert.deepEqual(calls, ['prompt:waiting'])
 })
 
+// The order OMP 19.3.0 sends (recorded over RPC): auto_retry_start comes before
+// a plain agent_end, and auto_retry_end after the last agent_end.
+test('an OMP retry stays one busy turn and sends the queue once it works', async () => {
+  queue('waiting')
+  emit({ type: 'agent_start' } as PiRpcEvent)
+  emit({ type: 'message_end', message: PROVIDER_ERROR } as PiRpcEvent)
+  emit({ type: 'auto_retry_start', attempt: 1, maxAttempts: 3, delayMs: 0, errorMessage: '503 overloaded' } as PiRpcEvent)
+  endTurn()
+  await settle()
+  assert.equal(useAppStore.getState().isStreaming, true)
+  assert.deepEqual(useAppStore.getState().heldSendQueues, {})
+  assert.deepEqual(calls, [])
+
+  emit({ type: 'agent_start' } as PiRpcEvent)
+  emit({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }], stopReason: 'stop' } } as PiRpcEvent)
+  endTurn()
+  emit({ type: 'auto_retry_end', success: true, attempt: 1 } as PiRpcEvent)
+  await settle()
+  assert.deepEqual(calls, ['prompt:waiting'])
+})
+
 test('a retry that is cancelled or runs out ends the turn and holds the queue', async () => {
   queue('waiting')
   failAttemptThatPiRetries()

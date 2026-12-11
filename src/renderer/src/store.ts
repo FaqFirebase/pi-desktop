@@ -1093,6 +1093,10 @@ export function turnActivityTimes(): { startedAt: number; lastEventAt: number } 
 // Whether the last finished assistant message of the running turn carried an
 // error. A later message (an automatic retry that worked) clears it.
 let turnFailed = false
+// Set from auto_retry_start until the retry's own agent run starts. OMP sends
+// auto_retry_start before the plain agent_end of the failed attempt; Pi sends
+// it after an agent_end that says willRetry.
+let retryScheduled = false
 
 /**
  * Pi answers a prompt that an extension command or an input handler took with
@@ -3033,6 +3037,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       case 'agent_start': {
         agentRunStarts += 1
         turnFailed = false
+        retryScheduled = false
         // A fresh turn means real stream context from its first byte — any
         // pending mid-turn-attach backfill was already handled at agent_end.
         set({ isStreaming: true, reattachedMidTurn: false })
@@ -3053,9 +3058,9 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       }
 
       case 'agent_end': {
-        // A failed attempt Pi retries by itself: the run goes on, so the chat
-        // stays busy and the queue waits for the attempt that ends the run.
-        const retrying = (event as PiAgentEndEvent).willRetry === true
+        // A failed attempt the engine retries by itself: the run goes on, so the
+        // chat stays busy and the queue waits for the attempt that ends the run.
+        const retrying = (event as PiAgentEndEvent).willRetry === true || retryScheduled
         handleTurnComplete(set, undefined, true)
         set((state) => ({
           isStreaming: retrying,
@@ -3154,7 +3159,10 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       case 'auto_retry_start':
       case 'auto_retry_end':
         addEventNotice(event, get)
-        if (event.type === 'auto_retry_end' && !(event as PiAutoRetryEndEvent).success) {
+        if (event.type === 'auto_retry_start') {
+          retryScheduled = true
+        } else if (!(event as PiAutoRetryEndEvent).success) {
+          retryScheduled = false
           set({ isStreaming: false })
           get().refreshSessionStats()
           // The retries ran out or were cancelled: the run ended failed.
