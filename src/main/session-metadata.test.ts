@@ -391,6 +391,22 @@ test('readSessionMetadata strips the planning-mode preamble from the preview', a
   })
 })
 
+test('readSessionMetadata previews a skill send as the command the user typed', async () => {
+  const expanded = [
+    '<skill name="say-hi" location="/work/.agents/skills/say-hi/SKILL.md">',
+    'References are relative to /work/.agents/skills/say-hi.',
+    '',
+    'Reply with one short sentence.',
+    '</skill>',
+    '',
+    'to the team',
+  ].join('\n')
+  await withSessionFile([headerLine(), userLine(textBlocks(expanded))], async (path) => {
+    const meta = await readSessionMetadata(path)
+    assert.equal(meta.preview, '/skill:say-hi to the team')
+  })
+})
+
 test('readSessionMetadata reports a null preview for a header-only session', async () => {
   await withSessionFile([headerLine()], async (path) => {
     const meta = await readSessionMetadata(path)

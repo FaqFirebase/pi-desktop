@@ -2,6 +2,7 @@ import { createReadStream } from 'fs'
 import { open, type FileHandle } from 'fs/promises'
 import { createInterface } from 'readline'
 import { sessionPreview, stripInjectedPreamble } from '../shared/session-preview'
+import { skillCommandText } from '../shared/expanded-commands'
 import { sessionInfoNameFromLine, titleNameFromLine } from './session-name'
 
 /**
@@ -649,7 +650,8 @@ export async function readSessionMetadata(filePath: string): Promise<SessionMeta
   return {
     header: scan.header,
     name,
-    preview: text === null ? null : sessionPreview(stripInjectedPreamble(text)),
+    // The chat shows a `/skill:` send as the command; the row title must agree.
+    preview: text === null ? null : sessionPreview(skillCommandText(text) ?? stripInjectedPreamble(text)),
     contentState,
   }
 }
