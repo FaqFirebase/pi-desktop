@@ -109,6 +109,14 @@ test('a text-only toolResult has no attachments', () => {
   assert.equal(parseAgentMessage({ role: 'toolResult', content: [{ type: 'text', text: 'output' }] })?.attachments, undefined)
 })
 
+test('a user message Pi expanded from /skill: shows as the typed command', () => {
+  const parsed = parseAgentMessage({
+    role: 'user',
+    content: '<skill name="review" location="/skills/review/SKILL.md">\nReview the diff.\n</skill>\n\ncheck the tests',
+  })
+  assert.equal(parsed?.content, '/skill:review check the tests')
+})
+
 test('returns null for non-objects and unknown roles', () => {
   assert.equal(parseAgentMessage(null), null)
   assert.equal(parseAgentMessage('nope'), null)

@@ -534,6 +534,8 @@ export interface PiAgentStartEvent {
 export interface PiAgentEndEvent {
   type: 'agent_end'
   messages: unknown[]
+  /** Pi only: the run failed and Pi retries it by itself (auto_retry_start follows). */
+  willRetry?: boolean
 }
 
 /** The text and thinking of the assistant message a Pi process is streaming, so far. */

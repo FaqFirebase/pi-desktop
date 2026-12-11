@@ -69,3 +69,14 @@ test('drops the Pi continue prompt, which the chat hides', () => {
   ])
   assert.deepEqual(r, [{ entryId: 'a1', text: 'fix the bug' }] satisfies ForkPoint[])
 })
+
+test('a skill message is a fork point under the command the user typed', () => {
+  const skillBlock = '<skill name="review" location="/skills/review/SKILL.md">\nReview the diff.\n</skill>\n\ncheck it'
+  assert.deepEqual(normalizeForkMessages([{ entryId: 'e1', text: skillBlock }]), [{ entryId: 'e1', text: '/skill:review check it' }])
+  const point = forkPointForUserMessage(
+    [{ id: 'u1', role: 'user', content: '/skill:review check it' }],
+    'u1',
+    normalizeForkMessages([{ entryId: 'e1', text: skillBlock }]),
+  )
+  assert.equal(point?.entryId, 'e1')
+})

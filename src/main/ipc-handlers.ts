@@ -33,9 +33,10 @@ import { registerTypeSafeHandlers } from './ipc/typesafe-handlers'
 import { registerChatImportHandlers } from './ipc/chat-import-handlers'
 import { registerWorkflowHandlers } from './ipc/workflow-handlers'
 import { registerSubagentHandlers } from './ipc/subagent-handlers'
-import { wireWorkspaceActivity, type WindowControls } from './ipc/workspace-activity-wiring'
+import { requestWorkspaceActivation, wireWorkspaceActivity, type WindowControls } from './ipc/workspace-activity-wiring'
 import { wireSessionUnread } from './ipc/session-unread-wiring'
 import type { WorkspaceTerminals } from './workspace-terminals'
+import type { WorkspaceActivationIntent } from '../shared/ipc-contracts'
 import { createQuickChatHandlers } from './ipc/quick-chat-handlers'
 
 export { loadAppSettings, saveAppSettings } from './ipc/settings'
@@ -45,13 +46,19 @@ export { loadAppSettings, saveAppSettings } from './ipc/settings'
  *
  * Security: every handler validates its input types before processing.
  * The preload bridge is the only path from renderer to these handlers.
- * Returns the terminal pool so the app can stop its shells on quit.
+ * Returns the terminal pool so the app can stop its shells on quit, and the
+ * guarded workspace switch the app uses for a second launch.
  */
+export interface IpcRegistration {
+  terminals: WorkspaceTerminals
+  requestWorkspaceActivation(intent: WorkspaceActivationIntent): void
+}
+
 export function registerIpcHandlers(
   workspaceManager: WorkspaceManager,
   windowControls: WindowControls = { getWindow: () => null, showWindow: () => {} },
   iconPath = '',
-): WorkspaceTerminals {
+): IpcRegistration {
   const ctx = createIpcContext(workspaceManager, windowControls.getWindow)
 
   // Session runtime snapshots are separate from workspace activity: several
@@ -124,5 +131,8 @@ export function registerIpcHandlers(
     ctx.broadcast(IPC_CHANNELS.EVENT_FILE_CHANGE, event)
   })
 
-  return ctx.terminalService
+  return {
+    terminals: ctx.terminalService,
+    requestWorkspaceActivation: (intent) => requestWorkspaceActivation(ctx, windowControls, intent),
+  }
 }

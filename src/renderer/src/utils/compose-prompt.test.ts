@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { composePrompt } from './compose-prompt'
+import { composePrompt, resendPrompt } from './compose-prompt'
 import type { ComposerAttachment } from '../store'
 
 const TEXT_FILE: ComposerAttachment = { kind: 'text', name: 'notes.md', path: '/p/notes.md', content: 'Line one' }
@@ -27,4 +27,18 @@ test('composePrompt sends images as image blocks and keeps them on the bubble', 
   assert.equal(message.includes('AAAA'), false)
   assert.deepEqual(options?.images, [{ type: 'image', mimeType: 'image/png', data: 'AAAA' }])
   assert.deepEqual(options?.attachments, [{ kind: 'image', name: 'shot.png', mimeType: 'image/png', data: 'AAAA' }])
+})
+
+test('resendPrompt sends a message again with its images', () => {
+  const shot = { kind: 'image' as const, name: 'shot.png', mimeType: 'image/png', data: 'AAAA' }
+  const { message, options } = resendPrompt('what is wrong here?', [shot])
+  assert.equal(message, 'what is wrong here?')
+  assert.deepEqual(options?.images, [{ type: 'image', mimeType: 'image/png', data: 'AAAA' }])
+  assert.deepEqual(options?.attachments, [shot])
+})
+
+test('resendPrompt leaves out an image a reload trimmed', () => {
+  const trimmed = { kind: 'image' as const, name: 'big.png', mimeType: 'image/png', data: '' }
+  assert.deepEqual(resendPrompt('again', [trimmed]), { message: 'again' })
+  assert.deepEqual(resendPrompt('again'), { message: 'again' })
 })

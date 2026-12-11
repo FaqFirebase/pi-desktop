@@ -6,7 +6,7 @@ import { t } from '../../shared/i18n'
 import { agentEngineLabel, DEFAULT_AGENT_ENGINE_LABEL } from '../../shared/agent-engine-label'
 import { buildPlanningPrompt } from '../../shared/planning-prompt'
 import { isContinueShortcut } from '../../shared/continue-turn'
-import { composePrompt } from './utils/compose-prompt'
+import { composePrompt, resendPrompt } from './utils/compose-prompt'
 import { firstQueued, withQueued, withoutQueued, withoutChats, type SendQueueHold, type SendQueueHolds, type SendQueues } from './send-queue'
 import { withEditorTerminal, withoutEditorTerminal } from './editor-terminal-state'
 import type { TerminalSlot } from '../../shared/terminal-slot'
@@ -20,6 +20,7 @@ import { formatIpcError } from './utils/ipc-error'
 import { splitClaudeCliMarkers } from './claude-cli-markers'
 import { markUnansweredToolCallsRunning, settleRunningToolCall } from './reattached-tool-calls'
 import { normalizePiCommands, type PiCommand } from '../../shared/pi-command'
+import { expandsAsPromptTemplate, normalizeSkillCommand } from '../../shared/expanded-commands'
 import type { SkillGroup } from '../../shared/skill-groups'
 import { forkPointForUserMessage, normalizeForkMessages, type ForkPoint } from '../../shared/fork-point'
 import { buildLineageTree, type LineageNode } from '../../shared/session-lineage'
@@ -63,6 +64,7 @@ import type {
   PiMessageUpdateEvent,
   PiToolExecutionStartEvent,
   PiToolExecutionEndEvent,
+  PiAgentEndEvent,
   PiToolExecutionUpdateEvent,
   PiQueueUpdateEvent,
   PiAutoRetryStartEvent,
@@ -901,12 +903,14 @@ let compactionStarts = 0
  * failure, process restart) cannot swallow an identical future external
  * message.
  */
-const pendingLocalEchoes: { text: string; sentAt: number }[] = []
+const pendingLocalEchoes: { text: string; expandsAsTemplate: boolean; sentAt: number }[] = []
 const LOCAL_ECHO_TTL_MS = 5 * 60 * 1000
 const LOCAL_ECHO_MAX = 50
 
-function recordLocalEcho(text: string): void {
-  pendingLocalEchoes.push({ text, sentAt: Date.now() })
+// Pi rewrites a prompt template (`/name args`) before its echo, so that echo
+// cannot be matched by text: it is the next user message no other echo matches.
+function recordLocalEcho(text: string, commands: readonly PiCommand[]): void {
+  pendingLocalEchoes.push({ text, expandsAsTemplate: expandsAsPromptTemplate(text, commands), sentAt: Date.now() })
   if (pendingLocalEchoes.length > LOCAL_ECHO_MAX) pendingLocalEchoes.shift()
 }
 
@@ -916,7 +920,9 @@ function consumeLocalEcho(text: string): boolean {
   for (let i = pendingLocalEchoes.length - 1; i >= 0; i--) {
     if (now - pendingLocalEchoes[i].sentAt > LOCAL_ECHO_TTL_MS) pendingLocalEchoes.splice(i, 1)
   }
-  const idx = pendingLocalEchoes.findIndex((entry) => entry.text === text)
+  // The echo of a `/skill:` send comes back as the command (see skillCommandText).
+  let idx = pendingLocalEchoes.findIndex((entry) => entry.text === text || normalizeSkillCommand(entry.text) === text)
+  if (idx === -1) idx = pendingLocalEchoes.findIndex((entry) => entry.expandsAsTemplate)
   if (idx === -1) return false
   pendingLocalEchoes.splice(idx, 1)
   return true
@@ -1846,7 +1852,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     try {
       if (isStreaming) {
         // Queue as steering during streaming, carrying any image attachments.
-        recordLocalEcho(message)
+        recordLocalEcho(message, get().commands)
         await window.piDesktop.commands.steer(message, options?.images)
       } else {
         const prompt = settings?.permissionMode === 'plan-readonly'
@@ -1854,7 +1860,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
           : message
         // Record the text actually sent (plan mode wraps it), not the text
         // displayed — Pi's message_start echo carries the sent form.
-        recordLocalEcho(prompt)
+        recordLocalEcho(prompt, get().commands)
         await sendTurnCommand(set, get, () => window.piDesktop.commands.prompt(prompt, options), reportsPromptOutcome(get().piEngine))
       }
     } catch (err) {
@@ -1872,7 +1878,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     try {
       // Steers are intentionally not rendered as bubbles; record the echo so
       // the message_start handler does not render one as an external prompt.
-      recordLocalEcho(message)
+      recordLocalEcho(message, get().commands)
       await window.piDesktop.commands.steer(message)
     } catch (err) {
       get().addMessage({
@@ -1887,7 +1893,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   sendFollowUp: async (message) => {
     try {
       // Same as sendSteer: suppress the echo-rendered external bubble.
-      recordLocalEcho(message)
+      recordLocalEcho(message, get().commands)
       await window.piDesktop.commands.followUp(message)
     } catch (err) {
       get().addMessage({
@@ -2622,6 +2628,8 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   },
 
   editAndResend: async (messageId, text) => {
+    // The fork replaces the message list, so take the images first.
+    const prompt = resendPrompt(text, get().messages.find((message) => message.id === messageId)?.attachments)
     try {
       const point = await forkPointOfMessage(get, messageId)
       const title = sessionTitleForFork(get().sessionState?.sessionName, get().messages)
@@ -2635,7 +2643,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       reportChatError(get, (detail) => t('store.messages.editResendError', { detail }), err)
       return false
     }
-    await get().sendPrompt(text)
+    await get().sendPrompt(prompt.message, prompt.options)
     return true
   },
 
@@ -3044,10 +3052,13 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         break
       }
 
-      case 'agent_end':
+      case 'agent_end': {
+        // A failed attempt Pi retries by itself: the run goes on, so the chat
+        // stays busy and the queue waits for the attempt that ends the run.
+        const retrying = (event as PiAgentEndEvent).willRetry === true
         handleTurnComplete(set, undefined, true)
         set((state) => ({
-          isStreaming: false,
+          isStreaming: retrying,
           // Close out the matching agent-run entry so its spinner stops.
           // Without this, the run-state indicator on the start entry
           // persists forever even after the agent completes.
@@ -3072,8 +3083,9 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
           set({ reattachedMidTurn: false })
           void enqueueAttachBackfill(get)
         }
-        settleSendQueue(set, get, turnFailed)
+        if (!retrying) settleSendQueue(set, get, turnFailed)
         break
+      }
 
       case 'tool_execution_start':
         handleToolStart(event as PiToolExecutionStartEvent, set)
@@ -3145,6 +3157,8 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         if (event.type === 'auto_retry_end' && !(event as PiAutoRetryEndEvent).success) {
           set({ isStreaming: false })
           get().refreshSessionStats()
+          // The retries ran out or were cancelled: the run ended failed.
+          settleSendQueue(set, get, true)
         }
         get().addTimelineEvent({
           id: generateId(),

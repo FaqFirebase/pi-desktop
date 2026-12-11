@@ -34,6 +34,7 @@ beforeEach(() => {
     streamingContent: '',
     streamingThinking: '',
     streamingToolCalls: new Map(),
+    commands: [],
   })
 })
 
@@ -137,6 +138,36 @@ test('an echo is consumed once; a repeat of the same text renders', async () => 
   useAppStore.getState().handlePiEvent(userMessageStart('same text'))
 
   assert.deepEqual(userBubbles(), ['same text', 'same text'])
+  assert.equal(externalPromptEvents(), 1)
+})
+
+const SKILL_BLOCK = '<skill name="review" location="/skills/review/SKILL.md">\nReferences are relative to /skills/review.\n\nReview the diff.\n</skill>'
+
+// Pi expands `/skill:name args` into the whole skill file before its echo.
+test('a /skill: send shows one bubble, as typed', async () => {
+  await useAppStore.getState().sendPrompt('/skill:review  check the tests ')
+  useAppStore.getState().handlePiEvent(userMessageStart(`${SKILL_BLOCK}\n\ncheck the tests`))
+
+  assert.deepEqual(userBubbles(), ['/skill:review  check the tests '])
+  assert.equal(externalPromptEvents(), 0)
+})
+
+// Pi replaces a prompt template with its content before the echo.
+test('a prompt template send shows one bubble', async () => {
+  useAppStore.setState({ commands: [{ name: 'fix-lint', description: '', source: 'prompt' }] })
+  await useAppStore.getState().sendPrompt('/fix-lint src')
+  useAppStore.getState().handlePiEvent(userMessageStart('Fix every lint error in src.'))
+
+  assert.deepEqual(userBubbles(), ['/fix-lint src'])
+  assert.equal(externalPromptEvents(), 0)
+})
+
+test('a slash command that is no prompt template still needs its exact echo', async () => {
+  useAppStore.setState({ commands: [{ name: 'fix-lint', description: '', source: 'prompt' }] })
+  await useAppStore.getState().sendPrompt('/unknown thing')
+  useAppStore.getState().handlePiEvent(userMessageStart('from nvim'))
+
+  assert.deepEqual(userBubbles(), ['/unknown thing', 'from nvim'])
   assert.equal(externalPromptEvents(), 1)
 })
 

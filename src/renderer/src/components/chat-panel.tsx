@@ -40,6 +40,7 @@ import { TerminalPanel } from './terminal'
 import { isFileWatchDemanded, useChatScroll, useChatVisible, useChatWidth, visibleSessionPath } from '../hooks'
 import { messageColumnClass } from '../utils/chat-width'
 import { createMeasureRef } from '../utils/element-measure'
+import { resendPrompt } from '../utils/compose-prompt'
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
@@ -150,9 +151,10 @@ export function ChatPanel(): React.JSX.Element {
     // the memoized MessageBubble list from re-rendering when messages change.
     const { messages: current, sendPrompt } = useAppStore.getState()
     const msg = current.find((m) => m.id === messageId)
-    if (msg?.role === 'user') {
-      await sendPrompt(msg.content)
-    }
+    if (msg?.role !== 'user') return
+    const prompt = resendPrompt(msg.content, msg.attachments)
+    // An image-only message whose image a reload trimmed has nothing left to send.
+    if (prompt.message.trim() || prompt.options) await sendPrompt(prompt.message, prompt.options)
   }, [])
 
   const showSidePanel = sidePanel !== null || previewTarget !== null

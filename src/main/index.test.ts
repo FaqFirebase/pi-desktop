@@ -67,7 +67,7 @@ function setup(stopAll?: () => Promise<void>) {
     createMainWindow: () => { calls.push('create-window') },
     councilRuns: { cancelAll: () => { calls.push('cancel-council') } },
     workspaceManager: { stopAll: stopAll ?? (() => { calls.push('stop-all'); return pending }) },
-    workspaceTerminals: { stopAll: () => { calls.push('stop-terminals') } },
+    ipcRegistration: { terminals: { stopAll: () => { calls.push('stop-terminals') } } },
     editorGuard,
     confirmEditorDiscard: async () => { calls.push('confirm'); return discard },
     destroyQuickChatWindow: () => { calls.push('destroy-quick-chat') },
@@ -109,7 +109,7 @@ test('one native macOS quit exits even when shutdown resolves immediately', {
       const workspaceManager = {
         stopAll: () => { calls.push('stop-all'); }
       };
-      const workspaceTerminals = { stopAll: () => calls.push('stop-terminals') };
+      const ipcRegistration = { terminals: { stopAll: () => calls.push('stop-terminals') } };
       const destroyTray = () => calls.push('destroy-tray');
       const activityStatsStore = { flushSync: () => calls.push('flush-stats') };
       const appLog = {

@@ -25,12 +25,25 @@ export function composePrompt(text: string, attachments: readonly ComposerAttach
     if (attachment.kind === 'text') message += formatAttachedFile(attachment.name, attachment.content, ATTACHMENT_DATA_NOTE)
     else imageAttachments.push(attachment)
   }
-  if (imageAttachments.length === 0) return { message }
+  return withImages(message, imageAttachments.map((a) => ({ kind: 'image', name: a.name, mimeType: a.image.mimeType, data: a.image.data })))
+}
+
+/**
+ * The prompt that sends a user message again (Retry, Edit and resend): its
+ * text already holds the inlined files, and its images go along again. An
+ * image a reload trimmed has no data left to send, so it is left out.
+ */
+export function resendPrompt(message: string, attachments: readonly DisplayAttachment[] = []): ComposedPrompt {
+  return withImages(message, attachments.filter((attachment) => attachment.data))
+}
+
+function withImages(message: string, images: DisplayAttachment[]): ComposedPrompt {
+  if (images.length === 0) return { message }
   return {
     message,
     options: {
-      images: imageAttachments.map((a) => a.image),
-      attachments: imageAttachments.map((a) => ({ kind: 'image', name: a.name, mimeType: a.image.mimeType, data: a.image.data })),
+      images: images.map((image) => ({ type: 'image', mimeType: image.mimeType, data: image.data })),
+      attachments: images,
     },
   }
 }

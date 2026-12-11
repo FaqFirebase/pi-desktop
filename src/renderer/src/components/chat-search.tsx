@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../store'
 import { ChevronUp, ChevronDown, X } from 'lucide-react'
 import { isImeComposing } from '../utils/ime-composing'
+import { findCaseInsensitiveMatches } from '../utils/case-insensitive-matches'
 
 // Named CSS custom highlights, styled via the ::highlight() rules injected by
 // ensureHighlightStyles() below.
@@ -85,7 +86,6 @@ export function ChatSearch({
     (q: string): Range[] => {
       const root = containerRef.current
       if (!root || !q) return []
-      const needle = q.toLowerCase()
       const ranges: Range[] = []
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
         acceptNode: (node) =>
@@ -95,14 +95,11 @@ export function ChatSearch({
       })
       let node = walker.nextNode()
       while (node) {
-        const hay = (node.nodeValue ?? '').toLowerCase()
-        let idx = hay.indexOf(needle)
-        while (idx !== -1) {
+        for (const match of findCaseInsensitiveMatches(node.nodeValue ?? '', q)) {
           const range = document.createRange()
-          range.setStart(node, idx)
-          range.setEnd(node, idx + needle.length)
+          range.setStart(node, match.start)
+          range.setEnd(node, match.end)
           ranges.push(range)
-          idx = hay.indexOf(needle, idx + needle.length)
         }
         node = walker.nextNode()
       }

@@ -97,6 +97,15 @@ export function applyModelDefaults(options: PiStartOptions, settings: AppSetting
   }
 }
 
+/**
+ * Add the user's default launch arguments (Settings `defaultArgs`, such as an
+ * `-e` extension) wherever the caller named none, so every start of an engine
+ * process gets them: a new session, a restart and a permission-mode restart.
+ */
+export function applyDefaultArgs(options: PiStartOptions, settings: AppSettings): PiStartOptions {
+  return { ...options, args: options.args ?? settings.defaultArgs }
+}
+
 export function applyPermissionModeToStartOptions(
   options: PiStartOptions,
   settings: AppSettings
