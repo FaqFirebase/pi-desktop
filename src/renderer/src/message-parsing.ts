@@ -1,7 +1,9 @@
 import { t } from '../../shared/i18n'
 import { isStoppedAnswer } from '../../shared/stopped-answer'
 import { isImportedMessage } from '../../shared/chat-import'
+import { isHiddenUserMessage } from '../../shared/continue-turn'
 import { splitClaudeCliMarkers } from './claude-cli-markers'
+import { skillCommandText } from '../../shared/expanded-commands'
 
 export interface DisplayAttachment {
   kind: 'image'
@@ -84,7 +86,7 @@ function extractTextContent(content: unknown): string {
   return ''
 }
 
-function extractImageAttachments(content: unknown): DisplayAttachment[] | undefined {
+export function extractImageAttachments(content: unknown): DisplayAttachment[] | undefined {
   if (!Array.isArray(content)) return undefined
 
   let imageIndex = 0
@@ -111,10 +113,13 @@ export function parseAgentMessage(msg: unknown): DisplayMessage | null {
   const role = m.role as string
 
   if (role === 'user') {
+    const text = extractTextContent(m.content)
+    if (isHiddenUserMessage(m, text)) return null
     return {
       id: String(m.id ?? generateFallbackId()),
       role: 'user',
-      content: extractTextContent(m.content),
+      // Pi stores a `/skill:` send as the whole skill file; show what was typed.
+      content: skillCommandText(text) ?? text,
       timestamp: parseTimestamp(m.timestamp),
       attachments: extractImageAttachments(m.content),
     }
@@ -176,6 +181,8 @@ export function parseAgentMessage(msg: unknown): DisplayMessage | null {
       toolCallId: typeof m.toolCallId === 'string' ? m.toolCallId : undefined,
       toolName: typeof m.toolName === 'string' ? m.toolName : undefined,
       isError: typeof m.isError === 'boolean' ? m.isError : undefined,
+      // a read of an image file returns it as an image block
+      attachments: extractImageAttachments(m.content),
     }
   }
 

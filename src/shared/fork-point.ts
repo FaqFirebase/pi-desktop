@@ -1,4 +1,6 @@
 import { stripInjectedPreamble } from './session-preview'
+import { isHiddenUserMessage } from './continue-turn'
+import { skillCommandText } from './expanded-commands'
 
 /** A prior user message that can be forked from (RPC `get_fork_messages`). */
 export interface ForkPoint {
@@ -19,8 +21,11 @@ export function normalizeForkMessages(raw: unknown): ForkPoint[] {
     const rec = item as Record<string, unknown>
     const id = rec.entryId ?? rec.id
     if (typeof id !== 'string' || id.length === 0) continue
-    const text = rec.text ?? rec.content ?? ''
-    out.push({ entryId: id, text: String(text) })
+    const text = String(rec.text ?? rec.content ?? '')
+    // The chat hides continue prompts, so they are no fork points either.
+    if (isHiddenUserMessage(rec, text)) continue
+    // The chat shows a `/skill:` send as the command; the fork point must agree.
+    out.push({ entryId: id, text: skillCommandText(text) ?? text })
   }
   return out
 }

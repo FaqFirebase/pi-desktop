@@ -9,6 +9,7 @@ import type { PermissionMode, PiStartOptions, PiStatus, SessionRuntimeActivity, 
 import { IPC_CHANNELS } from '../../shared/ipc-contracts'
 import { configureGuiDataDir } from '../app-data-paths'
 import { buildPiArgs } from '../pi-rpc-manager'
+import { PI_CONTINUE_PROMPT } from '../../shared/continue-turn'
 
 const handlers = new Map<string, (...args: unknown[]) => unknown>()
 const RESTARTED_STATUS: PiStatus = { status: 'running', pid: 4242, error: null, engine: 'omp' }
@@ -16,11 +17,13 @@ const RUNTIME_ID = 'runtime'
 
 /**
  * Register the Pi handlers against a workspace with one session runtime, and
- * record the options each restart of that runtime gets.
+ * record the options each restart of that runtime gets. `activePi` adds
+ * methods to the active manager.
  */
 async function withRestartableRuntime(
   fn: (restarts: PiStartOptions[], root: string) => Promise<void>,
-  runtimes: SessionRuntimeInfo[] = []
+  runtimes: SessionRuntimeInfo[] = [],
+  activePi: Record<string, unknown> = {}
 ): Promise<void> {
   const require = createRequire(import.meta.url)
   const electronPath = require.resolve('electron')
@@ -36,7 +39,7 @@ async function withRestartableRuntime(
   configureGuiDataDir(root)
   try {
     const { registerPiHandlers } = await import('./pi-handlers')
-    const manager = { getStatus: () => RESTARTED_STATUS }
+    const manager = { getStatus: () => RESTARTED_STATUS, ...activePi }
     const runtime = { runtimeId: RUNTIME_ID }
     const restarts: PiStartOptions[] = []
     registerPiHandlers({
@@ -79,8 +82,10 @@ test('a session restart keeps the model chosen in the GUI', async () => {
 
     await handlers.get(IPC_CHANNELS.PI_RESTART)!(null)
 
-    // without it the engine runs its own default model, which may be one the user cannot use
-    const args = buildPiArgs(restarts[0])
+    // A session with no file yet restarts as a new one (see startSessionRuntime).
+    // Without the model the engine runs its own default, which may be one the
+    // user cannot use.
+    const args = buildPiArgs({ ...restarts[0], continueSession: false })
     assert.equal(args[args.indexOf('--provider') + 1], 'chosen-provider')
     assert.equal(args[args.indexOf('--model') + 1], 'chosen-model')
   })
@@ -127,4 +132,24 @@ test('a changed permission mode restarts only the idle sessions that hold the ol
     assert.equal(restarts.length, 2)
     for (const options of restarts) assert.equal(options.env?.PI_DESKTOP_PERMISSION_MODE, 'trusted')
   }, runtimes)
+})
+
+/** The commands a continue sends to an active manager of `engine`. */
+async function continueCommands(engine: 'pi' | 'omp'): Promise<unknown[]> {
+  const sent: unknown[] = []
+  await withRestartableRuntime(async () => {
+    await handlers.get(IPC_CHANNELS.PI_CONTINUE)!(null)
+  }, [], {
+    getEngineKind: () => engine,
+    sendCommand: async (command: unknown) => { sent.push(command); return null },
+  })
+  return sent
+}
+
+test('continue sends OMP its resume command', async () => {
+  assert.deepEqual(await continueCommands('omp'), [{ type: 'get_state' }, { type: 'resume' }])
+})
+
+test('continue sends Pi the continue prompt, which has no resume command', async () => {
+  assert.deepEqual(await continueCommands('pi'), [{ type: 'get_state' }, { type: 'prompt', message: PI_CONTINUE_PROMPT }])
 })

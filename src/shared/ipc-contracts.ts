@@ -8,6 +8,7 @@ import type { PermissionRule } from '../../resources/permission-rules'
 import type { LinkedTaskMode, RepoRole } from '../../resources/repo-set-map'
 import type { TokenUsage } from './token-usage'
 import type { TerminalSlot } from './terminal-slot'
+import type { ExtensionStatuses } from './extension-status'
 
 // ─── IPC Channel Names ──────────────────────────────────────────────────────
 
@@ -28,6 +29,7 @@ export const IPC_CHANNELS = {
   PI_STEER: 'pi:steer',
   PI_FOLLOW_UP: 'pi:follow-up',
   PI_ABORT: 'pi:abort',
+  PI_CONTINUE: 'pi:continue',
   PI_BASH: 'pi:bash',
   PI_ABORT_BASH: 'pi:abort-bash',
 
@@ -342,6 +344,12 @@ export interface SessionRuntimeInfo extends PiStatus {
    * the first rename.
    */
   sessionName?: string
+  /**
+   * Status entries the live process's extensions set (`ctx.ui.setStatus`),
+   * keyed by status key. Absent when there are none; cleared whenever the
+   * process stops or restarts, since its extensions set them again on start.
+   */
+  extensionStatuses?: ExtensionStatuses
 }
 
 export interface SessionRuntimeCloseResult {
@@ -462,6 +470,7 @@ export interface GitConveyorPullRequestResult {
 
 export interface PiStartOptions {
   cwd?: string
+  /** Model and provider for fresh sessions only; never override a resumed session. */
   model?: string
   provider?: string
   /** Saved effort for fresh sessions only; never overrides a resumed session. */
@@ -525,6 +534,8 @@ export interface PiAgentStartEvent {
 export interface PiAgentEndEvent {
   type: 'agent_end'
   messages: unknown[]
+  /** Pi only: the run failed and Pi retries it by itself (auto_retry_start follows). */
+  willRetry?: boolean
 }
 
 /** The text and thinking of the assistant message a Pi process is streaming, so far. */
@@ -554,6 +565,14 @@ export interface PiMessageUpdateEvent {
   }
 }
 
+/** one tool result block: text, or an image as base64 `data` */
+export interface PiToolResultBlock {
+  type: string
+  text?: string
+  data?: string
+  mimeType?: string
+}
+
 export interface PiToolExecutionStartEvent {
   type: 'tool_execution_start'
   toolCallId: string
@@ -567,7 +586,7 @@ export interface PiToolExecutionUpdateEvent {
   toolName: string
   args: Record<string, unknown>
   partialResult: {
-    content: Array<{ type: string; text?: string }>
+    content: PiToolResultBlock[]
     details: Record<string, unknown>
   }
 }
@@ -577,7 +596,7 @@ export interface PiToolExecutionEndEvent {
   toolCallId: string
   toolName: string
   result: {
-    content: Array<{ type: string; text?: string }>
+    content: PiToolResultBlock[]
     details: Record<string, unknown>
   }
   isError: boolean

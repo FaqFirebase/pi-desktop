@@ -75,6 +75,10 @@
       "placeholderNotRunning": "{{agent}} 智能体未在运行…",
       "placeholderQueue": "输入消息以加入队列 — Ctrl+Enter 立即发送"
     },
+    "continueTurn": {
+      "hint": "继续已停止的回合（或发送 . 或 c）",
+      "label": "继续"
+    },
     "council": {
       "planWithCouncil": "使用委员会规划",
       "startEngineFirst": "请先启动 Pi/OMP 再使用委员会规划"
@@ -310,10 +314,12 @@
     "addMessageToNotes": "将消息添加到笔记",
     "addSelectionToNotes": "将选中内容添加到笔记",
     "archive": "归档",
+    "copyAbsolutePath": "复制绝对路径",
     "copyAllVisibleText": "复制所有可见文本",
     "copyCodeBlock": "复制代码块",
     "copyLink": "复制链接",
     "copyMessage": "复制消息",
+    "copyPath": "复制路径",
     "copySelection": "复制选中内容",
     "deleteSessionConfirmMessage": "删除会话“{{name}}”？\n\n.jsonl 会话文件将移到系统回收站，可以恢复。若回收站不可用，文件将被永久删除。",
     "deleteSessionConfirmTitle": "删除会话",
@@ -707,6 +713,7 @@
       "nodeNotFound": "在解析出的路径中未找到 Node 可执行文件：\n  {{node}}\n\nPi 的 .js 入口需要 Node。请从 https://nodejs.org 安装 Node，或把 NODE 环境变量设为你的 Node 可执行文件路径。",
       "noManagerForWorkspace": "该工作区没有 Pi 管理器",
       "notFound": "未找到 Pi 可执行文件。已搜索登录 shell 的 PATH、npm 全局前缀、node 版本管理器（nvm、fnm、volta、asdf、mise、nodenv、n）以及常见安装位置。\n\n{{installHint}}\n\n已经安装了？请在 {{settingsHint}} 中设置 Pi cli.js 的完整路径。",
+      "nothingToContinue": "暂无可继续的内容：此会话还没有消息。",
       "processExited": "Pi 进程已退出",
       "processKilled": "Pi 进程已被终止",
       "processNotRunning": "Pi 进程未在运行",

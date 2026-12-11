@@ -1,6 +1,6 @@
 import { memo, useContext, useLayoutEffect, useMemo, useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAppStore, type DisplayMessage } from '../store'
+import { useAppStore, type DisplayAttachment, type DisplayMessage } from '../store'
 import { modelDisplayName } from '../../../shared/models-config'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
 import {
@@ -196,6 +196,18 @@ export const MessageBubble = memo(MessageBubbleImpl)
 
 // ─── User Message ────────────────────────────────────────────────────────────
 
+// reload drops big image data (get-messages-trim.ts), so show a placeholder
+function AttachmentImage({ attachment, className }: { attachment: DisplayAttachment; className: string }): React.JSX.Element {
+  if (!attachment.data) {
+    return (
+      <div className="flex h-16 w-16 items-center justify-center text-muted" aria-label={attachment.name}>
+        <ImageOff size={20} />
+      </div>
+    )
+  }
+  return <img src={`data:${attachment.mimeType};base64,${attachment.data}`} alt={attachment.name} className={className} />
+}
+
 // Tallest the edit box grows before it scrolls.
 const EDIT_BOX_MAX_HEIGHT_PX = 192
 
@@ -295,18 +307,7 @@ function UserMessage({
                   className="overflow-hidden rounded-md border border-white/20 bg-black/10"
                   title={attachment.name}
                 >
-                  {attachment.data ? (
-                    <img
-                      src={`data:${attachment.mimeType};base64,${attachment.data}`}
-                      alt={attachment.name}
-                      className="h-16 w-16 object-cover"
-                    />
-                  ) : (
-                    // History reload omits large image payloads (get-messages-trim.ts).
-                    <div className="flex h-16 w-16 items-center justify-center text-muted" aria-label={attachment.name}>
-                      <ImageOff size={20} />
-                    </div>
-                  )}
+                  <AttachmentImage attachment={attachment} className="h-16 w-16 object-cover" />
                 </div>
               ))}
               {attachedFiles.fileNames.map((name, index) => (
@@ -850,6 +851,20 @@ function ToolResultMessage({ message }: { message: DisplayMessage }): React.JSX.
                   </div>
                 )
               ))}
+            {/* tool images stay visible, same as the Pi TUI */}
+            {message.attachments && (
+              <div className="flex flex-wrap gap-2 px-3 pb-2">
+                {message.attachments.map((attachment, index) => (
+                  <div
+                    key={`${attachment.name}-${index}`}
+                    className="overflow-hidden rounded-md border border-border"
+                    title={attachment.name}
+                  >
+                    <AttachmentImage attachment={attachment} className="max-h-80 max-w-full object-contain" />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

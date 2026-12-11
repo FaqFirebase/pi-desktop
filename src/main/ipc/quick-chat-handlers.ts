@@ -5,7 +5,10 @@ import type { QuickChatAttachmentBatch, QuickChatBinding, QuickChatContext, Quic
 import { QUICK_CHAT_CHANNELS } from '../../shared/quick-chat'
 import { IPC_CHANNELS, isRuntimeBusy, promptRefusal, type ModelInfo, type PiExtensionUiRequest, type PiResponseEvent, type PiRpcEvent, type PromptImage, type SessionRuntimeInfo, type UserThemeRecord, type Workspace } from '../../shared/ipc-contracts'
 import { buildPlanningPrompt } from '../../shared/planning-prompt'
+import { isContinueShortcut } from '../../shared/continue-turn'
+import { assertContinuable } from '../continue-turn-command'
 import { pathsEqual } from '../../shared/path-compare'
+import { differsInExtensionStatusesOnly } from '../../shared/extension-status'
 import { t } from '../../shared/i18n'
 import { getConfiguredEngineKind, type PiRpcManager } from '../pi-rpc-manager'
 import type { PiEventRouter, PiEventRouterDeps } from '../pi-event-router'
@@ -108,6 +111,7 @@ export function createQuickChatHandlers(
   const listSessions = createListSessions(wm, () => ctx.pinnedSessions.getAll())
   // Recency per runtime for the popup's recent-task order; wall clock is enough for ordering.
   const runtimeUpdatedAt = new Map<string, number>()
+  const lastRuntimeSnapshots = new Map<string, SessionRuntimeInfo>()
   for (const runtime of wm.getSessionRuntimes()) stampRuntime(runtime)
 
   function send(update: QuickChatUpdate): void {
@@ -120,14 +124,23 @@ export function createQuickChatHandlers(
   }
 
   function stampRuntime(runtime: SessionRuntimeInfo): void {
+    const previous = lastRuntimeSnapshots.get(runtime.runtimeId)
+    lastRuntimeSnapshots.set(runtime.runtimeId, runtime)
+    // a status line change is not activity, so it keeps the recent-task order
+    if (previous && differsInExtensionStatusesOnly(previous, runtime)) return
     runtimeUpdatedAt.set(runtime.runtimeId, Date.now())
+  }
+
+  function forgetRuntimeStamp(runtimeId: string): void {
+    runtimeUpdatedAt.delete(runtimeId)
+    lastRuntimeSnapshots.delete(runtimeId)
   }
 
   function emitRuntimes(): void {
     const runtimes = wm.getSessionRuntimes()
     const live = new Set(runtimes.map((runtime) => runtime.runtimeId))
     for (const id of runtimeUpdatedAt.keys()) {
-      if (!live.has(id)) runtimeUpdatedAt.delete(id)
+      if (!live.has(id)) forgetRuntimeStamp(id)
     }
     for (const ids of [popupOpened, popupPrompted]) {
       for (const id of ids) if (!live.has(id)) ids.delete(id)
@@ -255,7 +268,7 @@ export function createQuickChatHandlers(
 
   wm.onSessionRuntime((runtime) => {
     if (runtime.closed) {
-      runtimeUpdatedAt.delete(runtime.runtimeId)
+      forgetRuntimeStamp(runtime.runtimeId)
       if (createdRuntimeId === runtime.runtimeId) createdRuntimeId = null
     } else stampRuntime(runtime)
     emitRuntimes()
@@ -413,8 +426,11 @@ export function createQuickChatHandlers(
           if (typeof stateData?.isStreaming !== 'boolean') throw new Error(t('quickChat.errors.stateUnavailable'))
           // input.mode can be stale; the engine's own state picks prompt or steer, so the text lands once.
           const streaming = stateData.isStreaming
+          // `.` or `c` continues the previous turn, also a running one, as in the main window.
+          const continuing = !images && isContinueShortcut(text)
+          if (continuing) assertContinuable(state)
           const message = !streaming && settings.permissionMode === 'plan-readonly' ? buildPlanningPrompt(text) : text
-          if (streaming) return target.manager.sendCommand({ type: 'steer', message, ...(images ? { images } : {}) })
+          if (streaming && !continuing) return target.manager.sendCommand({ type: 'steer', message, ...(images ? { images } : {}) })
           // A choice made while stopped or before the first send applies now that the engine is live.
           if (modelChoice) {
             requireApplied(await target.manager.sendCommand({ type: 'set_model', provider: modelChoice.provider, modelId: modelChoice.modelId }))
@@ -425,7 +441,9 @@ export function createQuickChatHandlers(
           wm.setSessionRuntimeActivity(id, 'working')
           promptStarted = true
           if (popupOpened.has(id)) popupPrompted.add(id)
-          return await wm.promptSessionRuntime(id, message, images ? { images } : undefined)
+          return continuing
+            ? await wm.continueSessionRuntime(id)
+            : await wm.promptSessionRuntime(id, message, images ? { images } : undefined)
         } catch (error) {
           const current = wm.getSessionRuntime(id)
           if (promptStarted && current?.activity === 'working') wm.setSessionRuntimeActivity(id, 'failed')

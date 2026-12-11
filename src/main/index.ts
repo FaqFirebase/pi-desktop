@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, protocol, session, shell } from 'electron'
-import { existsSync, mkdirSync } from 'fs'
-import { basename, dirname, join, resolve as resolvePath } from 'path'
+import { mkdirSync } from 'fs'
+import { dirname, join } from 'path'
 import { isTrustedRendererUrl, RENDERER_INDEX_PATH, RENDERER_INDEX_URL } from './renderer-origin'
 import { workspaceTrustStore } from './workspace-trust'
 import { BROWSER_PANE_PARTITION, PREVIEW_PARTITIONS } from '../shared/preview-partitions'
@@ -10,8 +10,8 @@ import { browserPaneGuestPreferences } from './browser-pane-guest'
 import { isBrowserPaneUrl } from '../shared/browser-pane'
 import { WorkspaceManager } from './workspace-manager'
 import { councilRuns } from './council-manager'
-import type { WorkspaceTerminals } from './workspace-terminals'
-import { registerIpcHandlers, loadAppSettings, saveAppSettings } from './ipc-handlers'
+import { registerIpcHandlers, loadAppSettings, saveAppSettings, type IpcRegistration } from './ipc-handlers'
+import { LAUNCH_WORKSPACE_ENV_VAR, launchWorkspaceData, launchWorkspacePathFromData, resolveLaunchWorkspace } from './launch-workspace'
 import { installLinuxApplicationEntry } from './linux-application-entry'
 import { setPiExecutableOverride, cleanupPiChildTempDir } from './pi-rpc-manager'
 import { applyLanguageSetting } from './i18n'
@@ -52,7 +52,6 @@ disableCwdExecutableSearch(process.env, process.platform)
 // Env var honored on startup: if set, the named directory becomes the active
 // workspace (created on first run, switched to on subsequent runs). The CLI
 // launcher in bin/pi-desktop.js sets this from `pi-desktop <path>`.
-const WORKSPACE_ENV_VAR = 'PI_DESKTOP_WORKSPACE'
 
 // Optional hints from a host that starts several instances (window-hints.ts).
 const windowHints = readWindowHints(process.env)
@@ -100,7 +99,9 @@ function getAppIconPath(): string {
 // ─── Workspace Manager (singleton) ───────────────────────────────────────────
 
 let workspaceManager: WorkspaceManager | null = null
-let workspaceTerminals: WorkspaceTerminals | null = null
+let ipcRegistration: IpcRegistration | null = null
+// A second launch's folder that arrived before the IPC handlers existed.
+let pendingLaunchWorkspacePath: string | null = null
 
 // The single main window, tracked so the tray, single-instance relaunch, and
 // macOS dock-activate can all bring it back. `isQuitting` distinguishes a real
@@ -238,11 +239,14 @@ if (ownInstanceLock) applyUserDataDir()
 // must focus the existing instance instead of spawning a second one. The second
 // process exits immediately; the first receives 'second-instance'. A launch on
 // a data folder of its own only folds into a copy on that same folder.
-if (!app.requestSingleInstanceLock()) {
+// `pi-desktop <path>` hands its folder to the running app with the lock.
+if (!app.requestSingleInstanceLock(launchWorkspaceData(process.env))) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
-    showMainWindow()
+  app.on('second-instance', (_event, _argv, _workingDirectory, additionalData) => {
+    const launchPath = launchWorkspacePathFromData(additionalData)
+    if (launchPath) void openSecondLaunchWorkspace(launchPath)
+    else showMainWindow()
   })
 }
 
@@ -643,7 +647,11 @@ app.whenReady().then(async () => {
   await workspaceManager.initialize()
 
   // Honor PI_DESKTOP_WORKSPACE if set: switch to (or create) the named workspace.
-  await applyWorkspaceFromEnv(workspaceManager)
+  const launchWorkspace = resolveLaunchWorkspace(process.env[LAUNCH_WORKSPACE_ENV_VAR])
+  if (launchWorkspace) {
+    const workspace = await workspaceManager.createWorkspace(launchWorkspace.name, launchWorkspace.path)
+    await workspaceManager.setActiveWorkspace(workspace.id)
+  }
 
   // Lock both preview partitions to local files before any preview can load.
   hardenPreviewSession()
@@ -680,7 +688,7 @@ app.whenReady().then(async () => {
   // lazy closure — mainWindow is created later and the notification wiring
   // only dereferences it at event time. showMainWindow recreates the window
   // when a notification is clicked after a full close (macOS).
-  workspaceTerminals = registerIpcHandlers(workspaceManager, {
+  ipcRegistration = registerIpcHandlers(workspaceManager, {
     getWindow: () => mainWindow,
     showWindow: showMainWindow,
   }, getAppIconPath())
@@ -726,6 +734,11 @@ app.whenReady().then(async () => {
   // Baseline scan of the persisted activity stats, so the store reflects reality
   // even if the home screen is never opened this run. Non-blocking.
   void activityStatsStore.refresh()
+
+  if (pendingLaunchWorkspacePath) {
+    void openSecondLaunchWorkspace(pendingLaunchWorkspacePath)
+    pendingLaunchWorkspacePath = null
+  }
 
   // macOS: re-show (or re-create) the window when the dock icon is clicked.
   // showMainWindow handles both a hidden window and a fully-closed one.
@@ -794,7 +807,7 @@ app.on('will-quit', (event) => {
   // run before we exit (async I/O isn't guaranteed to finish during shutdown).
   activityStatsStore.flushSync()
   appLog.flushSync()
-  workspaceTerminals?.stopAll()
+  ipcRegistration?.terminals.stopAll()
   // Windows: GUI-owned Pi TEMP does not get OS cleanup — wipe on quit.
   cleanupPiChildTempDir()
 })
@@ -821,23 +834,24 @@ app.on('web-contents-created', (_event, contents) => {
   }
 })
 
-async function applyWorkspaceFromEnv(manager: WorkspaceManager): Promise<void> {
-  const raw = process.env[WORKSPACE_ENV_VAR]
-  if (!raw) return
-
-  const path = resolvePath(raw)
-  if (!existsSync(path)) {
-    console.warn(`[Pi Desktop] ${WORKSPACE_ENV_VAR}=${raw} does not exist; ignoring`)
+// The running app opens the folder a second `pi-desktop <path>` launch names.
+// The renderer does the switch, so its unsaved-changes and running-turn
+// confirms still apply.
+async function openSecondLaunchWorkspace(rawPath: string): Promise<void> {
+  if (!workspaceManager || !ipcRegistration) {
+    pendingLaunchWorkspacePath = rawPath
     return
   }
-
-  const existing = manager.getWorkspaces().find((w) => w.path === path)
-  if (existing) {
-    await manager.setActiveWorkspace(existing.id)
+  const launch = resolveLaunchWorkspace(rawPath)
+  if (!launch) {
+    showMainWindow()
     return
   }
-
-  const name = basename(path) || path
-  const created = await manager.createWorkspace(name, path)
-  await manager.setActiveWorkspace(created.id)
+  try {
+    const workspace = await workspaceManager.createWorkspace(launch.name, launch.path, { activate: false })
+    ipcRegistration.requestWorkspaceActivation({ workspaceId: workspace.id })
+  } catch (err) {
+    appLog.error('workspace', 'Failed to open the launch workspace', err)
+    showMainWindow()
+  }
 }

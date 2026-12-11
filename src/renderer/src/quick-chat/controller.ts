@@ -2,6 +2,8 @@ import { t } from '../../../shared/i18n'
 import { isRuntimeBusy, promptRanWithoutAgent, promptRefusal, promptResultRefusal, type ModelInfo, type PermissionMode, type PiExtensionUiRequest, type PiPromptResultEvent, type PiRpcEvent } from '../../../shared/ipc-contracts'
 import type { QuickChatApi, QuickChatBinding, QuickChatContext, QuickChatTarget, QuickChatUpdate } from '../../../shared/quick-chat'
 import type { DisplayMessage } from '../message-parsing'
+import { formatIpcError } from '../utils/ipc-error'
+import { isContinueShortcut } from '../../../shared/continue-turn'
 import type { ComposerAttachment, ComposerDraft } from '../store'
 import { appendPromptHistory, applyChatStreamUpdate, applyChatToolExecution, chatEventNotice, keepNoticesInPlace, mergeChatMessages, parseChatMessage, parseChatMessages, type ChatToolCall } from '../chat-session-state'
 import { composePrompt } from '../utils/compose-prompt'
@@ -83,9 +85,6 @@ function newDraftKey(workspaceId: string | null): string {
 /** The live stream area emptied, as at a message or turn boundary. */
 function idleStream(): Pick<QuickChatState, 'content' | 'thinking' | 'tools'> {
   return { content: '', thinking: '', tools: new Map() }
-}
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /** This controller owns only the popup's bound view and drafts, never main's queue. */
@@ -203,7 +202,7 @@ export class QuickChatController {
       // An update delivered while getContext was in flight is newer than its binding.
       if (initial && !touched.has('binding')) this.bind(context.binding)
     } catch (error) {
-      if (load === this.contextLoad) this.patch({ error: errorText(error), loading: false })
+      if (load === this.contextLoad) this.patch({ error: formatIpcError(error), loading: false })
     } finally {
       this.openReads.delete(touched)
     }
@@ -274,7 +273,7 @@ export class QuickChatController {
       const binding = await this.api.selectTarget(target)
       if (!this.disposed && selection === this.selection && (!this.state.binding || binding.version >= this.state.binding.version)) this.bind(binding)
     } catch (error) {
-      if (selection === this.selection) this.patch({ error: errorText(error) })
+      if (selection === this.selection) this.patch({ error: formatIpcError(error) })
     } finally {
       if (selection === this.selection) this.patch({ selecting: false })
     }
@@ -314,7 +313,7 @@ export class QuickChatController {
         this.bind(null)
       }
     } catch (error) {
-      if (selection === this.selection) this.patch({ error: errorText(error) })
+      if (selection === this.selection) this.patch({ error: formatIpcError(error) })
     } finally {
       this.enteringNewDraft = false
       if (selection === this.selection) this.patch({ selecting: false })
@@ -335,7 +334,7 @@ export class QuickChatController {
       this.setWorkspace(workspace.id)
       return this.state.workspaceId === workspace.id
     } catch (error) {
-      if (isCurrent()) this.patch({ error: errorText(error) })
+      if (isCurrent()) this.patch({ error: formatIpcError(error) })
       return false
     } finally { this.patch({ pickingWorkspace: false }) }
   }
@@ -348,7 +347,7 @@ export class QuickChatController {
       await this.api.stop(binding.version)
       if (generation === this.generation) await this.reloadSnapshot()
     } catch (error) {
-      if (generation === this.generation) this.patch({ error: errorText(error) })
+      if (generation === this.generation) this.patch({ error: formatIpcError(error) })
     } finally {
       if (generation === this.generation) this.patch({ stopping: false })
     }
@@ -382,7 +381,7 @@ export class QuickChatController {
       await this.reloadSnapshot()
       return true
     } catch (error) {
-      if (generation === this.generation) this.patch({ error: errorText(error) })
+      if (generation === this.generation) this.patch({ error: formatIpcError(error) })
       return false
     } finally {
       if (generation === this.generation) this.patch({ switching: false })
@@ -416,6 +415,11 @@ export class QuickChatController {
     if (mode === 'session' && !binding) return false
     if (mode === 'new' && workspaceId && !this.state.context?.workspaces.some((workspace) => workspace.id === workspaceId)) {
       this.patch({ error: t('quickChat.chooseProjectFirst') })
+      return false
+    }
+    // A new task has no turn to continue: refuse before a session is made for it.
+    if (mode === 'new' && attachments.length === 0 && isContinueShortcut(draft)) {
+      this.patch({ error: t('errors.pi.nothingToContinue') })
       return false
     }
     let generation = this.generation
@@ -473,8 +477,8 @@ export class QuickChatController {
       return true
     } catch (error) {
       const sentKey = this.draftAliases.get(key) ?? key
-      this.sessionErrors.set(sentKey, errorText(error))
-      if (this.getScopeKey() === sentKey || mode === 'new' && runtimeId === null) this.patch({ error: errorText(error) })
+      this.sessionErrors.set(sentKey, formatIpcError(error))
+      if (this.getScopeKey() === sentKey || mode === 'new' && runtimeId === null) this.patch({ error: formatIpcError(error) })
       return false
     } finally {
       this.creatingSession = null
@@ -536,7 +540,7 @@ export class QuickChatController {
       if (generation === this.generation && this.state.request?.id === request.id) this.patch({ request: null })
       return generation === this.generation
     } catch (error) {
-      if (generation === this.generation) this.patch({ error: errorText(error) })
+      if (generation === this.generation) this.patch({ error: formatIpcError(error) })
       return false
     } finally {
       if (generation === this.generation) this.patch({ answering: false })
@@ -549,10 +553,10 @@ export class QuickChatController {
     return this.answer(this.state.request?.method === 'confirm' ? { confirmed: false } : { cancelled: true })
   }
   async hide(): Promise<void> {
-    try { await this.api.hide() } catch (error) { this.patch({ error: errorText(error) }) }
+    try { await this.api.hide() } catch (error) { this.patch({ error: formatIpcError(error) }) }
   }
   async openInMain(): Promise<void> {
-    try { await this.api.openInMain() } catch (error) { this.patch({ error: errorText(error) }) }
+    try { await this.api.openInMain() } catch (error) { this.patch({ error: formatIpcError(error) }) }
   }
   async retry(): Promise<void> {
     this.patch({ error: null })
@@ -604,7 +608,7 @@ export class QuickChatController {
       if (snapshot.binding.runtime.error) patch.error = snapshot.binding.runtime.error
       this.patch(patch)
     }).catch((error: unknown) => {
-      if (generation === this.generation) this.patch({ error: errorText(error), loading: false })
+      if (generation === this.generation) this.patch({ error: formatIpcError(error), loading: false })
     }).finally(() => {
       this.openReads.delete(touched)
       if (this.snapshotFlight?.promise !== promise) return

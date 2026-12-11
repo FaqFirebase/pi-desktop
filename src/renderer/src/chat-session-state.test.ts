@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { t } from '../../shared/i18n'
-import { chatEventNotice, keepNoticesInPlace, type ChatMessage } from './chat-session-state'
+import { applyChatToolExecution, chatEventNotice, keepNoticesInPlace, type ChatMessage } from './chat-session-state'
 
 const PROVIDER_ERROR = '403 subscription required'
 
@@ -44,4 +44,28 @@ test('a reload keeps each local notice after the same number of messages it foll
   assert.deepEqual(keepNoticesInPlace(merged, previous, isNotice).map((message) => message.id), ['h-u1', 'h-a1', 'notice-1', 'h-u2', 'notice-2', 'h-a2'])
   const plain = [chat('h-u1', 'user')]
   assert.equal(keepNoticesInPlace(plain, previous, isNotice), plain, 'no notice means no copy')
+})
+
+test('a live tool result keeps the images it returns', () => {
+  const image = { type: 'image', mimeType: 'image/png', data: 'abc123' }
+  const started = applyChatToolExecution(new Map(), { type: 'tool_execution_start', toolCallId: 'read-1', toolName: 'read', args: { path: 'shot.png' } })
+  const ended = applyChatToolExecution(started, {
+    type: 'tool_execution_end', toolCallId: 'read-1', toolName: 'read', isError: false,
+    result: { content: [{ type: 'text', text: 'Read image file [image/png]' }, image], details: {} },
+  })
+  const tool = ended.get('read-1')
+  assert.equal(tool?.result, 'Read image file [image/png]')
+  assert.deepEqual(tool?.attachments, [{ kind: 'image', name: 'Image 1', mimeType: 'image/png', data: 'abc123' }])
+})
+
+test('a text-only update does not drop images an earlier update returned', () => {
+  const withImage = applyChatToolExecution(new Map(), {
+    type: 'tool_execution_update', toolCallId: 'shot-1', toolName: 'screenshot', args: {},
+    partialResult: { content: [{ type: 'image', mimeType: 'image/png', data: 'abc123' }], details: {} },
+  })
+  const ended = applyChatToolExecution(withImage, {
+    type: 'tool_execution_end', toolCallId: 'shot-1', toolName: 'screenshot', isError: false,
+    result: { content: [{ type: 'text', text: 'Saved' }], details: {} },
+  })
+  assert.equal(ended.get('shot-1')?.attachments?.[0]?.data, 'abc123')
 })

@@ -227,6 +227,32 @@ test('failed sends keep text; accepted sends do not clear a later draft revision
   h.controller.dispose()
 })
 
+test('a send main refuses shows the message main wrote, without the IPC prefix', async () => {
+  const h = harness()
+  h.controller.start()
+  await flush()
+  typeDraft(h.controller, '.')
+  h.api.submitText = async () => {
+    throw new Error("Error invoking remote method 'quick-chat:submit': Error: Nothing to continue yet: this session has no messages.")
+  }
+  assert.equal(await h.controller.submit(), false)
+  assert.equal(h.controller.getState().error, 'Nothing to continue yet: this session has no messages.')
+  h.controller.dispose()
+})
+
+test('a dot as a new task is refused before any session is made for it', async () => {
+  const h = harness(null)
+  h.controller.start()
+  await flush()
+  assert.equal(h.controller.getState().mode, 'new')
+  typeDraft(h.controller, '.')
+  assert.equal(await h.controller.submit(), false)
+  assert.deepEqual(h.creations, [])
+  assert.deepEqual(h.submissions, [])
+  assert.equal(h.controller.getState().error, 'Nothing to continue yet: this session has no messages.')
+  h.controller.dispose()
+})
+
 test('only the sent session draft clears if the target changes while submission is in flight', async () => {
   const h = harness()
   h.controller.start()

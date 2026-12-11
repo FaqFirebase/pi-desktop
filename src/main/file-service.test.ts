@@ -14,7 +14,7 @@ import {
   isUnlistableEntryError,
 } from './file-service'
 import { commitAll } from './git-conveyor'
-import { gitDiffPaths, splitGitDiff } from '../shared/git-diff'
+import { canDiscardGitPatch, gitDiffPaths, splitGitDiff } from '../shared/git-diff'
 import type { FileChangeEvent, FileTreeNode } from '../shared/ipc-contracts'
 import { i18n, tEnglish } from '../shared/i18n'
 import { PSEUDO_LANGUAGE, SOURCE_LANGUAGE } from '../shared/i18n/languages'
@@ -427,6 +427,25 @@ test('a monorepo subfolder workspace reports its Git prefix and diffs only its o
   assert.doesNotMatch(diff, /root\.ts|tracked\.ts/)
   assert.equal(await service.getStagedDiff(), '')
   assert.match(await service.getFileDiff('src/new.ts'), /pkg\/app\/src\/new\.ts/)
+})
+
+test('the diff shows small untracked text files and marks binary and large ones unread', async () => {
+  const dir = makeTempDir('fs-untracked-')
+  execFileSync('git', ['init', '-q'], { cwd: dir })
+  await writeFile(join(dir, 'note.txt'), 'hello\n')
+  await writeFile(join(dir, 'image.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]))
+  await writeFile(join(dir, 'big.log'), 'x'.repeat(600 * 1024))
+  await symlink('/etc/hostname', join(dir, 'link.txt'))
+  const service = new FileService(dir)
+
+  const patches = new Map(splitGitDiff(await service.getFileDiff()).map((patch) => [gitDiffPaths(patch)?.newPath, patch]))
+  assert.match(patches.get('note.txt') ?? '', /^\+hello$/m)
+  for (const unread of ['image.png', 'big.log', 'link.txt']) {
+    const patch = patches.get(unread) ?? ''
+    assert.match(patch, /^Binary files \/dev\/null and b\//m, unread)
+    assert.equal(canDiscardGitPatch(patch), false, unread)
+  }
+  assert.doesNotMatch(patches.get('big.log') ?? '', /xxxx/)
 })
 
 /**

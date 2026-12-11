@@ -157,6 +157,66 @@ test('a failed turn holds the queue, and a retry that works does not', async () 
   assert.deepEqual(calls, ['prompt:waiting'])
 })
 
+const PROVIDER_ERROR = { role: 'assistant', content: [], stopReason: 'error', errorMessage: '429 rate limited' }
+
+// Pi retries a failed attempt by itself: agent_end says so, then the retry
+// runs as a new agent run in the same turn.
+function failAttemptThatPiRetries(): void {
+  emit({ type: 'agent_start' } as PiRpcEvent)
+  emit({ type: 'message_end', message: PROVIDER_ERROR } as PiRpcEvent)
+  emit({ type: 'agent_end', messages: [], willRetry: true } as PiRpcEvent)
+  emit({ type: 'auto_retry_start', attempt: 1, maxAttempts: 3, delayMs: 0, errorMessage: '429 rate limited' } as PiRpcEvent)
+}
+
+test('a turn Pi retries by itself stays busy and sends the queue once the retry works', async () => {
+  queue('waiting')
+  failAttemptThatPiRetries()
+  await settle()
+  assert.equal(useAppStore.getState().isStreaming, true)
+  assert.deepEqual(useAppStore.getState().heldSendQueues, {})
+  assert.deepEqual(calls, [])
+
+  emit({ type: 'agent_start' } as PiRpcEvent)
+  emit({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }], stopReason: 'stop' } } as PiRpcEvent)
+  emit({ type: 'auto_retry_end', success: true, attempt: 1 } as PiRpcEvent)
+  endTurn()
+  await settle()
+  assert.deepEqual(calls, ['prompt:waiting'])
+})
+
+// The order OMP 19.3.0 sends (recorded over RPC): auto_retry_start comes before
+// a plain agent_end, and auto_retry_end after the last agent_end.
+test('an OMP retry stays one busy turn and sends the queue once it works', async () => {
+  queue('waiting')
+  emit({ type: 'agent_start' } as PiRpcEvent)
+  emit({ type: 'message_end', message: PROVIDER_ERROR } as PiRpcEvent)
+  emit({ type: 'auto_retry_start', attempt: 1, maxAttempts: 3, delayMs: 0, errorMessage: '503 overloaded' } as PiRpcEvent)
+  endTurn()
+  await settle()
+  assert.equal(useAppStore.getState().isStreaming, true)
+  assert.deepEqual(useAppStore.getState().heldSendQueues, {})
+  assert.deepEqual(calls, [])
+
+  emit({ type: 'agent_start' } as PiRpcEvent)
+  emit({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }], stopReason: 'stop' } } as PiRpcEvent)
+  endTurn()
+  emit({ type: 'auto_retry_end', success: true, attempt: 1 } as PiRpcEvent)
+  await settle()
+  assert.deepEqual(calls, ['prompt:waiting'])
+})
+
+test('a retry that is cancelled or runs out ends the turn and holds the queue', async () => {
+  queue('waiting')
+  failAttemptThatPiRetries()
+  emit({ type: 'auto_retry_end', success: false, attempt: 1, finalError: 'Retry cancelled' } as PiRpcEvent)
+  await settle()
+  assert.equal(useAppStore.getState().isStreaming, false)
+  assert.deepEqual(useAppStore.getState().heldSendQueues, { [CHAT_ID]: 'interrupted' })
+  assert.deepEqual(calls, [])
+  // The failure mark lives until the next run starts; start one so later tests begin clean.
+  emit({ type: 'agent_start' } as PiRpcEvent)
+})
+
 test('Send now pushes a queued message into the running turn and takes it off the queue', async () => {
   queue('keep going')
   queue('later')

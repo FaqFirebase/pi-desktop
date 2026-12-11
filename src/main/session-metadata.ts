@@ -2,6 +2,7 @@ import { createReadStream } from 'fs'
 import { open, type FileHandle } from 'fs/promises'
 import { createInterface } from 'readline'
 import { sessionPreview, stripInjectedPreamble } from '../shared/session-preview'
+import { skillCommandText } from '../shared/expanded-commands'
 import { sessionInfoNameFromLine, titleNameFromLine } from './session-name'
 
 /**
@@ -25,9 +26,21 @@ import { sessionInfoNameFromLine, titleNameFromLine } from './session-name'
  *    single line hundreds of KB, past the head. Capped, so a file that buries its
  *    first turn behind megabytes of tool output yields no preview rather than a
  *    long read on the main thread.
- *  - Full scan: only when neither head nor tail saw any session_info, which means
- *    a rename sits mid-file behind large tool output.
+ *  - Gap scan: when the tail holds no session_info, a later rename may sit in the
+ *    bytes between head and tail, behind large tool output. Those bytes are
+ *    searched backwards for the record's marker without decoding them, and only
+ *    the lines that carry the marker are parsed. Runs even when the head found a
+ *    name, because an early placeholder ("New thread") is often renamed later.
  */
+
+/** Bytes read per step of the gap scan. */
+export const GAP_CHUNK_BYTES = 1024 * 1024
+
+/**
+ * Longest line the gap scan treats as a possible session_info record. Real
+ * records are a few hundred bytes; a marker on a longer line is message text.
+ */
+const MAX_SESSION_INFO_LINE_BYTES = 64 * 1024
 
 /** Bytes read from the start (header, first user turn, early auto-title). */
 export const HEAD_SCAN_BYTES = 32 * 1024
@@ -283,8 +296,8 @@ async function readRange(
   start: number,
   length: number,
   reachesEof: boolean
-): Promise<{ lines: string[]; truncated: boolean; hasSessionInfo: boolean }> {
-  if (length <= 0) return { lines: [], truncated: false, hasSessionInfo: false }
+): Promise<{ lines: string[]; truncated: boolean; hasSessionInfo: boolean; completeBytes: number }> {
+  if (length <= 0) return { lines: [], truncated: false, hasSessionInfo: false, completeBytes: 0 }
 
   const buffer = Buffer.alloc(length)
   const { bytesRead } = await handle.read(buffer, 0, length, start)
@@ -297,6 +310,8 @@ async function readRange(
     truncated,
     // Lets the caller skip name scanning entirely for the common unnamed session.
     hasSessionInfo: bytes.includes(SESSION_INFO_MARKER),
+    // Bytes of the range that the kept lines cover; the dropped fragment starts here.
+    completeBytes: truncated ? bytes.lastIndexOf(NEWLINE) + 1 : bytesRead,
   }
 }
 
@@ -385,25 +400,6 @@ export async function inspectSessionContent(filePath: string): Promise<SessionCo
   }
 }
 
-/** Full line-by-line stream for a name that head and tail both missed. */
-async function streamLatestName(filePath: string): Promise<string | null> {
-  let stream
-  try {
-    stream = createReadStream(filePath, { encoding: 'utf-8' })
-    const rl = createInterface({ input: stream, crlfDelay: Infinity })
-    let name: string | null = null
-    for await (const line of rl) {
-      const result = sessionInfoNameFromLine(line)
-      if (result !== undefined) name = result
-    }
-    return name
-  } catch {
-    return null
-  } finally {
-    stream?.destroy()
-  }
-}
-
 /**
  * First user message as stored — untruncated, unlike `SessionMetadata.preview`.
  *
@@ -446,6 +442,16 @@ async function readHead(
 /** Byte pattern every `session_info` record carries. */
 const SESSION_INFO_MARKER = Buffer.from('"session_info"')
 
+/** JSONL record separator. JSON escapes newlines inside strings, so a raw one always ends a record. */
+const NEWLINE = 0x0a
+
+interface TailRead {
+  /** Latest name in the tail range, or undefined when it held no session_info record. */
+  name: string | null | undefined
+  /** File offset where the tail's first whole line starts; the fragment before it is unparsed. */
+  firstLineStart: number
+}
+
 /**
  * Latest name in the tail range, or undefined when the range holds no
  * session_info record at all.
@@ -455,19 +461,114 @@ const SESSION_INFO_MARKER = Buffer.from('"session_info"')
  * store, costs more than the read itself. `Buffer.includes` cannot produce a
  * false negative here, and a false positive just falls through to the real parse.
  */
-async function readTailName(
-  handle: FileHandle,
-  size: number
-): Promise<string | null | undefined> {
+async function readTail(handle: FileHandle, size: number): Promise<TailRead> {
   const length = Math.min(TAIL_SCAN_BYTES, size)
+  const start = size - length
   const buffer = Buffer.alloc(length)
-  const { bytesRead } = await handle.read(buffer, 0, length, size - length)
+  const { bytesRead } = await handle.read(buffer, 0, length, start)
   const bytes = buffer.subarray(0, bytesRead)
-  if (!bytes.includes(SESSION_INFO_MARKER)) return undefined
+  const newline = bytes.indexOf(NEWLINE)
+  const firstLineStart = newline === -1 ? size : start + newline + 1
+  if (!bytes.includes(SESSION_INFO_MARKER)) return { name: undefined, firstLineStart }
 
   // The tail ends at EOF, so its final line is a whole record and is kept; the
   // first is a fragment of whatever record the range started inside.
-  return scanLines(bytes.toString('utf-8').split('\n'), { skipPartialFirstLine: true }).name
+  const name = scanLines(bytes.toString('utf-8').split('\n'), { skipPartialFirstLine: true }).name
+  return { name, firstLineStart }
+}
+
+/** Bytes `[from, to)` of the file, from the chunk already in memory when it holds them. */
+async function bytesAt(
+  handle: FileHandle,
+  chunk: Buffer,
+  chunkStart: number,
+  from: number,
+  to: number
+): Promise<Buffer> {
+  if (from >= chunkStart && to <= chunkStart + chunk.length) {
+    return chunk.subarray(from - chunkStart, to - chunkStart)
+  }
+  const buffer = Buffer.alloc(to - from)
+  const { bytesRead } = await handle.read(buffer, 0, to - from, from)
+  return buffer.subarray(0, bytesRead)
+}
+
+/**
+ * Check the line around a marker found at `at`. Returns the record's name
+ * (tri-state, as `sessionInfoNameFromLine`) and the offset below which the
+ * search goes on: every other marker at or after it is on the same line.
+ */
+async function sessionInfoAt(
+  handle: FileHandle,
+  size: number,
+  chunk: Buffer,
+  chunkStart: number,
+  at: number
+): Promise<{ name: string | null | undefined; searchBelow: number }> {
+  const backFrom = Math.max(0, at - MAX_SESSION_INFO_LINE_BYTES)
+  const before = await bytesAt(handle, chunk, chunkStart, backFrom, at)
+  const newlineBefore = before.lastIndexOf(NEWLINE)
+  if (newlineBefore === -1 && backFrom > 0) {
+    // No line break within the limit, so this line is too long to be a record.
+    // Any marker in [backFrom, at) is on the same line.
+    return { name: undefined, searchBelow: backFrom }
+  }
+  const lineStart = backFrom + newlineBefore + 1
+
+  const forwardTo = Math.min(size, lineStart + MAX_SESSION_INFO_LINE_BYTES)
+  const after = await bytesAt(handle, chunk, chunkStart, at, forwardTo)
+  const newlineAfter = after.indexOf(NEWLINE)
+  if (newlineAfter === -1 && forwardTo < size) return { name: undefined, searchBelow: lineStart }
+  const lineEnd = newlineAfter === -1 ? forwardTo : at + newlineAfter
+
+  const line = await bytesAt(handle, chunk, chunkStart, lineStart, lineEnd)
+  return { name: sessionInfoNameFromLine(line.toString('utf-8')), searchBelow: lineStart }
+}
+
+/**
+ * Latest name in the bytes `[start, end)` that neither the head nor the tail
+ * parsed, or undefined when they hold no session_info record.
+ *
+ * Searches backwards in chunks with `Buffer.lastIndexOf`, so the bytes are never
+ * decoded and the latest record ends the search. A marker inside message text
+ * (a session that talks about session files) fails the line parse and the search
+ * moves on to the previous line.
+ */
+async function readGapName(
+  handle: FileHandle,
+  size: number,
+  start: number,
+  end: number
+): Promise<string | null | undefined> {
+  if (end <= start) return undefined
+  // Consecutive chunks overlap by this much so a marker cut by a chunk edge is
+  // still found whole; a whole marker cannot fit in the overlap, so none is found twice.
+  const overlap = SESSION_INFO_MARKER.length - 1
+  const buffer = Buffer.alloc(Math.min(GAP_CHUNK_BYTES, end - start))
+  // Markers that start at or after this offset are already checked.
+  let searchBelow = end
+  let chunkEnd = end
+
+  while (searchBelow > start) {
+    const chunkStart = Math.max(start, chunkEnd - buffer.length)
+    const { bytesRead } = await handle.read(buffer, 0, chunkEnd - chunkStart, chunkStart)
+    const chunk = buffer.subarray(0, bytesRead)
+
+    while (searchBelow > chunkStart) {
+      const at = chunk.lastIndexOf(SESSION_INFO_MARKER, searchBelow - 1 - chunkStart)
+      if (at === -1) break
+      const found = await sessionInfoAt(handle, size, chunk, chunkStart, chunkStart + at)
+      if (found.name !== undefined) return found.name
+      searchBelow = found.searchBelow
+    }
+
+    if (chunkStart === start) break
+    // Every marker that starts at or after chunkStart is checked; the next chunk
+    // reaches `overlap` bytes past that so a marker cut at the edge is whole.
+    searchBelow = Math.min(searchBelow, chunkStart)
+    chunkEnd = searchBelow + overlap
+  }
+  return undefined
 }
 
 interface RangeReads {
@@ -475,6 +576,11 @@ interface RangeReads {
   headTruncated: boolean
   /** Name found in the tail range, or undefined when the tail held none. */
   tailName: string | null | undefined
+  /**
+   * Name found between head and tail, or undefined when the gap held none or was
+   * not searched (the tail had a name, the file is OMP's, or there is no gap).
+   */
+  gapName: string | null | undefined
   /** The ranges covered the entire file, so no fallback scan can find more. */
   sawWholeFile: boolean
 }
@@ -494,17 +600,21 @@ async function readRanges(filePath: string): Promise<RangeReads | null> {
         scan: scanLines(whole.lines, { wantName: whole.hasSessionInfo }),
         headTruncated: false,
         tailName: undefined,
+        gapName: undefined,
         sawWholeFile: true,
       }
     }
 
     const head = await readRange(handle, 0, HEAD_SCAN_BYTES, false)
-    return {
-      scan: scanLines(head.lines, { wantName: head.hasSessionInfo }),
-      headTruncated: head.truncated,
-      tailName: await readTailName(handle, size),
-      sawWholeFile: false,
-    }
+    const scan = scanLines(head.lines, { wantName: head.hasSessionInfo })
+    const tail = await readTail(handle, size)
+    // A title slot on line 1 proves the file is OMP's, which never writes
+    // session_info, so the gap is not searched for one.
+    const gapName =
+      tail.name === undefined && scan.titleName === undefined
+        ? await readGapName(handle, size, head.completeBytes, tail.firstLineStart)
+        : undefined
+    return { scan, headTruncated: head.truncated, tailName: tail.name, gapName, sawWholeFile: false }
   } catch {
     return null
   } finally {
@@ -517,18 +627,13 @@ export async function readSessionMetadata(filePath: string): Promise<SessionMeta
   const reads = await readRanges(filePath)
   if (!reads) return { header: null, name: null, preview: null, contentState: 'unknown' }
 
-  const { scan, headTruncated, tailName, sawWholeFile } = reads
+  const { scan, headTruncated, tailName, gapName, sawWholeFile } = reads
 
-  // A rename appends, so the tail outranks the head — but only when the tail
-  // actually held a session_info record.
-  let name = tailName ?? scan.name
-  if (name === undefined) {
-    // Neither range saw one: either the session is unnamed, or a rename sits
-    // mid-file behind large tool output. A title slot on line 1 proves the
-    // file is OMP's, which never writes session_info, so the full walk that
-    // looks for one is skipped in that case.
-    name = sawWholeFile || scan.titleName !== undefined ? null : await streamLatestName(filePath)
-  }
+  // A rename appends, so the latest session_info record wins: tail, then the gap
+  // between head and tail, then the head. A record with an empty name clears the
+  // name, so null is a result here, not a miss.
+  let name: string | null =
+    tailName !== undefined ? tailName : gapName !== undefined ? gapName : (scan.name ?? null)
   // OMP sessions carry their name only in the first-line title slot — fall
   // back to it when no session_info named (or explicitly cleared) the session.
   if (name === null && scan.titleName !== undefined) {
@@ -545,7 +650,8 @@ export async function readSessionMetadata(filePath: string): Promise<SessionMeta
   return {
     header: scan.header,
     name,
-    preview: text === null ? null : sessionPreview(stripInjectedPreamble(text)),
+    // The chat shows a `/skill:` send as the command; the row title must agree.
+    preview: text === null ? null : sessionPreview(skillCommandText(text) ?? stripInjectedPreamble(text)),
     contentState,
   }
 }

@@ -8,6 +8,7 @@ const ACCEPTED = { type: 'response', command: 'prompt', success: true }
 // What the stubbed engine answers to a prompt and to get_state.
 let promptAnswer: () => Promise<unknown> = async () => ACCEPTED
 let stateAnswer: () => Promise<unknown> = async () => ({ success: true, data: { isStreaming: false } })
+let continueAnswer: () => Promise<unknown> = async () => ACCEPTED
 
 const piDesktopStub = {
   pi: {
@@ -21,6 +22,10 @@ const piDesktopStub = {
     steer: async (message: string) => {
       calls.push(`steer:${message}`)
       return { type: 'response', command: 'steer', success: true }
+    },
+    continueTurn: async () => {
+      calls.push('continue')
+      return continueAnswer()
     },
   },
   session: {
@@ -44,6 +49,7 @@ before(async () => {
 beforeEach(() => {
   calls.length = 0
   promptAnswer = async () => ACCEPTED
+  continueAnswer = async () => ACCEPTED
   stateAnswer = async () => ({ success: true, data: { isStreaming: false } })
   useAppStore.setState({
     messages: [],
@@ -351,4 +357,34 @@ test('an OMP refusal reported twice shows its reason once, in either order', asy
   }
   await useAppStore.getState().sendPrompt('hello')
   assert.deepEqual(systemMessages(), [`Error: ${NO_KEY}`])
+})
+
+test('a lone dot continues the turn and adds no user message', async () => {
+  stateAnswer = async () => ({ success: true, data: { isStreaming: true } })
+
+  await useAppStore.getState().sendPrompt('.')
+
+  assert.deepEqual(calls, ['continue', 'getState'])
+  assert.deepEqual(useAppStore.getState().messages, [])
+  assert.equal(useAppStore.getState().isStreaming, true)
+})
+
+test('a dot sent into a running turn continues it instead of steering, and holds the queue', async () => {
+  stateAnswer = async () => ({ success: true, data: { isStreaming: true } })
+  useAppStore.setState({ isStreaming: true, activeSessionRuntimeId: 'chat-1', heldSendQueues: {} })
+
+  await useAppStore.getState().sendPrompt(' c ')
+
+  assert.deepEqual(calls, ['continue', 'getState'])
+  assert.equal(useAppStore.getState().heldSendQueues['chat-1'], 'interrupted')
+  assert.equal(useAppStore.getState().isStreaming, true)
+})
+
+test('a refused continue shows why and ends the turn', async () => {
+  continueAnswer = async () => { throw new Error("Error invoking remote method 'pi:continue': Error: Nothing to continue yet: this session has no messages.") }
+
+  await useAppStore.getState().sendPrompt('.')
+
+  assert.deepEqual(systemMessages(), ['Error: Nothing to continue yet: this session has no messages.'])
+  assert.equal(useAppStore.getState().isStreaming, false)
 })

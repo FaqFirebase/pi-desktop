@@ -5,10 +5,12 @@ import { applyUiFont } from './utils/ui-font'
 import { t } from '../../shared/i18n'
 import { agentEngineLabel, DEFAULT_AGENT_ENGINE_LABEL } from '../../shared/agent-engine-label'
 import { buildPlanningPrompt } from '../../shared/planning-prompt'
-import { composePrompt } from './utils/compose-prompt'
+import { isContinueShortcut } from '../../shared/continue-turn'
+import { composePrompt, resendPrompt } from './utils/compose-prompt'
 import { firstQueued, withQueued, withoutQueued, withoutChats, type SendQueueHold, type SendQueueHolds, type SendQueues } from './send-queue'
 import { withEditorTerminal, withoutEditorTerminal } from './editor-terminal-state'
 import type { TerminalSlot } from '../../shared/terminal-slot'
+import type { ExtensionStatuses } from '../../shared/extension-status'
 import { hiddenTabsAfterActivation, moveProjectTab, projectTabs, readHiddenProjectTabs, readProjectTabOrder, rememberHiddenProjectTabs, rememberProjectTabOrder } from './utils/tab-navigation'
 import type { DisplayAttachment, DisplayMessage } from './message-parsing'
 import { appendPromptHistory, applyChatStreamUpdate, applyChatToolExecution, chatEventNotice, parseChatMessage, retainChatMessageIdentity, turnErrorText, type ChatToolCall } from './chat-session-state'
@@ -18,6 +20,7 @@ import { formatIpcError } from './utils/ipc-error'
 import { splitClaudeCliMarkers } from './claude-cli-markers'
 import { markUnansweredToolCallsRunning, settleRunningToolCall } from './reattached-tool-calls'
 import { normalizePiCommands, type PiCommand } from '../../shared/pi-command'
+import { expandsAsPromptTemplate, normalizeSkillCommand } from '../../shared/expanded-commands'
 import type { SkillGroup } from '../../shared/skill-groups'
 import { forkPointForUserMessage, normalizeForkMessages, type ForkPoint } from '../../shared/fork-point'
 import { buildLineageTree, type LineageNode } from '../../shared/session-lineage'
@@ -61,6 +64,7 @@ import type {
   PiMessageUpdateEvent,
   PiToolExecutionStartEvent,
   PiToolExecutionEndEvent,
+  PiAgentEndEvent,
   PiToolExecutionUpdateEvent,
   PiQueueUpdateEvent,
   PiAutoRetryStartEvent,
@@ -249,6 +253,18 @@ export function formatPromptsWaiting(count: number): string {
   return t('store.promptsWaiting', { count })
 }
 
+/**
+ * Extension statuses of the chat on screen. Main keeps them on each runtime's
+ * snapshot, so a session shows its own entries, including those set while it
+ * ran in the background.
+ */
+export function selectActiveExtensionStatuses(
+  state: Pick<AppState, 'sessionRuntimes' | 'activeSessionRuntimeId'>
+): ExtensionStatuses | undefined {
+  const runtimeId = state.activeSessionRuntimeId
+  return runtimeId ? state.sessionRuntimes[runtimeId]?.extensionStatuses : undefined
+}
+
 function councilErrorMessage(error: unknown): string {
   return t('store.messages.councilFailed', { detail: error instanceof Error ? error.message : String(error) })
 }
@@ -427,8 +443,6 @@ interface AppState {
   workspaceActivity: WorkspaceActivityMap
   // Dynamic workflow runs read from the extension's persisted run journal.
   workflowRuns: WorkflowRunSummary[]
-  // Extension status entries (setStatus fire-and-forget). Keyed by statusKey.
-  extensionStatuses: Record<string, string>
   // Subagent rows shared by the Tasks panel, the rail badge and the composer strip.
   subagentTasks: SubagentTask[]
   // OMP answered get_subagents: its rows come from subagent events, not tool events.
@@ -596,6 +610,8 @@ interface AppActions {
   sendPrompt: (message: string, options?: { images?: PromptImage[]; attachments?: DisplayAttachment[] }) => Promise<void>
   sendSteer: (message: string) => Promise<void>
   sendFollowUp: (message: string) => Promise<void>
+  /** Continue the previous turn without a new user message. */
+  continueTurn: () => Promise<void>
   runCouncil: (request: string) => Promise<void>
   approveCouncilPlan: () => Promise<void>
   reviseCouncilPlan: (feedback: string) => Promise<void>
@@ -887,12 +903,14 @@ let compactionStarts = 0
  * failure, process restart) cannot swallow an identical future external
  * message.
  */
-const pendingLocalEchoes: { text: string; sentAt: number }[] = []
+const pendingLocalEchoes: { text: string; expandsAsTemplate: boolean; sentAt: number }[] = []
 const LOCAL_ECHO_TTL_MS = 5 * 60 * 1000
 const LOCAL_ECHO_MAX = 50
 
-function recordLocalEcho(text: string): void {
-  pendingLocalEchoes.push({ text, sentAt: Date.now() })
+// Pi rewrites a prompt template (`/name args`) before its echo, so that echo
+// cannot be matched by text: it is the next user message no other echo matches.
+function recordLocalEcho(text: string, commands: readonly PiCommand[]): void {
+  pendingLocalEchoes.push({ text, expandsAsTemplate: expandsAsPromptTemplate(text, commands), sentAt: Date.now() })
   if (pendingLocalEchoes.length > LOCAL_ECHO_MAX) pendingLocalEchoes.shift()
 }
 
@@ -902,7 +920,9 @@ function consumeLocalEcho(text: string): boolean {
   for (let i = pendingLocalEchoes.length - 1; i >= 0; i--) {
     if (now - pendingLocalEchoes[i].sentAt > LOCAL_ECHO_TTL_MS) pendingLocalEchoes.splice(i, 1)
   }
-  const idx = pendingLocalEchoes.findIndex((entry) => entry.text === text)
+  // The echo of a `/skill:` send comes back as the command (see skillCommandText).
+  let idx = pendingLocalEchoes.findIndex((entry) => entry.text === text || normalizeSkillCommand(entry.text) === text)
+  if (idx === -1) idx = pendingLocalEchoes.findIndex((entry) => entry.expandsAsTemplate)
   if (idx === -1) return false
   pendingLocalEchoes.splice(idx, 1)
   return true
@@ -1073,6 +1093,10 @@ export function turnActivityTimes(): { startedAt: number; lastEventAt: number } 
 // Whether the last finished assistant message of the running turn carried an
 // error. A later message (an automatic retry that worked) clears it.
 let turnFailed = false
+// Set from auto_retry_start until the retry's own agent run starts. OMP sends
+// auto_retry_start before the plain agent_end of the failed attempt; Pi sends
+// it after an agent_end that says willRetry.
+let retryScheduled = false
 
 /**
  * Pi answers a prompt that an extension command or an input handler took with
@@ -1087,6 +1111,47 @@ async function endTurnUnlessRunning(
 ): Promise<void> {
   const state = await window.piDesktop.session.getState()
   if (isCurrent() && agentRunStarts === runsAtSend && reportsNoAgentRun(state)) endTurnWithoutAgent(set, get)
+}
+
+/**
+ * A stopped runtime starts on the first send: the bound session when the chat
+ * shows one, otherwise a new session for the empty chat. False when it did not
+ * start. Callers check piStatus first, so a send to a running runtime goes
+ * out with no extra await.
+ */
+async function startStoppedRuntime(get: () => AppState & AppActions): Promise<boolean> {
+  await get().startPi()
+  return get().piStatus === 'running'
+}
+
+/**
+ * Send a command that starts an agent turn and settle the turn when its answer
+ * says no turn runs. `outcomeEvent`: the engine reports the outcome as a
+ * prompt_result event instead (see the event below).
+ */
+async function sendTurnCommand(
+  set: ZustandSet,
+  get: () => AppState & AppActions,
+  send: () => Promise<unknown>,
+  outcomeEvent: boolean
+): Promise<void> {
+  const gen = sessionLoadGeneration
+  const workspaceId = get().activeWorkspace?.id
+  // The answer belongs to the chat the command was sent from.
+  const isCurrent = (): boolean => gen === sessionLoadGeneration && workspaceId === get().activeWorkspace?.id
+  const runsAtSend = agentRunStarts
+  // Set before the command goes out: OMP can report the outcome before its answer.
+  latestPrompt = { generation: gen, runsAtSend }
+  const response = await send()
+  if (!isCurrent()) return
+  // None of these answers starts a turn, so no agent_end will end the stream.
+  const refusal = promptRefusal(response)
+  if (refusal) endTurnWithoutAgent(set, get, refusal.reason)
+  // OMP answers a local slash command (`/context`) in the response itself.
+  else if (promptRanWithoutAgent(response)) endTurnWithoutAgent(set, get)
+  else if (agentRunStarts === runsAtSend && !outcomeEvent) {
+    await endTurnUnlessRunning(set, get, isCurrent, runsAtSend)
+  }
 }
 
 // Keeps the refusal line's React key stable across history loads.
@@ -1525,7 +1590,6 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   pendingPromptCounts: {},
   workspaceActivity: {},
   workflowRuns: [],
-  extensionStatuses: {},
   subagentTasks: [],
   subagentEventsSupported: false,
   selectedSubagentTaskId: null,
@@ -1756,12 +1820,11 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     }
     if (trimmed.startsWith('/workflows run ')) get().setWorkflowPanelOpen(true)
 
-    // A stopped runtime starts on the first prompt: the bound session when
-    // the chat shows one, otherwise a new session for the empty chat.
-    if (get().piStatus !== 'running') {
-      await get().startPi()
-      if (get().piStatus !== 'running') return
+    if (!options?.images?.length && isContinueShortcut(message)) {
+      await get().continueTurn()
+      return
     }
+    if (get().piStatus !== 'running' && !(await startStoppedRuntime(get))) return
     releaseInterruptedSendQueue(set, get().activeSessionRuntimeId)
 
     const { sessionState, settings } = get()
@@ -1793,7 +1856,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     try {
       if (isStreaming) {
         // Queue as steering during streaming, carrying any image attachments.
-        recordLocalEcho(message)
+        recordLocalEcho(message, get().commands)
         await window.piDesktop.commands.steer(message, options?.images)
       } else {
         const prompt = settings?.permissionMode === 'plan-readonly'
@@ -1801,25 +1864,8 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
           : message
         // Record the text actually sent (plan mode wraps it), not the text
         // displayed — Pi's message_start echo carries the sent form.
-        recordLocalEcho(prompt)
-        const gen = sessionLoadGeneration
-        const workspaceId = get().activeWorkspace?.id
-        // The answer belongs to the chat the prompt was sent from.
-        const isCurrent = (): boolean => gen === sessionLoadGeneration && workspaceId === get().activeWorkspace?.id
-        const runsAtSend = agentRunStarts
-        // Set before the prompt goes out: OMP can report the outcome before its answer.
-        latestPrompt = { generation: gen, runsAtSend }
-        const response = await window.piDesktop.commands.prompt(prompt, options)
-        if (!isCurrent()) return
-        // None of these answers starts a turn, so no agent_end will end the stream.
-        const refusal = promptRefusal(response)
-        if (refusal) endTurnWithoutAgent(set, get, refusal.reason)
-        // OMP answers a local slash command (`/context`) in the response itself.
-        else if (promptRanWithoutAgent(response)) endTurnWithoutAgent(set, get)
-        // OMP's prompt_result settles a prompt that runs no turn (see the event below).
-        else if (agentRunStarts === runsAtSend && !reportsPromptOutcome(get().piEngine)) {
-          await endTurnUnlessRunning(set, get, isCurrent, runsAtSend)
-        }
+        recordLocalEcho(prompt, get().commands)
+        await sendTurnCommand(set, get, () => window.piDesktop.commands.prompt(prompt, options), reportsPromptOutcome(get().piEngine))
       }
     } catch (err) {
       get().addMessage({
@@ -1836,7 +1882,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     try {
       // Steers are intentionally not rendered as bubbles; record the echo so
       // the message_start handler does not render one as an external prompt.
-      recordLocalEcho(message)
+      recordLocalEcho(message, get().commands)
       await window.piDesktop.commands.steer(message)
     } catch (err) {
       get().addMessage({
@@ -1851,7 +1897,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   sendFollowUp: async (message) => {
     try {
       // Same as sendSteer: suppress the echo-rendered external bubble.
-      recordLocalEcho(message)
+      recordLocalEcho(message, get().commands)
       await window.piDesktop.commands.followUp(message)
     } catch (err) {
       get().addMessage({
@@ -1860,6 +1906,31 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         content: t('store.messages.followUpError', { detail: err instanceof Error ? err.message : String(err) }),
         timestamp: Date.now(),
       })
+    }
+  },
+
+  continueTurn: async () => {
+    if (get().piStatus !== 'running' && !(await startStoppedRuntime(get))) return
+    const { isStreaming, activeSessionRuntimeId } = get()
+    if (isStreaming) {
+      // Continuing a running turn stops it first, as the Stop button does: its
+      // end must not send the next queued message.
+      holdSendQueue(set, activeSessionRuntimeId, 'interrupted')
+    } else {
+      releaseInterruptedSendQueue(set, activeSessionRuntimeId)
+      set({ isStreaming: true, streamingContent: '', streamingThinking: '', streamingToolCalls: new Map() })
+    }
+    try {
+      // OMP sends no prompt_result for resume, and Pi none at all.
+      await sendTurnCommand(set, get, () => window.piDesktop.commands.continueTurn(), false)
+    } catch (err) {
+      get().addMessage({
+        id: generateId(),
+        role: 'system',
+        content: t('store.messages.error', { detail: formatIpcError(err) }),
+        timestamp: Date.now(),
+      })
+      if (!isStreaming) set({ isStreaming: false })
     }
   },
 
@@ -2561,6 +2632,8 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   },
 
   editAndResend: async (messageId, text) => {
+    // The fork replaces the message list, so take the images first.
+    const prompt = resendPrompt(text, get().messages.find((message) => message.id === messageId)?.attachments)
     try {
       const point = await forkPointOfMessage(get, messageId)
       const title = sessionTitleForFork(get().sessionState?.sessionName, get().messages)
@@ -2574,7 +2647,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       reportChatError(get, (detail) => t('store.messages.editResendError', { detail }), err)
       return false
     }
-    await get().sendPrompt(text)
+    await get().sendPrompt(prompt.message, prompt.options)
     return true
   },
 
@@ -2964,6 +3037,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       case 'agent_start': {
         agentRunStarts += 1
         turnFailed = false
+        retryScheduled = false
         // A fresh turn means real stream context from its first byte — any
         // pending mid-turn-attach backfill was already handled at agent_end.
         set({ isStreaming: true, reattachedMidTurn: false })
@@ -2983,10 +3057,13 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         break
       }
 
-      case 'agent_end':
+      case 'agent_end': {
+        // A failed attempt the engine retries by itself: the run goes on, so the
+        // chat stays busy and the queue waits for the attempt that ends the run.
+        const retrying = (event as PiAgentEndEvent).willRetry === true || retryScheduled
         handleTurnComplete(set, undefined, true)
         set((state) => ({
-          isStreaming: false,
+          isStreaming: retrying,
           // Close out the matching agent-run entry so its spinner stops.
           // Without this, the run-state indicator on the start entry
           // persists forever even after the agent completes.
@@ -3011,8 +3088,9 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
           set({ reattachedMidTurn: false })
           void enqueueAttachBackfill(get)
         }
-        settleSendQueue(set, get, turnFailed)
+        if (!retrying) settleSendQueue(set, get, turnFailed)
         break
+      }
 
       case 'tool_execution_start':
         handleToolStart(event as PiToolExecutionStartEvent, set)
@@ -3081,9 +3159,14 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       case 'auto_retry_start':
       case 'auto_retry_end':
         addEventNotice(event, get)
-        if (event.type === 'auto_retry_end' && !(event as PiAutoRetryEndEvent).success) {
+        if (event.type === 'auto_retry_start') {
+          retryScheduled = true
+        } else if (!(event as PiAutoRetryEndEvent).success) {
+          retryScheduled = false
           set({ isStreaming: false })
           get().refreshSessionStats()
+          // The retries ran out or were cancelled: the run ended failed.
+          settleSendQueue(set, get, true)
         }
         get().addTimelineEvent({
           id: generateId(),
@@ -3137,22 +3220,11 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
             const snapshot = tasksFromPiAsyncWidget(uiEvent.widgetLines)
             if (snapshot) set((state) => ({ subagentTasks: replacePiAsyncRuns(state.subagentTasks, snapshot) }))
           }
-        } else if (uiEvent.method === 'setStatus') {
-          set((state) => {
-            const key = uiEvent.statusKey ?? 'default'
-            if (uiEvent.statusText === undefined) {
-              const { [key]: _removed, ...rest } = state.extensionStatuses
-              return { extensionStatuses: rest }
-            }
-            return {
-              extensionStatuses: {
-                ...state.extensionStatuses,
-                [key]: uiEvent.statusText,
-              },
-            }
-          })
-        } else if (uiEvent.method === 'setTitle' || uiEvent.method === 'set_editor_text') {
-          // Fire-and-forget: nothing to store in state.
+        } else if (
+          uiEvent.method === 'setStatus' || uiEvent.method === 'setTitle' || uiEvent.method === 'set_editor_text'
+        ) {
+          // Fire-and-forget: nothing to store in state. Main keeps statuses on
+          // the runtime snapshot (selectActiveExtensionStatuses).
         } else if (uiEvent.method === 'notify') {
           // Toast slot: kept apart from the dialog slot so a notification can
           // never clobber an unanswered blocking prompt.
@@ -4456,14 +4528,15 @@ function handleTurnComplete(
       })
 
       for (const [id, tc] of entries) {
-        if (!tc.result) continue
+        if (!tc.result && !tc.attachments) continue
         newMessages.push({
           id: `${id}-result`,
           role: 'toolResult',
-          content: tc.result,
+          content: tc.result ?? '',
           timestamp: Date.now(),
           toolCallId: id,
           toolName: tc.name,
+          attachments: tc.attachments,
         })
       }
     }

@@ -21,7 +21,7 @@ import {
 import { rankFileResults } from '../utils/rank-file-results'
 import { createStaleGuard } from '../utils/stale-guard'
 import { getSessionTitle } from '../utils/session-title'
-import { isImagePath } from './chat-file-link'
+import { isImagePath } from '../utils/file-reference'
 import type { FileSearchResult } from '../../../shared/ipc-contracts'
 import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape, useEscapeSurface } from '../utils/escape-key'

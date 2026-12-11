@@ -117,6 +117,27 @@ test('one completed tool does not clear another running tool or its subagent pro
   assert.equal(useAppStore.getState().isStreaming, false)
 })
 
+test('a committed tool result keeps the images the tool returned', () => {
+  const image = { type: 'image', mimeType: 'image/png', data: 'abc123' }
+  emit({ type: 'tool_execution_start', toolCallId: 'read-1', toolName: 'read', args: { path: 'shot.png' } })
+  emit({
+    type: 'tool_execution_end', toolCallId: 'read-1', toolName: 'read',
+    result: { content: [{ type: 'text', text: 'Read image file [image/png]' }, image], details: {} }, isError: false,
+  })
+  emit({ type: 'tool_execution_start', toolCallId: 'shot-1', toolName: 'screenshot', args: {} })
+  emit({
+    type: 'tool_execution_end', toolCallId: 'shot-1', toolName: 'screenshot',
+    result: { content: [image], details: {} }, isError: false,
+  })
+  emit({ type: 'turn_end', message: { role: 'assistant', content: [] }, toolResults: [] })
+
+  const results = useAppStore.getState().messages.filter((message) => message.role === 'toolResult')
+  assert.deepEqual(results.map((message) => [message.toolCallId, message.content, message.attachments?.[0]?.data]), [
+    ['read-1', 'Read image file [image/png]', 'abc123'],
+    ['shot-1', '', 'abc123'],
+  ], 'an image-only result is committed too')
+})
+
 test('assistant text is committed while its tools stay live until the turn ends', () => {
   const toolCall = { type: 'toolCall', id: 'read-1', name: 'read', arguments: { path: 'test.ts' } }
   const message = { role: 'assistant', content: [{ type: 'text', text: 'Checking the file.' }, toolCall] }

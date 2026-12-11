@@ -117,3 +117,13 @@ test('readForkPointsCached re-reads only when the file changes', async () => {
 test('readForkPointsCached returns [] for a missing file', async () => {
   assert.deepEqual(await readForkPointsCached('/nonexistent/session.jsonl'), [])
 })
+
+test('skips synthetic user messages, which the chat hides', () => {
+  const line = JSON.stringify({
+    type: 'message',
+    id: 'c3',
+    message: { role: 'user', content: [{ type: 'text', text: 'Continue.' }], synthetic: true, attribution: 'agent' },
+  })
+  assert.equal(forkPointFromLine(line), null)
+  assert.deepEqual(forkPointFromLine(userEntry('d4', 'hello')), { entryId: 'd4', text: 'hello' })
+})

@@ -75,6 +75,10 @@
       "placeholderNotRunning": "{{agent}} agent is not running...",
       "placeholderQueue": "Type to queue a message — Ctrl+Enter sends it now"
     },
+    "continueTurn": {
+      "hint": "Continue the stopped turn (or send . or c)",
+      "label": "Continue"
+    },
     "council": {
       "planWithCouncil": "Plan with Council",
       "startEngineFirst": "Start Pi/OMP before planning with Council"
@@ -317,10 +321,12 @@
     "addMessageToNotes": "Add Message to Notes",
     "addSelectionToNotes": "Add Selection to Notes",
     "archive": "Archive",
+    "copyAbsolutePath": "Copy Absolute Path",
     "copyAllVisibleText": "Copy All Visible Text",
     "copyCodeBlock": "Copy Code Block",
     "copyLink": "Copy Link",
     "copyMessage": "Copy Message",
+    "copyPath": "Copy Path",
     "copySelection": "Copy Selection",
     "deleteSessionConfirmMessage": "Delete session \"{{name}}\"?\n\nThe .jsonl session file moves to the system trash, so you can restore it. If the trash is not available, the file is permanently removed.",
     "deleteSessionConfirmTitle": "Delete session",
@@ -721,6 +727,7 @@
       "nodeNotFound": "Node binary not found at resolved path:\n  {{node}}\n\nPi's .js entry point requires Node. Install Node from https://nodejs.org or set the NODE env var to your Node binary path.",
       "noManagerForWorkspace": "No Pi manager for workspace",
       "notFound": "Pi binary not found. Searched the login shell PATH, npm's global prefix, node version managers (nvm, fnm, volta, asdf, mise, nodenv, n) and common install locations.\n\n{{installHint}}\n\nAlready installed? Set the full path to Pi's cli.js in {{settingsHint}}.",
+      "nothingToContinue": "Nothing to continue yet: this session has no messages.",
       "processExited": "Pi process exited",
       "processKilled": "Pi process killed",
       "processNotRunning": "Pi process is not running",

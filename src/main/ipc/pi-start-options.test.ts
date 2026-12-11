@@ -62,6 +62,18 @@ test('model defaults fill only what the caller left unset', () => {
   assert.equal(named.model, 'named-model')
 })
 
+test('default launch args fill only a start that names none, and permission args add to them', () => {
+  const extensionArgs = ['-e', '/ext/status.ts']
+  const settings = { ...DEFAULT_SETTINGS, defaultArgs: extensionArgs, suggestNextSteps: false }
+
+  const filled = startOptions.applyDefaultArgs({ cwd: '/work' }, settings)
+  assert.deepEqual(filled.args, extensionArgs)
+  assert.deepEqual(startOptions.applyDefaultArgs({ args: ['--verbose'] }, settings).args, ['--verbose'])
+
+  const restarted = startOptions.applyPermissionModeToStartOptions(filled, { ...settings, permissionMode: 'plan-readonly' }).args ?? []
+  assert.deepEqual(restarted.slice(0, extensionArgs.length), extensionArgs)
+})
+
 function permissionArgs(settings: Partial<AppSettings>, engine: AgentEngineKind = 'pi'): string[] {
   return startOptions.applyPermissionModeToStartOptions({ engine }, { ...DEFAULT_SETTINGS, ...settings }).args ?? []
 }

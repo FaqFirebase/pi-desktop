@@ -134,6 +134,8 @@ interface PiDesktopAPI {
     steer(message: string, images?: PromptImage[]): Promise<unknown>
     followUp(message: string): Promise<unknown>
     abort(): Promise<unknown>
+    /** Continue the previous turn without a new user message. */
+    continueTurn(): Promise<unknown>
     bash(command: string): Promise<unknown>
     abortBash(): Promise<unknown>
   }
@@ -545,6 +547,7 @@ const api: PiDesktopAPI = {
     steer: (message, images) => ipcRenderer.invoke(IPC_CHANNELS.PI_STEER, message, images),
     followUp: (message) => ipcRenderer.invoke(IPC_CHANNELS.PI_FOLLOW_UP, message),
     abort: () => ipcRenderer.invoke(IPC_CHANNELS.PI_ABORT),
+    continueTurn: () => ipcRenderer.invoke(IPC_CHANNELS.PI_CONTINUE),
     bash: (command) => ipcRenderer.invoke(IPC_CHANNELS.PI_BASH, command),
     abortBash: () => ipcRenderer.invoke(IPC_CHANNELS.PI_ABORT_BASH),
   },

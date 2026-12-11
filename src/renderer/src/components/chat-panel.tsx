@@ -27,6 +27,8 @@ import { ReviewRail } from './review-rail'
 import { groupToolMessages, prepareChatMessages } from '../message-grouping'
 import { latestNextSteps } from '../next-steps'
 import { NextStepsBar } from './next-steps-bar'
+import { ContinueTurnButton } from './continue-turn-button'
+import { latestTurnStopped } from '../../../shared/continue-turn'
 import { PermissionModeRestartNotice } from './permission-mode-restart-notice'
 import { NowContext } from '../utils/relative-time'
 import { FileTree, FileSearch, FilePreview } from './file-tree'
@@ -38,6 +40,7 @@ import { TerminalPanel } from './terminal'
 import { isFileWatchDemanded, useChatScroll, useChatVisible, useChatWidth, visibleSessionPath } from '../hooks'
 import { messageColumnClass } from '../utils/chat-width'
 import { createMeasureRef } from '../utils/element-measure'
+import { resendPrompt } from '../utils/compose-prompt'
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
@@ -141,15 +144,17 @@ export function ChatPanel(): React.JSX.Element {
     [messages, t, isStreaming]
   )
   const nextSteps = useMemo(() => latestNextSteps(messages), [messages])
+  const turnStopped = useMemo(() => latestTurnStopped(messages), [messages])
 
   const handleRetry = useCallback(async (messageId: string) => {
     // Read from the store so this callback stays referentially stable, keeping
     // the memoized MessageBubble list from re-rendering when messages change.
     const { messages: current, sendPrompt } = useAppStore.getState()
     const msg = current.find((m) => m.id === messageId)
-    if (msg?.role === 'user') {
-      await sendPrompt(msg.content)
-    }
+    if (msg?.role !== 'user') return
+    const prompt = resendPrompt(msg.content, msg.attachments)
+    // An image-only message whose image a reload trimmed has nothing left to send.
+    if (prompt.message.trim() || prompt.options) await sendPrompt(prompt.message, prompt.options)
   }, [])
 
   const showSidePanel = sidePanel !== null || previewTarget !== null
@@ -426,6 +431,7 @@ export function ChatPanel(): React.JSX.Element {
                                 />
                               )
                             )}
+                            {!isStreaming && turnStopped && <ContinueTurnButton />}
                             {!isStreaming && <NextStepsBar steps={nextSteps} />}
                             {isStreaming && (
                               <StreamingBubble

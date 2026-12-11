@@ -84,8 +84,9 @@ export function applyResumePreference(options: PiStartOptions, settings: AppSett
 
 /**
  * Fill in the model the user last chose in the GUI wherever the caller named
- * none. Every start needs it: an engine started without one runs its own
- * default model, which may be one the user cannot use.
+ * none. Every start carries it: an engine started without one runs its own
+ * default model, which may be one the user cannot use. buildPiArgs leaves it
+ * out for a session that already exists, which keeps its own model.
  */
 export function applyModelDefaults(options: PiStartOptions, settings: AppSettings): PiStartOptions {
   return {
@@ -94,6 +95,15 @@ export function applyModelDefaults(options: PiStartOptions, settings: AppSetting
     model: options.model ?? settings.defaultModel ?? undefined,
     defaultThinkingLevel: options.defaultThinkingLevel ?? settings.defaultThinkingLevel ?? undefined,
   }
+}
+
+/**
+ * Add the user's default launch arguments (Settings `defaultArgs`, such as an
+ * `-e` extension) wherever the caller named none, so every start of an engine
+ * process gets them: a new session, a restart and a permission-mode restart.
+ */
+export function applyDefaultArgs(options: PiStartOptions, settings: AppSettings): PiStartOptions {
+  return { ...options, args: options.args ?? settings.defaultArgs }
 }
 
 export function applyPermissionModeToStartOptions(

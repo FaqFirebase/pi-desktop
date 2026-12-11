@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseAgentMessage } from './message-parsing'
+import { PI_CONTINUE_PROMPT } from '../../shared/continue-turn'
 import { IMPORTED_MESSAGE_API, IMPORTED_MESSAGE_MODEL, IMPORTED_MESSAGE_PROVIDER } from '../../shared/chat-import'
 
 test('parses user image blocks into named attachments', () => {
@@ -80,6 +81,42 @@ test('parses toolResult text content', () => {
   assert.equal(parsed?.content, 'output')
 })
 
+test('parses toolResult image blocks into attachments', () => {
+  const parsed = parseAgentMessage({
+    role: 'toolResult',
+    toolCallId: 'read-1',
+    toolName: 'read',
+    content: [
+      { type: 'text', text: 'Read image file [image/png]' },
+      { type: 'image', mimeType: 'image/png', data: 'abc123' },
+    ],
+  })
+  assert.equal(parsed?.content, 'Read image file [image/png]')
+  assert.deepEqual(parsed?.attachments, [
+    { kind: 'image', name: 'Image 1', mimeType: 'image/png', data: 'abc123' },
+  ])
+})
+
+test('a toolResult image trimmed on reload keeps an attachment without data', () => {
+  const parsed = parseAgentMessage({
+    role: 'toolResult',
+    content: [{ type: 'image', mimeType: 'image/jpeg', data: '', _omitted: true }],
+  })
+  assert.deepEqual(parsed?.attachments, [{ kind: 'image', name: 'Image 1', mimeType: 'image/jpeg', data: '' }])
+})
+
+test('a text-only toolResult has no attachments', () => {
+  assert.equal(parseAgentMessage({ role: 'toolResult', content: [{ type: 'text', text: 'output' }] })?.attachments, undefined)
+})
+
+test('a user message Pi expanded from /skill: shows as the typed command', () => {
+  const parsed = parseAgentMessage({
+    role: 'user',
+    content: '<skill name="review" location="/skills/review/SKILL.md">\nReview the diff.\n</skill>\n\ncheck the tests',
+  })
+  assert.equal(parsed?.content, '/skill:review check the tests')
+})
+
 test('returns null for non-objects and unknown roles', () => {
   assert.equal(parseAgentMessage(null), null)
   assert.equal(parseAgentMessage('nope'), null)
@@ -103,4 +140,10 @@ test('imported assistant messages have no model', () => {
   })
   assert.equal(parsed?.content, 'from an imported chat')
   assert.equal(parsed?.model, undefined)
+})
+
+test('hides the Pi continue prompt and OMP synthetic user messages', () => {
+  assert.equal(parseAgentMessage({ role: 'user', content: [{ type: 'text', text: PI_CONTINUE_PROMPT }] }), null)
+  assert.equal(parseAgentMessage({ role: 'user', content: 'Go on.', synthetic: true }), null)
+  assert.equal(parseAgentMessage({ role: 'user', content: 'Go on.' })?.content, 'Go on.')
 })

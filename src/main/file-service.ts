@@ -1,4 +1,4 @@
-import { readdir, stat, readFile, writeFile, realpath } from 'fs/promises'
+import { readdir, stat, lstat, readFile, writeFile, realpath } from 'fs/promises'
 import { watch as fsWatch, type Dirent } from 'fs'
 import { join, extname, basename, resolve, relative, isAbsolute, sep, dirname } from 'path'
 import { execFile, type ExecFileOptions } from 'child_process'
@@ -45,6 +45,13 @@ const STATUS_UNTRACKED = '?'
 
 /** `git diff` reads paths as names, never as globs: `[id].tsx` is one file. */
 const LITERAL_PATHSPECS = '--literal-pathspecs'
+// The diff shows an untracked file's lines only while it stays small: a new
+// repository without a .gitignore can hold a whole node_modules untracked.
+const MAX_UNTRACKED_DIFF_FILE_BYTES = 512 * 1024
+const MAX_UNTRACKED_DIFF_TOTAL_BYTES = 8 * 1024 * 1024
+// Git's own test for a binary file: a NUL byte near the start.
+const BINARY_SNIFF_BYTES = 8000
+const NUL_BYTE = 0
 
 /**
  * A file system error (it carries an errno code) on one entry of a folder, or
@@ -278,6 +285,21 @@ export function buildNewFileDiff(relativePath: string, content: string): string 
       ...lines.map((line) => `+${line}`),
       ...(content.endsWith('\n') ? [] : ['\\ No newline at end of file']),
     ] : []),
+    '',
+  ].join('\n')
+}
+
+/**
+ * A new-file patch that shows no lines: a binary, a symlink or a file too
+ * large to show. Git marks such a patch this way, and discard refuses it.
+ */
+export function buildUnreadNewFileDiff(relativePath: string): string {
+  const newPath = quoteGitPath(GIT_DIFF_NEW_SIDE + relativePath)
+  return [
+    `diff --git ${quoteGitPath(GIT_DIFF_OLD_SIDE + relativePath)} ${newPath}`,
+    'new file mode 100644',
+    'index 0000000..0000000',
+    `Binary files /dev/null and ${newPath} differ`,
     '',
   ].join('\n')
 }
@@ -567,12 +589,22 @@ export class FileService {
       .filter(({ relativePath }) => !relativePath.startsWith('../') && (!filePath || relativePath === filePath))
 
     const diffs: string[] = []
+    let bytesRead = 0
     for (const { path, relativePath } of untrackedPaths) {
       try {
-        const content = await readFile(join(this.workspacePath, relativePath), 'utf-8')
-        diffs.push(buildNewFileDiff(path, content))
+        const fullPath = join(this.workspacePath, relativePath)
+        const info = await lstat(fullPath)
+        if (!info.isFile() || info.size > MAX_UNTRACKED_DIFF_FILE_BYTES || bytesRead + info.size > MAX_UNTRACKED_DIFF_TOTAL_BYTES) {
+          diffs.push(buildUnreadNewFileDiff(path))
+          continue
+        }
+        const content = await readFile(fullPath)
+        bytesRead += content.length
+        diffs.push(content.subarray(0, BINARY_SNIFF_BYTES).includes(NUL_BYTE)
+          ? buildUnreadNewFileDiff(path)
+          : buildNewFileDiff(path, content.toString('utf-8')))
       } catch {
-        // Skip unreadable or binary-like untracked files.
+        // Skip an untracked file that went away or cannot be read.
       }
     }
 

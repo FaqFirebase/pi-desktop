@@ -10,6 +10,7 @@ import { setImmediate } from 'node:timers/promises'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import type { IpcContext } from './context'
 import type { QuickChatAttachmentBatch, QuickChatBinding, QuickChatContext, QuickChatSnapshot, QuickChatUpdate } from '../../shared/quick-chat'
+import { PI_CONTINUE_PROMPT } from '../../shared/continue-turn'
 import { QUICK_CHAT_CHANNELS } from '../../shared/quick-chat'
 import { IPC_CHANNELS, type ModelInfo, type PiResponseEvent, type PiStartOptions, type SessionRuntimeInfo, type UserThemeRecord, type VoiceStatus, type Workspace } from '../../shared/ipc-contracts'
 import type { WorkspaceManager } from '../workspace-manager'
@@ -440,6 +441,33 @@ test('a snapshot of a stopped runtime reads its file and never starts the engine
   })
 })
 
+test('a lone dot or c continues the bound runtime instead of sending a prompt', async () => {
+  await withBridge(async (h) => {
+    const binding = await h.invoke(QUICK_CHAT_CHANNELS.select, { runtimeId: h.alpha.runtimeId }) as QuickChatBinding
+    const turnCommands = (from: number): string[] => h.commands.slice(from)
+      .filter((item) => ['prompt', 'steer', 'abort', 'resume'].includes(String(item.command.type)))
+      .map((item) => item.command.type === 'prompt' ? `prompt:${String(item.command.message)}` : String(item.command.type))
+    h.setStateData({ messageCount: 2 })
+    // Idle: the Pi continue prompt, never wrapped in the planning preamble.
+    let before = h.commands.length
+    await h.invoke(QUICK_CHAT_CHANNELS.submit, { version: binding.version, text: '.', mode: 'prompt' })
+    assert.deepEqual(turnCommands(before), [`prompt:${PI_CONTINUE_PROMPT}`])
+    assert.equal(h.wm.getSessionRuntime(h.alpha.runtimeId)?.activity, 'completed')
+    // Running: no steer of the letter; the turn stops, then continues.
+    h.setStreaming(true)
+    before = h.commands.length
+    await h.invoke(QUICK_CHAT_CHANNELS.submit, { version: binding.version, text: 'c', mode: 'steer' })
+    assert.deepEqual(turnCommands(before), ['abort', `prompt:${PI_CONTINUE_PROMPT}`])
+    h.setStreaming(false)
+    // Empty session: refused before the task is marked working, so it is not marked failed.
+    h.setStateData({ messageCount: 0 })
+    before = h.commands.length
+    await assert.rejects(h.invoke(QUICK_CHAT_CHANNELS.submit, { version: binding.version, text: '.', mode: 'prompt' }), /Nothing to continue/)
+    assert.deepEqual(turnCommands(before), [])
+    assert.equal(h.wm.getSessionRuntime(h.alpha.runtimeId)?.activity, 'completed')
+  })
+})
+
 test('a stopped runtime stays stopped after its status-change events refill the popup', async () => {
   await withBridge(async (h) => {
     const binding = await h.invoke(QUICK_CHAT_CHANNELS.select, { runtimeId: h.alpha.runtimeId }) as QuickChatBinding
@@ -531,6 +559,28 @@ test('pickWorkspace on a fresh manager creates the first workspace without activ
     await fresh.stopAll()
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test('an extension status change keeps the runtime recency stamp, a real change moves it', async (t) => {
+  await withBridge(async (h) => {
+    const context = await h.invoke(QUICK_CHAT_CHANNELS.context) as QuickChatContext
+    const stampBefore = context.runtimeUpdatedAt[h.beta.runtimeId]
+    const laterMs = stampBefore + 60_000
+    t.mock.method(Date, 'now', () => laterMs)
+    const lastStamp = (): number | undefined => {
+      const update = h.updates.filter((u) => u.type === 'runtimes').at(-1)
+      return update?.type === 'runtimes' ? update.updatedAt[h.beta.runtimeId] : undefined
+    }
+
+    h.updates.length = 0
+    h.wm.getSessionRuntimeManager(h.beta.runtimeId)!.emit('extension_ui_request', {
+      type: 'extension_ui_request', id: 'status-usage', method: 'setStatus', statusKey: 'usage', statusText: '5h 6%',
+    })
+    assert.equal(lastStamp(), stampBefore, 'a status line change is not activity')
+
+    h.wm.setSessionRuntimeActivity(h.beta.runtimeId, 'working')
+    assert.equal(lastStamp(), laterMs, 'an activity change is')
+  })
 })
 
 test('runtimes and visibility updates reach the popup for any runtime change', async () => {

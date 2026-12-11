@@ -4,15 +4,16 @@ import { runtimeNeedsPermissionRestart } from '../../shared/permission-mode'
 import { access } from 'fs/promises'
 import { homedir } from 'os'
 import { isString, isObject } from './validation'
-import { validateStartOptions, applyModelDefaults, applyResumePreference, applyPermissionModeToStartOptions } from './pi-start-options'
+import { validateStartOptions, applyDefaultArgs, applyModelDefaults, applyResumePreference, applyPermissionModeToStartOptions } from './pi-start-options'
 import { loadAppSettings } from './settings'
 import type { IpcContext } from './context'
 import { detectPiInstallations, getConfiguredEngineKind } from '../pi-rpc-manager'
 import { t } from '../../shared/i18n'
+import { sendContinue } from '../continue-turn-command'
 
 function restartStartOptions(cwd: string, options: PiStartOptions, settings: AppSettings): PiStartOptions {
   return applyPermissionModeToStartOptions(
-    applyResumePreference(applyModelDefaults({ cwd, ...options }, settings), settings),
+    applyResumePreference(applyDefaultArgs(applyModelDefaults({ cwd, ...options }, settings), settings), settings),
     settings
   )
 }
@@ -39,7 +40,7 @@ export function registerPiHandlers(ctx: IpcContext): void {
     await workspaceManager.startPiForWorkspace(
       activeWs.id,
       applyPermissionModeToStartOptions(
-        applyResumePreference(applyModelDefaults({ ...opts, cwd }, settings), settings),
+        applyResumePreference(applyDefaultArgs(applyModelDefaults({ ...opts, cwd }, settings), settings), settings),
         settings
       )
     )
@@ -145,6 +146,8 @@ export function registerPiHandlers(ctx: IpcContext): void {
   ipcMain.handle(IPC_CHANNELS.PI_ABORT, async () => {
     return getActivePi().sendCommand({ type: 'abort' })
   })
+
+  ipcMain.handle(IPC_CHANNELS.PI_CONTINUE, async () => sendContinue(getActivePi()))
 
   ipcMain.handle(IPC_CHANNELS.PI_BASH, async (_event, command: unknown) => {
     if (!isString(command)) throw new Error('command must be a string')

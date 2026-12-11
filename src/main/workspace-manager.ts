@@ -16,6 +16,7 @@ import {
   type FileChangeEvent,
   type PiExtensionUiRequest,
   type PiPromptResultEvent,
+  type AgentEngineKind,
   type PiResponseEvent,
   type LinkedRepoStatus,
   type LinkedTaskOptions,
@@ -52,6 +53,7 @@ import {
 import { extractGitHubPullRequestUrl, resolvePullRequestHeadBranch } from './git-conveyor'
 import { t, tEnglish } from '../shared/i18n'
 import { OMP_SUBAGENT_SUBSCRIPTION_LEVEL } from '../shared/subagent-task'
+import { applyExtensionStatus } from '../shared/extension-status'
 import { REPO_MAP_ENV, serializeRepoMap } from '../../resources/repo-set-map'
 import { agentResourcePath } from './agent-resources'
 import { workspaceTrustStore } from './workspace-trust'
@@ -61,6 +63,7 @@ import { readLinkedRepoStatuses } from './linked-task-status'
 import { uniqueRepoName } from '../shared/repo-set-draft'
 import { writeJsonFileAtomic, writeTextFileAtomic } from './atomic-file-write'
 import { createSerialQueue } from './serial-queue'
+import { sendContinue } from './continue-turn-command'
 
 /**
  * Manages project workspaces and their independent Pi session runtimes.
@@ -559,6 +562,13 @@ export class WorkspaceManager {
     }
     manager.on('status-change', () => {
       entry.info = { ...entry.info, ...manager.getStatus() }
+      // Statuses belong to the process that set them. A stop, a failure or a
+      // fresh start drops them; the next process's extensions set their own,
+      // possibly while it is still starting, so reaching running keeps them.
+      if (entry.info.status !== 'running') {
+        const { extensionStatuses: _dropped, ...info } = entry.info
+        entry.info = info
+      }
       if (entry.info.status !== 'running' && entry.info.status !== 'starting') {
         pendingUi.clear()
         // The child can outlive its stopped status by the force-kill timeout,
@@ -595,7 +605,13 @@ export class WorkspaceManager {
       if (entry.runlessPromptRuns === entry.agentRunStarts) this.settleRunlessPrompt(entry, promptResultRefusal(event)?.reason)
     })
     manager.on('extension_ui_request', (event: PiExtensionUiRequest) => {
-      if (BLOCKING_UI_METHODS.has(event.method)) {
+      if (event.method === 'setStatus') {
+        const extensionStatuses = applyExtensionStatus(entry.info.extensionStatuses, event.statusKey, event.statusText)
+        if (extensionStatuses === entry.info.extensionStatuses) return
+        const { extensionStatuses: _previous, ...info } = entry.info
+        entry.info = extensionStatuses ? { ...info, extensionStatuses } : info
+        this.emitSessionRuntime(entry)
+      } else if (BLOCKING_UI_METHODS.has(event.method)) {
         if (pendingUi.size === 0) activityBeforeApproval = entry.info.activity
         pendingUi.add(event.id)
         this.emitRuntimeActivity(entry, 'needs-approval')
@@ -1069,18 +1085,37 @@ export class WorkspaceManager {
    * such as an extension or a local command, completes it.
    */
   async promptSessionRuntime(runtimeId: string, message: string, options?: { images?: PromptImage[] }): Promise<PiResponseEvent | null> {
+    const cmd: Record<string, unknown> = { type: 'prompt', message }
+    if (options?.images && options.images.length > 0) cmd.images = options.images
+    return this.runTurnCommand(runtimeId, (manager) => manager.sendCommand(cmd), reportsPromptOutcome)
+  }
+
+  /** Continue the runtime's previous turn without a new user message. */
+  async continueSessionRuntime(runtimeId: string): Promise<PiResponseEvent | null> {
+    // OMP sends no prompt_result for resume, and Pi none at all.
+    return this.runTurnCommand(runtimeId, sendContinue, () => false)
+  }
+
+  /**
+   * Send a command that starts a turn of the runtime and settle its task when
+   * the answer says no turn runs. `reportsOutcomeFor`: the engine settles
+   * the command with a prompt_result event instead.
+   */
+  private async runTurnCommand(
+    runtimeId: string,
+    send: (manager: PiRpcManager) => Promise<PiResponseEvent | null>,
+    reportsOutcomeFor: (engine: AgentEngineKind) => boolean
+  ): Promise<PiResponseEvent | null> {
     const entry = this.sessionRuntimes.get(runtimeId)
     if (!entry) throw new Error(t('errors.session.runtimeNotFound', { runtimeId }))
     this.touchRuntime(entry)
     const runsAtSend = entry.agentRunStarts
     // A closed tab is gone from the renderer; a snapshot of it would bring it back.
     const isOpen = (): boolean => this.sessionRuntimes.get(runtimeId) === entry
-    // Armed before the prompt goes out: OMP can report the outcome before its answer.
-    const reportsOutcome = reportsPromptOutcome(entry.manager.getEngineKind())
+    // Armed before the command goes out: OMP can report the outcome before its answer.
+    const reportsOutcome = reportsOutcomeFor(entry.manager.getEngineKind())
     if (reportsOutcome) entry.runlessPromptRuns = runsAtSend
-    const cmd: Record<string, unknown> = { type: 'prompt', message }
-    if (options?.images && options.images.length > 0) cmd.images = options.images
-    const response = await entry.manager.sendCommand(cmd)
+    const response = await send(entry.manager)
     // Gone, or already settled by its prompt_result.
     if (!isOpen() || (reportsOutcome && entry.runlessPromptRuns === null)) return response
     const refusal = promptRefusal(response)

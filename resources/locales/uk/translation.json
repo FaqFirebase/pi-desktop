@@ -75,6 +75,10 @@
       "placeholderNotRunning": "Агент {{agent}} не запущений…",
       "placeholderQueue": "Повідомлення в чергу — Ctrl+Enter надішле одразу"
     },
+    "continueTurn": {
+      "hint": "Продовжити зупинений хід (або надішліть . чи c)",
+      "label": "Продовжити"
+    },
     "council": {
       "planWithCouncil": "Планування з радою",
       "startEngineFirst": "Запустіть Pi/OMP для планування з радою"
@@ -331,10 +335,12 @@
     "addMessageToNotes": "Додати повідомлення до нотаток",
     "addSelectionToNotes": "Додати виділене до нотаток",
     "archive": "До архіву",
+    "copyAbsolutePath": "Копіювати абсолютний шлях",
     "copyAllVisibleText": "Копіювати весь видимий текст",
     "copyCodeBlock": "Копіювати блок коду",
     "copyLink": "Копіювати посилання",
     "copyMessage": "Копіювати повідомлення",
+    "copyPath": "Копіювати шлях",
     "copySelection": "Копіювати виділене",
     "deleteSessionConfirmMessage": "Видалити сесію «{{name}}»?\n\nФайл сесії .jsonl буде переміщено до системного кошика, звідки його можна відновити. Якщо кошик недоступний, файл буде видалено назавжди.",
     "deleteSessionConfirmTitle": "Видалити сесію",
@@ -749,6 +755,7 @@
       "nodeNotFound": "Виконуваний файл Node не знайдено за визначеним шляхом:\n  {{node}}\n\nДля запуску Pi через .js потрібен Node. Установіть Node із https://nodejs.org або задайте шлях до нього у змінній середовища NODE.",
       "noManagerForWorkspace": "Немає менеджера Pi для проєкту",
       "notFound": "Виконуваний файл Pi не знайдено. Перевірено PATH оболонки входу, глобальний префікс npm, менеджери версій Node (nvm, fnm, volta, asdf, mise, nodenv, n) і стандартні папки встановлення.\n\n{{installHint}}\n\nУже встановлено? Укажіть повний шлях до cli.js Pi у {{settingsHint}}.",
+      "nothingToContinue": "Поки нічого продовжувати: у цьому сеансі немає повідомлень.",
       "processExited": "Процес Pi завершено",
       "processKilled": "Процес Pi примусово завершено",
       "processNotRunning": "Процес Pi не запущений",

@@ -5,7 +5,7 @@ import { trimGetMessagesResponse, trimMessagesForUi } from '../get-messages-trim
 import { withStoppedAnswers } from '../omp-stopped-answers'
 import { readSessionEntries } from '../session-jsonl'
 import { isObject } from './validation'
-import { applyModelDefaults, applyResumePreference, applyPermissionModeToStartOptions } from './pi-start-options'
+import { applyDefaultArgs, applyModelDefaults, applyResumePreference, applyPermissionModeToStartOptions } from './pi-start-options'
 import { loadAppSettings } from './settings'
 import { existsSync } from 'fs'
 import { t } from '../../shared/i18n'
@@ -28,11 +28,10 @@ export async function ensureSessionRuntimeStarted(wm: WorkspaceManager, runtime:
     const workspace = wm.getWorkspaces().find((item) => item.id === runtime.workspaceId)
     if (!workspace || !wm.getSessionRuntime(runtime.runtimeId)) throw new Error(t('errors.session.runtimeNotFound', { runtimeId: runtime.runtimeId }))
     const sessionPath = runtime.sessionPath && existsSync(runtime.sessionPath) ? runtime.sessionPath : undefined
-    const options = applyModelDefaults({
+    const options = applyDefaultArgs(applyModelDefaults({
       cwd: workspace.path,
       ...(sessionPath ? { sessionPath } : { continueSession: false }),
-      args: settings.defaultArgs,
-    }, settings)
+    }, settings), settings)
     const started = await wm.startSessionRuntime(runtime.runtimeId, applyPermissionModeToStartOptions(
       sessionPath ? applyResumePreference(options, settings) : options, settings,
     ))
