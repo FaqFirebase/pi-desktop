@@ -1,7 +1,9 @@
 import type { PiCommand } from './pi-command'
 
 const SKILL_COMMAND_PREFIX = '/skill:'
-const PROMPT_TEMPLATE_SOURCE = 'prompt'
+// Pi lists its prompt templates as 'prompt'; OMP lists its command files
+// (.claude/commands, .agents/commands and the like) as 'file'.
+const PROMPT_TEMPLATE_SOURCES: ReadonlySet<string> = new Set(['prompt', 'file'])
 
 // Pi turns `/skill:name args` into this block before the message enters the
 // session (`_expandSkillCommand`); Pi's own TUI parses it back the same way.
@@ -34,5 +36,5 @@ export function normalizeSkillCommand(text: string): string {
  */
 export function expandsAsPromptTemplate(text: string, commands: readonly PiCommand[]): boolean {
   const match = /^\/(\S+)/.exec(text)
-  return match !== null && commands.some((command) => command.source === PROMPT_TEMPLATE_SOURCE && command.name === match[1])
+  return match !== null && commands.some((command) => PROMPT_TEMPLATE_SOURCES.has(command.source) && command.name === match[1])
 }

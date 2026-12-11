@@ -21,9 +21,11 @@ test('a typed /skill: command normalizes the way Pi reads its arguments', () => 
 test('only a known prompt template expands', () => {
   const commands = [
     { name: 'fix-lint', description: '', source: 'prompt' },
+    { name: 'short-hello', description: '', source: 'file' },
     { name: 'deploy', description: '', source: 'extension' },
   ]
   assert.equal(expandsAsPromptTemplate('/fix-lint src', commands), true)
+  assert.equal(expandsAsPromptTemplate('/short-hello cats', commands), true)
   assert.equal(expandsAsPromptTemplate('/fix-lint', commands), true)
   assert.equal(expandsAsPromptTemplate('/deploy now', commands), false)
   assert.equal(expandsAsPromptTemplate('fix-lint src', commands), false)
