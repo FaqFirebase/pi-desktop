@@ -1,6 +1,6 @@
 import { t } from '../../shared/i18n'
 import type { PiMessageUpdateEvent, PiRpcEvent, PiToolExecutionStartEvent, PiToolExecutionUpdateEvent, PiToolExecutionEndEvent } from '../../shared/ipc-contracts'
-import { parseAgentMessage, type DisplayMessage } from './message-parsing'
+import { extractImageAttachments, parseAgentMessage, type DisplayAttachment, type DisplayMessage } from './message-parsing'
 import { placeStreamedDelta } from './streamed-delta'
 import { stripAnsi } from './utils/strip-ansi'
 
@@ -10,6 +10,8 @@ export interface ChatToolCall {
   args: string
   isExecuting: boolean
   result?: string
+  /** images the tool returned, e.g. a read of a png */
+  attachments?: DisplayAttachment[]
   isError?: boolean
   startedAt?: number
   durationMs?: number
@@ -132,13 +134,14 @@ export function applyChatToolExecution(tools: Map<string, ChatToolCall>, event: 
   if (event.type === 'tool_execution_start') {
     next.set(event.toolCallId, { name: event.toolName, args: JSON.stringify(event.args), isExecuting: true, startedAt: now })
   } else {
-    const result = (event.type === 'tool_execution_update' ? event.partialResult : event.result).content
-      .filter((block) => block.type === 'text').map((block) => block.text ?? '').join('')
+    const content = (event.type === 'tool_execution_update' ? event.partialResult : event.result).content
+    const result = content.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('')
+    const attachments = extractImageAttachments(content)
     const tool = existing ?? {
       name: event.toolName, args: event.type === 'tool_execution_update' ? JSON.stringify(event.args) : '', isExecuting: true,
     }
     next.set(event.toolCallId, {
-      ...tool, result: result || tool.result,
+      ...tool, result: result || tool.result, attachments: attachments ?? tool.attachments,
       ...(event.type === 'tool_execution_end' ? {
         isExecuting: false, isError: event.isError,
         durationMs: tool.startedAt === undefined ? tool.durationMs : now - tool.startedAt,

@@ -4506,14 +4506,15 @@ function handleTurnComplete(
       })
 
       for (const [id, tc] of entries) {
-        if (!tc.result) continue
+        if (!tc.result && !tc.attachments) continue
         newMessages.push({
           id: `${id}-result`,
           role: 'toolResult',
-          content: tc.result,
+          content: tc.result ?? '',
           timestamp: Date.now(),
           toolCallId: id,
           toolName: tc.name,
+          attachments: tc.attachments,
         })
       }
     }

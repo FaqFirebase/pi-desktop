@@ -563,6 +563,14 @@ export interface PiMessageUpdateEvent {
   }
 }
 
+/** one tool result block: text, or an image as base64 `data` */
+export interface PiToolResultBlock {
+  type: string
+  text?: string
+  data?: string
+  mimeType?: string
+}
+
 export interface PiToolExecutionStartEvent {
   type: 'tool_execution_start'
   toolCallId: string
@@ -576,7 +584,7 @@ export interface PiToolExecutionUpdateEvent {
   toolName: string
   args: Record<string, unknown>
   partialResult: {
-    content: Array<{ type: string; text?: string }>
+    content: PiToolResultBlock[]
     details: Record<string, unknown>
   }
 }
@@ -586,7 +594,7 @@ export interface PiToolExecutionEndEvent {
   toolCallId: string
   toolName: string
   result: {
-    content: Array<{ type: string; text?: string }>
+    content: PiToolResultBlock[]
     details: Record<string, unknown>
   }
   isError: boolean

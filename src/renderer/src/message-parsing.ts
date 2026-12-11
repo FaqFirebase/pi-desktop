@@ -85,7 +85,7 @@ function extractTextContent(content: unknown): string {
   return ''
 }
 
-function extractImageAttachments(content: unknown): DisplayAttachment[] | undefined {
+export function extractImageAttachments(content: unknown): DisplayAttachment[] | undefined {
   if (!Array.isArray(content)) return undefined
 
   let imageIndex = 0
@@ -179,6 +179,8 @@ export function parseAgentMessage(msg: unknown): DisplayMessage | null {
       toolCallId: typeof m.toolCallId === 'string' ? m.toolCallId : undefined,
       toolName: typeof m.toolName === 'string' ? m.toolName : undefined,
       isError: typeof m.isError === 'boolean' ? m.isError : undefined,
+      // a read of an image file returns it as an image block
+      attachments: extractImageAttachments(m.content),
     }
   }
 
