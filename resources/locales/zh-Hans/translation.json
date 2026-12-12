@@ -91,6 +91,12 @@
       "title": "要让 {{agent}} 处理什么？",
       "waitingOnEngine": "{{agent}} 已启动 — 正在等待引擎完成加载。本地模型可能需要一些时间…"
     },
+    "examples": {
+      "debug": "帮我调试错误",
+      "structure": "解释这个项目的结构",
+      "tests": "运行测试套件",
+      "todos": "查找所有 TODO 注释"
+    },
     "extensionUi": {
       "editFallbackTitle": "编辑",
       "hideForNowWithShortcut": "暂时隐藏（{{shortcut}}）",

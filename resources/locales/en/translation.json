@@ -91,6 +91,12 @@
       "title": "What should {{agent}} work on?",
       "waitingOnEngine": "{{agent}} is up — waiting for the engine to finish loading. Local models can take a while…"
     },
+    "examples": {
+      "debug": "Help me debug an error",
+      "structure": "Explain this project structure",
+      "tests": "Run the test suite",
+      "todos": "Find all TODO comments"
+    },
     "extensionUi": {
       "editFallbackTitle": "Edit",
       "hideForNowWithShortcut": "Hide for now ({{shortcut}})",

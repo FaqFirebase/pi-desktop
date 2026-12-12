@@ -91,6 +91,12 @@
       "title": "Em que o {{agent}} deve trabalhar?",
       "waitingOnEngine": "O {{agent}} já iniciou. Aguardando o mecanismo terminar de carregar. Modelos locais podem demorar um pouco…"
     },
+    "examples": {
+      "debug": "Me ajude a depurar um erro",
+      "structure": "Explique a estrutura deste projeto",
+      "tests": "Execute os testes",
+      "todos": "Encontre todos os comentários TODO"
+    },
     "extensionUi": {
       "editFallbackTitle": "Editar",
       "hideForNowWithShortcut": "Ocultar por enquanto ({{shortcut}})",

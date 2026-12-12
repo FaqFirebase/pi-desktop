@@ -91,6 +91,12 @@
       "title": "{{agent}} ne üzerinde çalışsın?",
       "waitingOnEngine": "{{agent}} hazır — motorun yüklenmesi bekleniyor. Yerel modeller biraz sürebilir…"
     },
+    "examples": {
+      "debug": "Bir hatayı ayıklamama yardım et",
+      "structure": "Bu projenin yapısını açıkla",
+      "tests": "Testleri çalıştır",
+      "todos": "Tüm TODO yorumlarını bul"
+    },
     "extensionUi": {
       "editFallbackTitle": "Düzenle",
       "hideForNowWithShortcut": "Şimdilik gizle ({{shortcut}})",

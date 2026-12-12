@@ -91,6 +91,12 @@
       "title": "Какую задачу поручить {{agent}}?",
       "waitingOnEngine": "{{agent}} запущен — ожидаем загрузки движка. Локальным моделям может потребоваться время…"
     },
+    "examples": {
+      "debug": "Помоги отладить ошибку",
+      "structure": "Объясни структуру проекта",
+      "tests": "Запусти все тесты",
+      "todos": "Найди все комментарии TODO"
+    },
     "extensionUi": {
       "editFallbackTitle": "Изменить",
       "hideForNowWithShortcut": "Пока скрыть ({{shortcut}})",

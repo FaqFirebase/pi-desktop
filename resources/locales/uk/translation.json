@@ -91,6 +91,12 @@
       "title": "Яке завдання доручити {{agent}}?",
       "waitingOnEngine": "{{agent}} запущений — очікуємо завантаження рушія. Локальним моделям може знадобитися час…"
     },
+    "examples": {
+      "debug": "Допоможи виправити помилку",
+      "structure": "Поясни структуру проєкту",
+      "tests": "Запусти всі тести",
+      "todos": "Знайди всі коментарі TODO"
+    },
     "extensionUi": {
       "editFallbackTitle": "Змінити",
       "hideForNowWithShortcut": "Поки приховати ({{shortcut}})",
