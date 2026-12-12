@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { EditorView } from '@codemirror/view'
 import { syntaxHighlighting } from '@codemirror/language'
 import { getCodeEditorLanguageExtensions } from './code-editor-language'
+import { codeEditorLocale, codeEditorLocaleExtensions } from './code-editor-locale'
 import { codeEditorSetup } from './code-editor-setup'
 import { themedHighlightStyle } from './code-editor-highlight'
 import { useAppStore } from '../store'
@@ -41,6 +43,8 @@ export function CodeEditor({
   const containerRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const onChangeRef = useRef(onChange)
+  const { t } = useTranslation()
+  const locale = useMemo(() => codeEditorLocaleExtensions(t), [t])
   const lightTheme = isLightTheme(useAppliedThemeId())
   const fontSize = useAppStore((state) => state.settingsDraft.codeEditorFontSize ?? state.settings?.codeEditorFontSize)
   const workspace = useAppStore((state) => state.activeWorkspace)
@@ -105,6 +109,7 @@ export function CodeEditor({
       parent: containerRef.current,
       extensions: [
         codeEditorSetup,
+        codeEditorLocale.of(locale),
         gitGutter,
         ...getCodeEditorLanguageExtensions(filePath),
         // Must NOT be { fallback: true } — codeEditorSetup already registers
@@ -165,7 +170,7 @@ export function CodeEditor({
             backgroundColor: 'currentColor',
             mask: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat`,
           },
-          '.cm-foldGutter span[title="Unfold line"]::before': {
+          '.cm-foldGutter span[data-folded]::before': {
             transform: 'rotate(-90deg)',
           },
           '.cm-foldGutter span:hover': {
@@ -195,11 +200,16 @@ export function CodeEditor({
       view.destroy()
       viewRef.current = null
     }
-    // `value` is intentionally omitted: it only seeds the initial doc here.
-    // Subsequent changes are applied via dispatch in the effect below so the
-    // view (cursor position, undo history) isn't torn down on every keystroke.
+    // `value` and `locale` only seed the initial view. Dispatch changes below
+    // so typing and language switches keep the selection and undo history.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filePath, workspaceKey, readOnly, lightTheme, fontSize])
+
+  useEffect(() => {
+    const view = viewRef.current
+    if (!view || codeEditorLocale.get(view.state) === locale) return
+    view.dispatch({ effects: codeEditorLocale.reconfigure(locale) })
+  }, [locale])
 
   useEffect(() => {
     const view = viewRef.current
