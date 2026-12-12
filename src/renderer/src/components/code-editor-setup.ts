@@ -13,7 +13,6 @@ import { EditorState, type Extension } from '@codemirror/state'
 import {
   bracketMatching,
   defaultHighlightStyle,
-  foldGutter,
   foldKeymap,
   indentOnInput,
   syntaxHighlighting,
@@ -34,7 +33,6 @@ export const codeEditorSetup: Extension = [
   highlightActiveLineGutter(),
   highlightSpecialChars(),
   history(),
-  foldGutter(),
   drawSelection(),
   dropCursor(),
   EditorState.allowMultipleSelections.of(true),

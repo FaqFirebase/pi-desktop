@@ -1,0 +1,2532 @@
+{
+  "activity": {
+    "completed": "Concluído em segundo plano",
+    "completedInAnotherWorkspace": "Concluído em segundo plano em outro espaço de trabalho",
+    "failed": "Interrompido por um erro",
+    "failedInAnotherWorkspace": "Interrompido por um erro em outro espaço de trabalho",
+    "working": "O Pi está trabalhando",
+    "workingInAnotherWorkspace": "O Pi está trabalhando em outro espaço de trabalho"
+  },
+  "app": {
+    "crashScreen": {
+      "copyDetails": "Copiar detalhes",
+      "message": "O {{product}} encontrou um erro e parou de exibir esta janela. Suas sessões continuam em execução. Recarregue a janela para continuar.",
+      "reload": "Recarregar",
+      "title": "Algo deu errado"
+    },
+    "dropFolder": {
+      "description": "Abre a pasta como espaço de trabalho e cria um se necessário",
+      "title": "Solte a pasta para abri-la como projeto"
+    },
+    "errorBoundary": {
+      "fallback": "Não foi possível exibir o conteúdo"
+    },
+    "quit": "Sair do Pi Desktop",
+    "resizeHandle": {
+      "title": "Arraste para redimensionar"
+    },
+    "updateBanner": {
+      "available": "O Pi Desktop <strong>v{{latestVersion}}</strong> está disponível. Você está usando a versão v{{currentVersion}}.",
+      "dismissAriaLabel": "Dispensar notificação de atualização",
+      "downloadButton": "Baixar"
+    }
+  },
+  "browserPane": {
+    "addressLabel": "Endereço",
+    "addressPlaceholder": "Digite um endereço da web ou localhost:porta",
+    "back": "Voltar",
+    "close": "Fechar navegador",
+    "downloadRefused": "Os downloads estão desativados no painel do navegador. Para baixar o arquivo, abra a página no navegador padrão.",
+    "emptyHint": "Digite um endereço da web para abrir uma página aqui. Selecionar um elemento apenas o adiciona à mensagem, sem enviá-la.",
+    "forward": "Avançar",
+    "invalidAddress": "Só é possível abrir páginas http e https aqui.",
+    "loadFailed": "Não foi possível carregar {{url}}.",
+    "openExternal": "Abrir no navegador padrão",
+    "pick": "Selecionar um elemento",
+    "pickImageTooLarge": "A captura de tela do elemento é grande demais para anexar. O texto do elemento foi adicionado.",
+    "reload": "Recarregar",
+    "stopPicking": "Parar de selecionar (Esc)"
+  },
+  "chat": {
+    "activity": {
+      "stalled": "O modelo não responde há {{silent}}. O provedor pode estar lento.",
+      "stop": "Parar",
+      "working": "Trabalhando…",
+      "workingFor": "Trabalhando · {{elapsed}}"
+    },
+    "attach": {
+      "allFilesFilter": "Todos os arquivos",
+      "attachFailed": "Não foi possível anexar o arquivo",
+      "dropHint": "Solte os arquivos para anexá-los",
+      "imagesFilter": "Imagens",
+      "onlyImagesPasted": "Só é possível colar imagens no campo de mensagem",
+      "pasteFailed": "Não foi possível colar a imagem",
+      "readImageFailed": "Não foi possível ler os dados da imagem",
+      "reading": "Adicionando anexos…",
+      "unknownMimeType": "desconhecido",
+      "unsupportedImageType": "Tipo de imagem não compatível ({{mimeType}}). Use PNG, JPEG, GIF ou WebP."
+    },
+    "closeFileTree": "Fechar árvore de arquivos",
+    "commandPopup": {
+      "selectHint": "↑↓ navegar · Enter/Tab selecionar · Esc fechar"
+    },
+    "composer": {
+      "placeholderIdle": "Pergunte o que quiser ao {{agent}} — / para comandos",
+      "placeholderNotRunning": "O agente {{agent}} não está em execução…",
+      "placeholderQueue": "Digite para colocar uma mensagem na fila — Ctrl+Enter envia agora"
+    },
+    "continueTurn": {
+      "hint": "Continuar o turno interrompido (ou envie . ou c)",
+      "label": "Continuar"
+    },
+    "council": {
+      "planWithCouncil": "Planejar com o Council",
+      "startEngineFirst": "Inicie o Pi/OMP antes de planejar com o Council"
+    },
+    "emptyState": {
+      "chooseProject": "Escolha um projeto. O {{agent}} inicia quando você envia a mensagem.",
+      "pickProject": "Escolha um projeto e descreva o que você quer fazer.",
+      "startFailed": "Não foi possível iniciar o {{agent}}. Verifique as configurações.",
+      "starting": "Iniciando o agente {{agent}}…",
+      "title": "Em que o {{agent}} deve trabalhar?",
+      "waitingOnEngine": "O {{agent}} já iniciou. Aguardando o mecanismo terminar de carregar. Modelos locais podem demorar um pouco…"
+    },
+    "examples": {
+      "debug": "Me ajude a depurar um erro",
+      "structure": "Explique a estrutura deste projeto",
+      "tests": "Execute os testes",
+      "todos": "Encontre todos os comentários TODO"
+    },
+    "extensionUi": {
+      "editFallbackTitle": "Editar",
+      "hideForNowWithShortcut": "Ocultar por enquanto ({{shortcut}})",
+      "inputFallbackTitle": "Entrada",
+      "notificationFallback": "Notificação",
+      "selectFallbackTitle": "Selecionar",
+      "showWithShortcut": "Mostrar ({{shortcut}})",
+      "waitingForAnswer": "O Pi está aguardando uma resposta"
+    },
+    "insertNote": {
+      "ariaLabel": "Inserir nota",
+      "titleWithShortcut": "Inserir nota (Ctrl+Shift+P)"
+    },
+    "loadingSession": "Carregando sessão…",
+    "mentionPopup": {
+      "insertHint": "↑↓ navegar · Enter/Tab inserir caminho · Esc fechar"
+    },
+    "message": {
+      "branchFromHere": "Criar branch a partir daqui",
+      "editAndResend": "Editar e reenviar",
+      "stopped": "Interrompido"
+    },
+    "nextSteps": {
+      "title": "Próximos passos sugeridos"
+    },
+    "permissionModeRestart": {
+      "idle": "O {{agent}} ainda usa o modo de permissão anterior. Reinicie o agente para usar {{mode}}.",
+      "restart": "Reiniciar o {{agent}}",
+      "working": "O {{agent}} ainda está trabalhando e vai usar o modo de permissão anterior até ser reiniciado. Quando ele terminar, reinicie o agente para usar {{mode}}."
+    },
+    "projectPicker": {
+      "noProject": "Sem projeto",
+      "noProjectHomeDirectory": "Sem projeto — pasta pessoal",
+      "openFolder": "Abrir pasta…",
+      "yourHomeDirectory": "Sua pasta pessoal"
+    },
+    "reattached": {
+      "responseWillAppear": "A resposta aparecerá aqui assim que estiver pronta.",
+      "stillWorking": "O {{agent}} ainda está trabalhando nesta sessão."
+    },
+    "scrollToBottom": "Rolar até o fim",
+    "search": {
+      "closeWithShortcut": "Fechar (Esc)",
+      "nextMatch": "Próxima ocorrência (Enter)",
+      "placeholder": "Localizar na página",
+      "previousMatch": "Ocorrência anterior (Shift+Enter)"
+    },
+    "searchWorkspace": {
+      "ariaLabel": "Pesquisar no espaço de trabalho",
+      "titleWithShortcut": "Pesquisar no espaço de trabalho (Ctrl+Shift+F)"
+    },
+    "sendButton": {
+      "ariaLabel": "Enviar mensagem",
+      "titleWithShortcut": "Enviar (Enter)"
+    },
+    "sendQueue": {
+      "count_one": "{{count}} na fila",
+      "count_many": "{{count}} na fila",
+      "count_other": "{{count}} na fila",
+      "edit": "Editar",
+      "files_one": "{{count}} arquivo",
+      "files_many": "{{count}} arquivos",
+      "files_other": "{{count}} arquivos",
+      "held": "Fila pausada. Envie outra mensagem ou selecione Enviar agora para retomar.",
+      "heldOffScreen": "Fila pausada durante sua ausência. Selecione Enviar agora para enviar a mensagem.",
+      "next": "A mensagem será enviada quando o agente terminar",
+      "sendNow": "Enviar agora",
+      "sendNowHint": "Enviar esta mensagem agora no turno em andamento",
+      "title": "Mensagens na fila"
+    },
+    "startingAgent": "Iniciando agente…",
+    "stopButton": {
+      "ariaLabel": "Parar de gerar",
+      "title": "Parar",
+      "titleWithShortcut": "Parar (Esc)"
+    },
+    "subagentPanel": {
+      "back": "Voltar à lista",
+      "close": "Fechar",
+      "empty": "Ainda não há subagentes neste chat.",
+      "finalOutput": "Resultado final",
+      "finished": "Concluído",
+      "liveViewUnavailable": "A visualização ao vivo não está disponível para esta execução.",
+      "loading": "Carregando…",
+      "progressOnly": "A transcrição completa aparecerá quando esta execução terminar.",
+      "refreshFailed": "Não foi possível atualizar.",
+      "running": "Em execução",
+      "status": {
+        "done": "Concluído",
+        "failed": "Falhou",
+        "running": "Em execução",
+        "stopped": "Interrompido"
+      },
+      "title": "Subagentes",
+      "transcriptUnavailable": "Transcrição indisponível."
+    },
+    "subagentProgress": {
+      "done_one": "{{count}} subagente concluiu o trabalho",
+      "done_many": "{{count}} subagentes concluíram o trabalho",
+      "done_other": "{{count}} subagentes concluíram o trabalho",
+      "finishedWithFailures_one": "{{count}} subagente terminou · Falhas: {{failed}}",
+      "finishedWithFailures_many": "{{count}} subagentes terminaram · Falhas: {{failed}}",
+      "finishedWithFailures_other": "{{count}} subagentes terminaram · Falhas: {{failed}}",
+      "openPanel": "Abrir painel de subagentes",
+      "running_one": "{{count}} subagente em execução",
+      "running_many": "{{count}} subagentes em execução",
+      "running_other": "{{count}} subagentes em execução"
+    },
+    "svgBlock": {
+      "renderedSvgAlt": "SVG renderizado",
+      "renderSvg": "Renderizar SVG",
+      "viewSource": "Ver código-fonte"
+    },
+    "toolbar": {
+      "browser": "Navegador",
+      "diffViewer": "Visualizador de diferenças",
+      "fileTree": "Árvore de arquivos",
+      "reviewPanel": "Painel de revisão",
+      "subagents": "Subagentes",
+      "subagentsRunning_one": "Subagentes, {{count}} em execução",
+      "subagentsRunning_many": "Subagentes, {{count}} em execução",
+      "subagentsRunning_other": "Subagentes, {{count}} em execução",
+      "terminal": "Terminal"
+    },
+    "toolCall": {
+      "status": {
+        "done": "concluído",
+        "error": "erro",
+        "running": "em execução"
+      }
+    },
+    "voice": {
+      "errorTitle": "Falha no ditado por voz: {{error}}",
+      "needsGpu": "Esta versão do modelo exige uma placa de vídeo (GPU), mas nenhuma foi detectada. Selecione CPU em Configurações > Voz para obter a versão para CPU.",
+      "setUpTitle": "Configurar o ditado por voz em Configurações",
+      "startTitle": "Iniciar ditado por voz",
+      "stopTitle": "Parar e inserir texto",
+      "transcribing": "Transcrevendo sua fala"
+    },
+    "waitingForResponse": "Aguardando resposta…"
+  },
+  "commandGroups": {
+    "commands": "Comandos",
+    "extensions": "Extensões",
+    "other": "Outros",
+    "prompts": "Prompts"
+  },
+  "commands": {
+    "addRepo": {
+      "description": "Adicionar um repositório a esta tarefa vinculada"
+    },
+    "clone": {
+      "description": "Clonar a branch atual em uma nova sessão"
+    },
+    "compact": {
+      "description": "Compactar a conversa para liberar espaço no contexto"
+    },
+    "fork": {
+      "description": "Abrir Branches para criar uma branch a partir de uma mensagem"
+    },
+    "linkedTask": {
+      "description": "Iniciar uma tarefa vinculada em um conjunto de repositórios"
+    },
+    "model": {
+      "description": "Escolher o modelo"
+    },
+    "new": {
+      "description": "Iniciar uma nova sessão"
+    },
+    "newRepoSet": {
+      "description": "Criar um conjunto de repositórios para tarefas vinculadas"
+    },
+    "resume": {
+      "description": "Abrir a lista de sessões"
+    },
+    "settings": {
+      "description": "Abrir Configurações"
+    },
+    "task": {
+      "description": "Iniciar uma tarefa em uma nova sessão do {{agent}}"
+    }
+  },
+  "commandSources": {
+    "builtin": "nativo",
+    "extension": "extensão",
+    "prompt": "prompt",
+    "skill": "skill"
+  },
+  "common": {
+    "attachFile": "Anexar arquivo",
+    "cancel": "Cancelar",
+    "changedFilesHeading": "Arquivos alterados",
+    "close": "Fechar",
+    "collapse": "Recolher",
+    "confirm": "Confirmar",
+    "copied": "Copiado",
+    "copy": "Copiar",
+    "cut": "Recortar",
+    "delete": "Excluir",
+    "dismiss": "Dispensar",
+    "export": "Exportar",
+    "global": "Global",
+    "import": "Importar",
+    "install": "Instalar",
+    "installed": "Instalado",
+    "loading": "Carregando…",
+    "moreCount_one": "+{{count}}",
+    "moreCount_many": "+{{count}}",
+    "moreCount_other": "+{{count}}",
+    "newSession": "Nova sessão",
+    "no": "não",
+    "noWorkingTreeChanges": "Nenhuma alteração na árvore de trabalho.",
+    "paste": "Colar",
+    "project": "Projeto",
+    "refresh": "Atualizar",
+    "remove": "Remover",
+    "retry": "Tentar novamente",
+    "save": "Salvar",
+    "selectAll": "Selecionar tudo",
+    "send": "Enviar",
+    "settings": "Configurações",
+    "showSidebar": "Mostrar barra lateral",
+    "skills": "Skills",
+    "submit": "Enviar",
+    "thinking": "Pensando",
+    "workflowRuns": "Execuções de fluxos de trabalho",
+    "yes": "sim"
+  },
+  "composer": {
+    "permissionMenu": {
+      "title": "Permissões"
+    }
+  },
+  "contextMenu": {
+    "addMessageToNotes": "Adicionar mensagem às notas",
+    "addSelectionToNotes": "Adicionar seleção às notas",
+    "archive": "Arquivar",
+    "copyAbsolutePath": "Copiar caminho absoluto",
+    "copyAllVisibleText": "Copiar todo o texto visível",
+    "copyCodeBlock": "Copiar bloco de código",
+    "copyLink": "Copiar link",
+    "copyMessage": "Copiar mensagem",
+    "copyPath": "Copiar caminho",
+    "copySelection": "Copiar seleção",
+    "deleteSessionConfirmMessage": "Excluir a sessão \"{{name}}\"?\n\nO arquivo .jsonl da sessão será movido para a lixeira do sistema e poderá ser restaurado. Se a lixeira não estiver disponível, o arquivo será excluído permanentemente.",
+    "deleteSessionConfirmTitle": "Excluir sessão",
+    "deleteSessionLabel": "Excluir…",
+    "openLink": "Abrir link",
+    "openSession": "Abrir sessão",
+    "pin": "Fixar",
+    "rename": "Renomear…",
+    "searchSelection": "Pesquisar seleção",
+    "shortcuts": {
+      "copy": "Ctrl+C",
+      "copyCodeBlock": "Ctrl+Shift+C",
+      "cut": "Ctrl+X",
+      "paste": "Ctrl+V",
+      "selectAll": "Ctrl+A"
+    },
+    "unarchive": "Desarquivar",
+    "unpin": "Desafixar",
+    "workflowRuns": "Execuções de fluxos de trabalho"
+  },
+  "conveyor": {
+    "branches": {
+      "agentWorking": "Aguarde todos os agentes deste espaço de trabalho terminarem antes de trocar de branch.",
+      "createBranch": "Criar branch",
+      "description": "Trocar a branch local do projeto sem forçar a troca nem fazer stash das alterações",
+      "label": "Branch do projeto",
+      "nameRequired": "Digite um nome para a nova branch.",
+      "newBranchHint": "A nova branch parte de {{branch}} e leva consigo as alterações ainda sem commit.",
+      "newBranchOption": "Nova branch…",
+      "newBranchPlaceholder": "feature/minha-alteracao",
+      "newBranchTitle": "Nova branch",
+      "saveEditor": "Salve ou reverta as alterações no editor antes de trocar de branch."
+    },
+    "branchStatusClean": "{{branch}}",
+    "branchStatusDirty_one": "{{branch}} · {{count}} arquivo alterado",
+    "branchStatusDirty_many": "{{branch}} · {{count}} arquivos alterados",
+    "branchStatusDirty_other": "{{branch}} · {{count}} arquivos alterados",
+    "commit": "Commit",
+    "commitAndPush": "Commit + Push",
+    "commitAndPushTitle": "Fazer commit das alterações e push da branch em uma só etapa",
+    "commitButtonTitle": "Fazer commit das alterações preparadas ou das alterações neste espaço de trabalho",
+    "createPrButton": "Criar PR",
+    "detachedBranch": "HEAD destacado",
+    "dialog": {
+      "baseBranchLabel": "Branch base",
+      "baseBranchPlaceholder": "Deixe em branco para usar a padrão do repositório",
+      "closeAriaLabel": "Fechar caixa de diálogo",
+      "commitMessageLabel": "Mensagem de commit",
+      "commitTitle": "Fazer commit das alterações",
+      "descriptionLabel": "Descrição",
+      "newFilesLabel": "Novos arquivos: marque os que deseja incluir",
+      "newFilesLeftOut_one": "{{count}} arquivo novo ficará fora do commit.",
+      "newFilesLeftOut_many": "{{count}} arquivos novos ficarão fora do commit.",
+      "newFilesLeftOut_other": "{{count}} arquivos novos ficarão fora do commit.",
+      "prTitle": "Criar pull request",
+      "titleLabel": "Título"
+    },
+    "draft": {
+      "engineUnavailable": "O executável do agente não está disponível. Verifique a configuração do agente ou escreva a mensagem manualmente.",
+      "failed": "Não foi possível gerar a mensagem. Selecione “Sugerir mensagem” novamente ou escreva a sua.",
+      "generating": "Gerando mensagem de commit em inglês…",
+      "suggest": "Sugerir mensagem",
+      "suggestTitle": "Enviar as alterações selecionadas ao modelo da sessão para que ele sugira uma mensagem de commit",
+      "timedOut": "O tempo para gerar a mensagem esgotou. Selecione “Sugerir mensagem” novamente ou escreva a sua."
+    },
+    "errors": {
+      "branchRequired": "Para criar um pull request, é preciso estar em uma branch com nome.",
+      "chooseNewFiles": "Marque pelo menos um arquivo novo para incluir no commit.",
+      "commitBeforePr": "Faça commit das alterações antes de criar um pull request.",
+      "commitBeforePush": "Faça commit das alterações da árvore de trabalho antes de fazer push.",
+      "commitMessageRequired": "Digite uma mensagem de commit.",
+      "committedPushFailed": "O commit {{sha}} foi salvo localmente, mas o push não foi concluído: {{detail}}",
+      "operationInProgress": "Outra operação do Git está em andamento. Aguarde a conclusão.",
+      "prBaseMissing": "O repositório remoto ainda não tem uma branch base. Faça push da branch base primeiro ou execute git remote set-head origin --auto.",
+      "prNeedsGitHub": "Para criar pull requests, o repositório remoto precisa estar no GitHub. O destino do push desta branch não está no GitHub.",
+      "prNothingToMerge": "Todos os commits desta branch já estão em {{base}}. Não há nada para mesclar.",
+      "prOnBaseBranch": "Você está na branch base {{base}}. Troque de branch para criar um pull request.",
+      "prTitleRequired": "Digite um título para o pull request.",
+      "pushBeforePr": "Faça push da branch antes de criar um pull request.",
+      "workspaceChanged": "O espaço de trabalho ativo mudou. A operação do Git foi interrompida."
+    },
+    "feedback": {
+      "branchPushed": "Push da branch concluído.",
+      "committed": "Commit {{sha}} criado.",
+      "committedAndPushed": "Commit {{sha}} criado e push da branch concluído.",
+      "openLinkTitle": "Abrir no navegador",
+      "prCreated": "Pull request criado.",
+      "pushedCommits_one": "{{count}} commit enviado.",
+      "pushedCommits_many": "{{count}} commits enviados.",
+      "pushedCommits_other": "{{count}} commits enviados."
+    },
+    "openPrButtonLabel": "Abrir PR #{{number}}",
+    "openPrButtonTitle": "Abrir o pull request #{{number}} desta branch no GitHub",
+    "openRepositoryTitle": "Abrir o repositório no GitHub",
+    "prButtonLabel": "PR",
+    "prButtonTitle": "Criar um pull request com a GitHub CLI",
+    "push": "Push",
+    "pushButtonTitle": "Fazer push da branch atual após a confirmação",
+    "pushConfirm": {
+      "branchNameFallback": "branch atual",
+      "currentBranchFallback": "a branch atual",
+      "message": "Enviar {{branch}} para {{target}}?",
+      "remoteFallback": "repositório remoto",
+      "title": "Fazer push da branch?"
+    }
+  },
+  "council": {
+    "consensusPlan": {
+      "heading": "Plano de consenso",
+      "implementButton": "Implementar este plano",
+      "reviseButton": "Revisar",
+      "reviseInputPlaceholder": "Solicite alterações no plano…"
+    },
+    "header": "Planejamento do conselho — {{phase}}",
+    "phase": {
+      "awaitingApproval": "aguardando aprovação",
+      "consulting": "consultando",
+      "detecting": "detectando",
+      "merging": "combinando propostas",
+      "refused": "recusado"
+    },
+    "status": {
+      "contributed": "contribuiu",
+      "errored": "falhou",
+      "merging": "combinando propostas…",
+      "readyForReview": "pronto para revisão",
+      "streaming": "transmitindo resposta…",
+      "timedOut": "tempo esgotado",
+      "working": "trabalhando…"
+    }
+  },
+  "crashRecovery": {
+    "detail": "Motivo: {{reason}}",
+    "message": "A janela do {{product}} parou de funcionar novamente logo após ser recarregada.",
+    "title": "A janela parou de funcionar"
+  },
+  "customModels": {
+    "addModelButton": "Adicionar modelo",
+    "addProviderButton": "Adicionar provedor",
+    "apiKeyPlaceholder": "apiKey — valor literal, $ENV_VAR ou !shell-command",
+    "baseUrlPlaceholder": "baseUrl",
+    "capabilityHint": "Atenção: os recursos dos modelos importados podem vir desmarcados. Se o modelo tiver suporte a raciocínio, marque <reasoning>raciocínio</reasoning>. Se aceitar imagens, marque <vision>visão</vision>. Reinicie {{engine}} para aplicar as alterações.",
+    "contextWindowLabel": "ctx",
+    "defaultFileName": "arquivo de modelos",
+    "description": "Provedores e modelos personalizados em <code>{{path}}</code>. As alterações entram em vigor quando {{engine}} reinicia.",
+    "errors": {
+      "duplicateKeys": "Cada provedor deve ter uma chave exclusiva",
+      "emptyKey": "Informe uma chave para cada provedor",
+      "saveFailed": "Falha ao salvar"
+    },
+    "loadError": {
+      "message": "Não foi possível carregar {{fileName}} com segurança. A edição foi desativada para evitar que o arquivo seja sobrescrito."
+    },
+    "maxTokensLabel": "máx.",
+    "modelIdPlaceholder": "ID do modelo (obrigatório)",
+    "modelNamePlaceholder": "nome",
+    "providerKeyPlaceholder": "chave-do-provedor (ex.: ollama)",
+    "reasoningLabel": "raciocínio",
+    "removeModelTitle": "Remover modelo",
+    "removeProviderTitle": "Remover provedor",
+    "saveButton": "Salvar {{fileName}}",
+    "savedRestartButton": "Salvo — Reinicie {{engine}} para aplicar as alterações",
+    "supportsReasoningEffortLabel": "permite ajustar o esforço de raciocínio",
+    "visionLabel": "visão"
+  },
+  "diagnostics": {
+    "exportLogs": "Exportar logs",
+    "exportLogsFailed": "Não foi possível exportar os logs: {{error}}",
+    "exportLogsSaved": "Logs salvos em {{path}}",
+    "fields": {
+      "appVersion": "Versão do aplicativo",
+      "binaryFound": "Binário encontrado",
+      "chromium": "Chromium",
+      "electron": "Electron",
+      "engineVersion": "Versão de {{agent}}",
+      "gitFailed": "Não foi executado: {{detail}}",
+      "gitNotFound": "Não encontrado",
+      "gitVersion": "Versão do Git",
+      "globalRules": "Regras globais",
+      "globalRulesInvalid": "arquivo inválido: {{error}}",
+      "guiDataDir": "Diretório de dados da interface gráfica",
+      "mode": "Modo",
+      "needsShell": "Requer shell",
+      "node": "Node",
+      "nodeBinary": "Binário do Node",
+      "pathEntriesSearched": "Entradas do PATH consultadas",
+      "platform": "Plataforma",
+      "rejectedOverride": "Caminho configurado ignorado (não existe): {{path}}",
+      "resolutionSource": "Origem do caminho",
+      "script": "Script",
+      "sessionsRoot": "Diretório raiz das sessões",
+      "settingsFile": "Arquivo de configurações",
+      "unknownError": "erro desconhecido",
+      "unknownVersion": "desconhecida",
+      "workspaceRules": "Regras do espaço de trabalho",
+      "workspaceRulesNone": "nenhuma",
+      "workspaceRulesPresent": "presentes",
+      "workspaceRulesPresentWithAllowRules": "presentes, incluem regras de permissão",
+      "workspaceTrust": "Confiança no espaço de trabalho"
+    },
+    "keyState": {
+      "envMissing": "variável de ambiente não definida",
+      "envSet": "variável de ambiente definida",
+      "literal": "chave configurada",
+      "none": "sem chave",
+      "shell": "comando do shell"
+    },
+    "loadErrorTitle": "Não foi possível gerar o relatório",
+    "noCustomProviders": "Nenhum provedor personalizado configurado em models.json.",
+    "noRecentErrors": "Nenhum aviso ou erro registrado nesta execução.",
+    "noWorkspaces": "Nenhum espaço de trabalho.",
+    "providerModelCount_one": "{{count}} modelo",
+    "providerModelCount_many": "{{count}} modelos",
+    "providerModelCount_other": "{{count}} modelos",
+    "refreshAriaLabel": "Atualizar diagnóstico",
+    "resolutionSource": {
+      "commonLocation": "Local de instalação habitual",
+      "engineInstall": "Local de instalação de {{agent}}",
+      "fallback": "Alternativa (não encontrado)",
+      "npmPrefix": "Prefixo global do npm",
+      "override": "Caminho configurado",
+      "path": "PATH",
+      "versionManager": "Gerenciador de versões"
+    },
+    "sections": {
+      "application": "Aplicativo",
+      "binaryTitle": "Binário de {{agent}}",
+      "git": "Git",
+      "permissions": "Permissões",
+      "providers": "Provedores",
+      "recentErrors": "Erros recentes",
+      "storage": "Armazenamento",
+      "workspaces": "Espaços de trabalho"
+    },
+    "title": "Diagnóstico",
+    "workspaceNotTrustedBadge": "não confiável",
+    "workspacePathMissing": "ausente",
+    "workspaceTrustedBadge": "confiável"
+  },
+  "dialogs": {
+    "logExport": {
+      "fileFilterName": "JSON",
+      "title": "Exportar logs"
+    },
+    "openFolder": {
+      "title": "Abrir pasta"
+    },
+    "openProject": {
+      "title": "Abrir projeto"
+    },
+    "permissionRules": {
+      "exportTitle": "Exportar regras de permissão",
+      "fileFilterName": "Regras de permissão",
+      "importTitle": "Importar regras de permissão"
+    },
+    "selectWorkspaceFolder": {
+      "title": "Selecionar pasta do espaço de trabalho"
+    },
+    "theme": {
+      "exportTitle": "Exportar tema",
+      "fileFilterName": "Tema",
+      "importTitle": "Importar tema"
+    }
+  },
+  "diff": {
+    "closeAriaLabel": "Fechar visualizador de diferenças",
+    "deletedFileBadge": "EXCLUÍDO",
+    "discard": {
+      "agentWorking": "Aguarde todos os agentes deste projeto terminarem antes de descartar as alterações.",
+      "all": "Descartar alterações nos arquivos exibidos",
+      "busy": "Já há uma operação de descarte em andamento.",
+      "confirm": "Rejeitar",
+      "failed": "O Git não conseguiu descartar as alterações selecionadas. Atualize a comparação e revise as alterações novamente.",
+      "file": "Descartar alterações em {{path}}",
+      "message_one": "Descartar as alterações exibidas neste arquivo que ainda não foram preparadas para commit? Isso inclui alterações de outras sessões no mesmo arquivo. Se o arquivo for novo, ele será excluído. As alterações preparadas e os commits não serão afetados. Não é possível desfazer esta ação.\n\n{{files}}",
+      "message_many": "Descartar as alterações exibidas nestes arquivos que ainda não foram preparadas para commit? Isso inclui alterações de outras sessões nos mesmos arquivos. Os arquivos novos serão excluídos. As alterações preparadas e os commits não serão afetados. Não é possível desfazer esta ação.\n\n{{files}}",
+      "message_other": "Descartar as alterações exibidas nestes arquivos que ainda não foram preparadas para commit? Isso inclui alterações de outras sessões nos mesmos arquivos. Os arquivos novos serão excluídos. As alterações preparadas e os commits não serão afetados. Não é possível desfazer esta ação.\n\n{{files}}",
+      "saveEditor": "Salve as alterações ou feche o editor antes de descartá-las.",
+      "stale": "As alterações selecionadas estão desatualizadas. Atualize a comparação e revise as alterações novamente.",
+      "title_one": "Descartar a alteração exibida?",
+      "title_many": "Descartar as alterações exibidas?",
+      "title_other": "Descartar as alterações exibidas?",
+      "unsupported": "Não é possível descartar estas diferenças aqui. Não há suporte para arquivos binários, links simbólicos, submódulos nem nomes de arquivo com codificação UTF-8 inválida.",
+      "workingOnly": "Selecione “Em edição” para descartar alterações não preparadas para commit."
+    },
+    "fileCount_one": "{{count}} arquivo",
+    "fileCount_many": "{{count}} arquivos",
+    "fileCount_other": "{{count}} arquivos",
+    "heading": "Visualizador de diferenças",
+    "loadErrorTitle": "Não foi possível carregar as diferenças",
+    "newFileBadge": "NOVO",
+    "noChanges": "Nenhuma alteração",
+    "noStagedChanges": "Nenhuma alteração preparada para commit",
+    "openFile": "Abrir arquivo",
+    "refreshAriaLabel": "Atualizar comparação",
+    "sessionFilter": {
+      "description": "Mostra apenas arquivos alterados por chamadas a edit ou write neste chat. A comparação de arquivos inteiros pode incluir alterações de outras sessões. Alterações feitas pelo shell ou por subagentes podem não aparecer. Desative o filtro para ver o projeto inteiro. O push sempre se aplica à branch inteira.",
+      "label": "Arquivos alterados nesta sessão",
+      "noMatches": "Nenhuma alteração corresponde ao filtro desta sessão"
+    },
+    "stagedToggle": "Preparadas",
+    "workingToggle": "Em edição",
+    "workingTreeClean": "Árvore de trabalho sem alterações"
+  },
+  "editorGuard": {
+    "discard": "Descartar alterações não salvas?",
+    "discardButton": "Descartar alterações",
+    "discardFile": "Descartar alterações não salvas em {{fileName}}?",
+    "keepEditing": "Continuar editando",
+    "title": "Alterações não salvas"
+  },
+  "errors": {
+    "attachments": {
+      "notText": "O anexo não é um arquivo de texto nem uma imagem compatível",
+      "pathNotPermitted": "O caminho do anexo não é permitido",
+      "tooLarge": "O anexo é muito grande (máximo de {{limit}} MB)"
+    },
+    "chatImport": {
+      "busy": "Já há uma importação de chat em andamento."
+    },
+    "council": {
+      "agentNotFound": "Não foi possível encontrar {{agent}}. Instale o agente ou remova-o da lista de membros do conselho em Configurações.",
+      "arbiterFailed": "Falha no árbitro",
+      "arbiterTimedOut": "O tempo de resposta do árbitro se esgotou",
+      "cancelled": "Execução do conselho cancelada",
+      "notEnoughMembers": "O conselho precisa de pelo menos {{min}} agentes. Instale ou ative o Pi, o Claude ou o Codex, ou desative o conselho.",
+      "planningDisabled": "O planejamento do conselho está desativado em Configurações.",
+      "timeoutNotNumber": "O tempo limite do conselho deve ser um número finito",
+      "timeoutRange": "O tempo limite do conselho deve ficar entre {{min}} e {{max}} segundos",
+      "unknownConsensusMode": "Modo de consenso desconhecido: {{mode}}",
+      "unknownError": "erro desconhecido"
+    },
+    "fileService": {
+      "refusedRead": "Não é permitido ler arquivos fora do espaço de trabalho ativo",
+      "refusedWrite": "Não é permitido gravar arquivos fora do espaço de trabalho ativo"
+    },
+    "fs": {
+      "blockedWrite": "Não foi possível gravar em \"{{path}}\" ({{code}}). No Windows, isso geralmente ocorre quando o Acesso controlado a pastas (proteção contra ransomware) bloqueia a alteração. Autorize o Pi Desktop em Segurança do Windows → Proteção contra vírus e ameaças → Proteção contra ransomware → \"Permitir um aplicativo pelo Acesso controlado a pastas\" ou mova o projeto de Documentos ou da Área de Trabalho para uma pasta sem proteção (por exemplo, C:\\dev)."
+    },
+    "git": {
+      "branchExists": "Já existe uma branch chamada \"{{name}}\". Selecione-a no menu de branches para mudar para ela",
+      "branchNameInvalid": "\"{{name}}\" não é um nome de branch válido",
+      "commandFailed": "Falha ao executar {{command}}",
+      "commandFailedWithDetail": "Falha ao executar {{command}}: {{detail}}",
+      "commitBeforePullRequest": "Faça o commit das alterações na árvore de trabalho antes de criar um pull request",
+      "commitBeforePush": "Faça o commit das alterações na árvore de trabalho antes de fazer push",
+      "commitBeforeSwitch": "Faça o commit das alterações ou descarte-as antes de mudar de branch",
+      "commitMessageRequired": "A mensagem do commit é obrigatória",
+      "commitMessageTooLong": "A mensagem do commit deve ter no máximo {{max}} caracteres",
+      "commitSelectionEmpty": "Nenhum arquivo selecionado para o commit",
+      "commitSelectionOutsideWorkspace": "Os arquivos selecionados para o commit devem estar no espaço de trabalho ativo",
+      "detachedHeadCommit": "Não é possível fazer commit com o HEAD desvinculado",
+      "detachedHeadPush": "Não é possível fazer push com o HEAD desvinculado",
+      "ignoredFilesBlockSwitch": "Mudar para {{branch}} substituiria ou excluiria os seguintes arquivos locais, que o Git não exibe como alterações. Mova-os para outro local e tente mudar de branch novamente:\n{{files}}",
+      "localBranchRequired": "Escolha uma branch local existente",
+      "namedBranchRequired": "É preciso ter uma branch com nome para criar um pull request",
+      "newFileNotCommittable": "Não é possível incluir {{path}} no commit: o arquivo não consta como novo nas alterações selecionadas ou é ignorado pelo Git",
+      "notInstalled": "O Git não está instalado",
+      "noTrackedChanges": "Não há alterações em arquivos rastreados para incluir no commit neste espaço de trabalho. Para incluir arquivos não rastreados, adicione-os primeiro à área de preparação.",
+      "operationInProgressCommit": "Não é possível fazer commit enquanto a operação {{operation}} do Git estiver em andamento",
+      "operationInProgressCreateBranch": "Não é possível criar uma branch enquanto a operação {{operation}} do Git estiver em andamento",
+      "operationInProgressPush": "Não é possível fazer push enquanto a operação {{operation}} do Git estiver em andamento",
+      "operationInProgressSwitch": "Não é possível mudar de branch enquanto a operação {{operation}} do Git estiver em andamento",
+      "pullRequestBaseMissing": "O repositório remoto não tem uma branch base para o pull request. Faça push da branch base primeiro ou informe uma branch base",
+      "pullRequestExists": "Já existe um pull request aberto para esta branch: #{{number}} ({{url}})",
+      "pullRequestTitleRequired": "O título do pull request é obrigatório",
+      "pushBeforePullRequest": "Faça push da branch antes de criar um pull request",
+      "pushUpstreamIsLocal": "Não é possível fazer push de uma branch cujo upstream é o repositório local",
+      "stagedOutsideWorkspace": "O índice contém arquivos preparados para commit fora do espaço de trabalho ativo",
+      "subprocessTimedOut": "O tempo limite de {{command}} se esgotou",
+      "workingTreeClean": "A árvore de trabalho não tem alterações"
+    },
+    "models": {
+      "duplicateModelId": "Provedor \"{{key}}\": ID de modelo duplicado: \"{{id}}\"",
+      "fieldNotFiniteNumber": "Provedor \"{{key}}\", modelo \"{{id}}\": {{field}} deve ser um número finito",
+      "modelMissingId": "Provedor \"{{key}}\": um dos modelos não tem ID",
+      "providerKeyEmpty": "A chave do provedor não pode ficar em branco"
+    },
+    "notes": {
+      "bodyRequired": "O conteúdo da nota é obrigatório",
+      "notFound": "Nota não encontrada: {{id}}",
+      "titleRequired": "O título da nota é obrigatório"
+    },
+    "ompUsage": {
+      "unreadable": "O aplicativo não conseguiu ler os dados de uso gerados pelo OMP"
+    },
+    "packages": {
+      "invalidSpec": "Especificação de pacote inválida",
+      "listFailed": "Não foi possível ler a lista de plugins do OMP: {{detail}}",
+      "missingBun": "O OMP precisa do bun para instalar ou atualizar plugins do npm. Instale o bun em https://bun.sh e tente novamente.",
+      "pinnedOrNotFromNpm": "Não é possível atualizar {{spec}} aqui porque a versão é fixa ou a instalação não foi feita pelo npm."
+    },
+    "permissionRules": {
+      "fileTooLarge": "arquivo de regras muito grande (limite de {{limit}} bytes)"
+    },
+    "pi": {
+      "commandFailedFallback": "Falha ao executar o comando",
+      "commandTimedOut": "O comando {{commandType}} atingiu o tempo limite de {{timeoutMs}} ms",
+      "configuredPathMissing": "O caminho do executável do Pi definido em {{settingsHint}} não existe:\n  {{path}}\n\nInforme o caminho do arquivo cli.js do Pi (ou do diretório de instalação) ou limpe o campo para usar a detecção automática. A detecção automática também não encontrou o Pi.\n\n{{installHint}}",
+      "crashedBeforeReady": "O Pi travou antes de concluir a inicialização.",
+      "cwdMissing": "O diretório de trabalho do Pi não existe ou o caminho não aponta para um diretório:\n  {{cwd}}",
+      "exitedBeforeReady": "O Pi foi encerrado com o código {{code}} antes de concluir a inicialização.",
+      "failedToCreateManager": "Não foi possível criar o gerenciador do Pi",
+      "installHint": "Instale o Pi com:\n  {{npmCommand}}\nou instale o OMP com:\n  {{bunCommand}}",
+      "nodeNotFound": "Executável do Node não encontrado no caminho resolvido:\n  {{node}}\n\nO arquivo .js de entrada do Pi requer o Node. Instale o Node em https://nodejs.org ou defina a variável de ambiente NODE com o caminho do executável do Node.",
+      "noManagerForWorkspace": "Não há um gerenciador do Pi para este espaço de trabalho",
+      "notFound": "Executável do Pi não encontrado. A busca incluiu o PATH do shell de login, o prefixo global do npm, os gerenciadores de versões do Node (nvm, fnm, volta, asdf, mise, nodenv, n) e os locais de instalação mais comuns.\n\n{{installHint}}\n\nJá instalou o Pi? Informe o caminho completo do arquivo cli.js do Pi em {{settingsHint}}.",
+      "nothingToContinue": "Ainda não há nada para continuar: esta sessão não tem mensagens.",
+      "processExited": "O processo do Pi foi encerrado",
+      "processKilled": "O processo do Pi foi encerrado à força",
+      "processNotRunning": "O processo do Pi não está em execução",
+      "settingsHint": "Configurações > Configuração do agente > Instalação do agente",
+      "spawnError": "Erro ao iniciar o processo: {{detail}}",
+      "startupTimeoutBusy": "O Pi iniciou, mas não ficou pronto em {{seconds}} s.\n\nO Pi estava em execução e gerava saída, mas não respondeu à verificação de prontidão. Os hooks de inicialização das extensões são executados antes que o Pi leia os comandos. Um hook que acessa um servidor local de modelos pode levar todo esse tempo enquanto o servidor carrega o modelo ou faz o processamento inicial de um prompt longo. Verifique os logs do mecanismo e do servidor de modelos e tente novamente.",
+      "startupTimeoutBusyWithStderr": "{{message}}\n\nSaída de erro (stderr) do Pi capturada durante a inicialização:\n{{detail}}",
+      "startupTimeoutSilentNoOutput": "O Pi não gerou saída em {{seconds}} s.\n\nNenhuma saída foi capturada. Consulte o log do aplicativo para ver o comando exato de inicialização e tente executar `pi --mode rpc` diretamente em um terminal.",
+      "startupTimeoutSilentWithStderr": "O Pi não gerou saída em {{seconds}} s.\n\nSaída de erro (stderr) do Pi capturada durante a inicialização:\n{{detail}}"
+    },
+    "session": {
+      "alreadyAttached": "O arquivo da sessão já está vinculado a um ambiente de execução ativo",
+      "attachedToDifferentWorkspace": "A sessão já está vinculada ao ambiente de execução de outro espaço de trabalho",
+      "ompNoClone": "O mecanismo do OMP não permite clonar sessões",
+      "openInAnotherWindow": "Esta sessão está aberta em outra janela do Pi Desktop. Feche a sessão nessa janela primeiro.",
+      "pathMustExist": "{{field}} deve apontar para um arquivo de sessão existente do Pi",
+      "projectMismatch": "O projeto da sessão não corresponde ao espaço de trabalho ativo",
+      "runtimeNotFound": "Ambiente de execução da sessão não encontrado: {{runtimeId}}"
+    },
+    "settings": {
+      "unreadable": "As configurações não foram salvas porque não foi possível ler \"{{path}}\". Corrija ou remova esse arquivo e salve novamente."
+    },
+    "system": {
+      "externalUrlHttpOnly": "Só são permitidas URLs HTTP ou HTTPS"
+    },
+    "theme": {
+      "downloadFailed": "falha ao baixar o tema: {{status}}",
+      "exportWriteFailed": "Não foi possível gravar o tema em {{path}}",
+      "fileTooLarge": "arquivo de tema muito grande (limite de {{limit}} bytes)",
+      "galleryIndexDownloadFailed": "falha ao baixar o índice da galeria: {{status}}",
+      "galleryIndexNotArray": "o índice da galeria não é um array JSON",
+      "hostBlockedIPv4": "o host \"{{host}}\" da URL do tema está bloqueado (endereço IPv4 privado ou reservado)",
+      "hostBlockedIPv6": "o host \"{{host}}\" da URL do tema está bloqueado (endereço IPv6 privado ou reservado)",
+      "hostBlockedLocal": "o host \"{{host}}\" da URL do tema está bloqueado (nome de host local ou de loopback)",
+      "kindInvalid": "o valor de kind deve ser \"dark\" ou \"light\"",
+      "missingKey": "falta a chave \"{{key}}\" em {{label}}",
+      "mustBeJsonObject": "o tema deve ser um objeto JSON",
+      "mustBeObject": "{{label}} deve ser um objeto",
+      "mustUseHttps": "as URLs de temas devem usar https, mas o protocolo recebido foi {{protocol}}",
+      "notValidColor": "{{label}}.{{key}} não é uma cor válida",
+      "redirectMissingLocation": "o redirecionamento da URL do tema ({{status}}) não incluiu o cabeçalho Location",
+      "screenshotDownloadFailed": "falha ao baixar a captura de tela: {{status}}",
+      "screenshotPathNotAllowed": "a URL da captura de tela não corresponde a um caminho permitido na galeria",
+      "screenshotTooLarge": "captura de tela muito grande (limite de {{limit}} bytes)",
+      "screenshotTypeMissing": "o tipo de imagem da captura de tela não é permitido (content-type ausente)",
+      "screenshotTypeNotAllowed": "o tipo de imagem da captura de tela não é permitido (content-type: {{contentType}})",
+      "textFieldInvalid": "{{label}} deve ser uma string não vazia de até {{max}} caracteres",
+      "tooManyRedirects": "a URL do tema excedeu o limite de {{max}} redirecionamentos",
+      "unknownKey": "{{label}} contém a chave desconhecida \"{{key}}\"",
+      "unsupportedSchema": "$schema não compatível (esperado: {{expected}})"
+    },
+    "typesafe": {
+      "skillChecksumMismatch": "A soma de verificação de {{file}} não corresponde à esperada. Por isso, o Pi Desktop não instalou o arquivo.",
+      "skillDownloadFailed": "Não foi possível baixar {{file}} (HTTP {{status}}).",
+      "skillInstalledElsewhere": "Já existe uma skill do TypeSafe em {{directory}} que não foi instalada pelo Pi Desktop. O Pi Desktop não a alterou."
+    },
+    "voice": {
+      "serverBadResponse": "A resposta do servidor de reconhecimento de voz não contém texto.",
+      "serverNotConfigured": "Informe o endereço e o modelo do servidor de reconhecimento de voz em Configurações > Ditado por voz.",
+      "serverNotSelected": "O ditado por voz está configurado para funcionar neste computador. Para usar seu servidor de reconhecimento de voz, selecione \"Em um servidor de sua escolha\" em Configurações > Ditado por voz.",
+      "serverStatus": "O servidor de reconhecimento de voz retornou o erro {{status}}: {{detail}}",
+      "serverTimeout": "O servidor de reconhecimento de voz em {{url}} não respondeu em {{seconds}} segundos.",
+      "serverUnreachable": "Não foi possível acessar o servidor de reconhecimento de voz em {{url}} ({{reason}})."
+    },
+    "workflow": {
+      "runNotFound": "Execução do fluxo de trabalho não encontrada"
+    },
+    "workspace": {
+      "folderMissing": "A pasta não existe: {{path}}",
+      "managedWorktreeCannotChangeFolder": "Não é possível mudar a pasta de uma aba de worktree gerenciada. Feche a aba e crie outra",
+      "noneActive": "Nenhum espaço de trabalho ativo",
+      "noSourceForNewTab": "Nenhum espaço de trabalho de origem disponível para criar uma aba",
+      "notFound": "Espaço de trabalho não encontrado: {{workspaceId}}",
+      "notFoundPlain": "Espaço de trabalho não encontrado",
+      "pullRequestNotCheckedOut": "A tarefa faz referência a um pull request do GitHub cujo checkout não foi feito em uma worktree local",
+      "repoSetCannotChangeFolder": "A aba de uma tarefa vinculada mantém as pastas dos respectivos repositórios. Inicie outra tarefa vinculada para usar outras pastas",
+      "sourceFolderMissing": "A pasta de origem não existe: {{path}}"
+    }
+  },
+  "files": {
+    "editor": {
+      "close": "Fechar",
+      "completions": "Sugestões de preenchimento automático",
+      "controlCharacter": "Caractere de controle",
+      "currentMatch": "Ocorrência atual",
+      "find": "Localizar",
+      "foldedCode": "Código recolhido",
+      "foldedLines": "Linhas recolhidas:",
+      "foldLine": "Recolher linha",
+      "go": "Ir",
+      "goToLine": "Ir para a linha",
+      "label": "Editor de código",
+      "matchCase": "Diferenciar maiúsculas de minúsculas",
+      "next": "Próxima",
+      "onLine": "na linha",
+      "previous": "Anterior",
+      "regexp": "Expressão regular",
+      "replace": "Substituir",
+      "replaceAll": "Substituir tudo",
+      "replacedMatches": "Ocorrências substituídas: {{matches}}",
+      "replacedOnLine": "Ocorrência substituída na linha {{line}}",
+      "replaceField": "Substituir",
+      "selectAllMatches": "Selecionar todas",
+      "selectionDeleted": "Seleção excluída",
+      "to": "a",
+      "unfold": "Expandir",
+      "unfoldedLines": "Linhas expandidas:",
+      "unfoldLine": "Expandir linha",
+      "wholeWord": "Palavra inteira"
+    },
+    "preview": {
+      "closeTitle": "Fechar editor",
+      "modifiedBadge": "modificado",
+      "previewViewTitle": "Prévia",
+      "readFailed": "Não foi possível ler o arquivo",
+      "revertTitle": "Reverter alterações",
+      "savedBadge": "salvo",
+      "saveFailed": "Não foi possível salvar o arquivo",
+      "saveTitle": "Salvar arquivo",
+      "scriptsDisabledNotice": "Os scripts estão desativados na prévia porque este espaço de trabalho não foi marcado como confiável.",
+      "sourceViewTitle": "Código-fonte"
+    },
+    "search": {
+      "contentPlaceholder": "Pesquisar no conteúdo dos arquivos...",
+      "contentToggle": "CONTEÚDO",
+      "escToClose": "Esc para fechar",
+      "filesToggle": "ARQUIVOS",
+      "lineSnippet": "Linha {{line}}: {{snippet}}",
+      "namePlaceholder": "Pesquisar arquivos por nome...",
+      "noResults": "Nenhum resultado encontrado",
+      "resultCount_one": "{{count}} resultado",
+      "resultCount_many": "{{count}} resultados",
+      "resultCount_other": "{{count}} resultados",
+      "typeToSearch": "Digite para pesquisar..."
+    },
+    "tree": {
+      "folderMissingHint": "A pasta pode ter sido movida ou excluída. Clique com o botão direito no espaço de trabalho na barra lateral e escolha “Alterar pasta…” para indicar outro local.",
+      "folderNotFound": "Pasta não encontrada",
+      "noWorkspaceHint": "Escolha uma pasta de projeto no seletor de espaços de trabalho da barra lateral.",
+      "noWorkspaceOpen": "Nenhum espaço de trabalho aberto"
+    }
+  },
+  "gitCheck": {
+    "banner": {
+      "checkAgain": "Verificar novamente",
+      "dismissAriaLabel": "Dispensar o aviso do Git",
+      "failedTitle": "Não foi possível executar o Git",
+      "howToInstall": "Como instalar",
+      "missingDescription": "Commits, branches, diffs e worktrees exigem o Git. Instale o Git e verifique novamente."
+    }
+  },
+  "home": {
+    "actions": {
+      "linkedTask": {
+        "description": "Uma tarefa em vários repositórios",
+        "title": "Tarefa vinculada"
+      },
+      "newSession": {
+        "inWorkspace": "Em {{project}}",
+        "pickFolderFirst": "Escolha uma pasta primeiro"
+      },
+      "newTask": {
+        "description": "Comece a trabalhar em uma nova sessão de {{agent}}",
+        "title": "Nova tarefa"
+      },
+      "openFolder": {
+        "description": "Escolha um projeto para abrir como espaço de trabalho",
+        "title": "Abrir pasta"
+      }
+    },
+    "changedFiles": {
+      "moreOpenDiff_one": "+{{count}} arquivo — abrir revisão do diff",
+      "moreOpenDiff_many": "+{{count}} arquivos — abrir revisão do diff",
+      "moreOpenDiff_other": "+{{count}} arquivos — abrir revisão do diff",
+      "noWorkspace": "Nenhum espaço de trabalho selecionado."
+    },
+    "errorBanner": {
+      "checkInstalled": "Verifique se {{agent}} está instalado e se o caminho está correto.",
+      "couldntStart": "Não foi possível iniciar {{agent}}"
+    },
+    "recentSessions": {
+      "empty": "Ainda não há sessões.",
+      "title": "Sessões recentes"
+    },
+    "recentWorkspaces": {
+      "empty": "Ainda não há espaços de trabalho.",
+      "last": "último",
+      "title": "Espaços de trabalho recentes"
+    },
+    "subtitle": "Abra um espaço de trabalho ou continue de onde parou."
+  },
+  "imageViewer": {
+    "closeTitle": "Fechar imagem",
+    "readFailed": "Não foi possível ler a imagem",
+    "unsupportedFile": "Formato de imagem não compatível"
+  },
+  "language": {
+    "nativeName": "Português (Brasil)"
+  },
+  "menu": {
+    "actualSize": "Tamanho real",
+    "close": "Fechar janela",
+    "edit": "Editar",
+    "file": "Arquivo",
+    "forceReload": "Forçar recarregamento",
+    "minimize": "Minimizar",
+    "newWorkspace": "Novo espaço de trabalho...",
+    "openProject": "Abrir projeto...",
+    "redo": "Refazer",
+    "reload": "Recarregar",
+    "toggleDevTools": "Mostrar ou ocultar ferramentas do desenvolvedor",
+    "toggleFullScreen": "Alternar tela cheia",
+    "undo": "Desfazer",
+    "view": "Exibir",
+    "window": "Janela",
+    "zoom": "Zoom",
+    "zoomIn": "Aumentar zoom",
+    "zoomOut": "Diminuir zoom"
+  },
+  "missionControl": {
+    "controlUnavailable": "controle indisponível",
+    "idle": "{{agent}} está ocioso",
+    "liveSessions": "Sessões ativas",
+    "needsAttention_one": "{{count}} precisa de atenção",
+    "needsAttention_many": "{{count}} precisam de atenção",
+    "needsAttention_other": "{{count}} precisam de atenção",
+    "newTask": "Nova tarefa",
+    "noLiveRuntimes": "Ainda não há sessões ativas. Inicie uma tarefa para que o Pi trabalhe em segundo plano.",
+    "noWorkflowRuns": "Nenhum fluxo de trabalho foi executado ainda.",
+    "open": "Abrir",
+    "openAllWorkflows": "Abrir todos os fluxos de trabalho",
+    "proceed": "Continuar",
+    "proceedWithWorkflow": "Continuar este fluxo de trabalho",
+    "refreshWorkflowRuns": "Atualizar execuções dos fluxos de trabalho",
+    "resumeFailed": "Não foi possível continuar {{workflow}}: {{reason}}",
+    "resumeFailedGeneric": "Não foi possível continuar {{workflow}}. Abra a execução para ver os detalhes.",
+    "retryWithWorkflow": "Tentar executar este fluxo de trabalho novamente",
+    "review": "Revisar",
+    "runtimeState": {
+      "completed": "concluída",
+      "failed": "falhou",
+      "idle": "ociosa",
+      "needsApproval": "aguardando aprovação",
+      "stopped": "interrompida",
+      "working": "em andamento"
+    },
+    "startingSession": "Iniciando sessão",
+    "subtitle": "Sessões em segundo plano e execuções de fluxos de trabalho de todos os projetos.",
+    "title": "Central de controle",
+    "unknownProject": "Projeto desconhecido",
+    "workflowActivity": "Atividade dos fluxos de trabalho",
+    "workflowStatus": {
+      "aborted": "cancelada",
+      "completed": "concluída",
+      "failed": "falhou",
+      "paused": "pausada",
+      "pending": "pendente",
+      "running": "em execução",
+      "unknown": "desconhecida"
+    }
+  },
+  "models": {
+    "readFailure": {
+      "invalidJson": "{{file}} não contém JSON válido: {{detail}}",
+      "invalidJsonNoDetail": "{{file}} não contém JSON válido",
+      "invalidYaml": "{{file}} não contém YAML válido: {{detail}}",
+      "invalidYamlNoDetail": "{{file}} não contém YAML válido",
+      "missingProviders": "A configuração de modelos em {{file}} é inválida (falta o campo \"providers\")",
+      "unreadable": "Não foi possível ler {{file}}: {{detail}}"
+    },
+    "selector": {
+      "current": "Atual",
+      "currentModelTitle": "{{model}}\n{{hint}}",
+      "loadFailed": "Não foi possível carregar os modelos",
+      "noModelsMatch": "Nenhum modelo encontrado",
+      "searchPlaceholder": "Pesquisar modelos…",
+      "selectModel": "Selecionar modelo",
+      "selectModelCycleHint": "Selecionar modelo (Ctrl+P para alternar entre modelos enquanto {{agent}} estiver em execução)",
+      "selectModelWithShortcut": "Selecionar modelo ({{shortcut}} ou Ctrl+P para alternar entre modelos enquanto {{agent}} estiver em execução)"
+    }
+  },
+  "notes": {
+    "backButton": "Voltar",
+    "backTitle": "Voltar às notas",
+    "deleteNoteTitle": "Excluir nota",
+    "editNoteTitle": "Editar nota",
+    "empty": {
+      "noMatch": "Nenhuma nota corresponde à sua pesquisa.",
+      "noneYet": "Ainda não há notas. Crie uma para reutilizar prompts."
+    },
+    "form": {
+      "bodyLabel": "Prompt / Comando",
+      "bodyPlaceholder": "Texto do prompt ou comando que você quer reutilizar...",
+      "editHeading": "Editar nota",
+      "saveFailed": "Não foi possível salvar a nota",
+      "saving": "Salvando...",
+      "scopeLabel": "Escopo",
+      "tagsLabel": "Tags",
+      "tagsPlaceholder": "Separe por espaços ou vírgulas",
+      "thisWorkspaceFallback": "Este espaço de trabalho",
+      "titleLabel": "Título",
+      "titlePlaceholder": "Ex.: Refatorar com testes"
+    },
+    "insertButton": "Inserir",
+    "insertIntoChatTitle": "Inserir no campo de mensagem do chat",
+    "newNoteButton": "Nova nota",
+    "picker": {
+      "createNote": "Criar uma nota",
+      "navigationHint": "↑↓ navegar · Enter inserir · Esc fechar",
+      "noMatchingNotes": "Nenhuma nota encontrada",
+      "noSavedNotes": "Ainda não há notas salvas.",
+      "notComposeBox": "Este seletor serve para inserir notas salvas, não para escrever mensagens.",
+      "searchPlaceholder": "Pesquisar notas salvas para inserir..."
+    },
+    "scope": {
+      "other": "Outro espaço de trabalho",
+      "workspaceFallback": "Espaço de trabalho"
+    },
+    "searchPlaceholder": "Pesquisar por título, conteúdo ou tag...",
+    "title": "Notas",
+    "viewNoteTitle": "Ver nota"
+  },
+  "notifications": {
+    "completed": "O Pi terminou o trabalho.",
+    "failed": "O Pi parou devido a um erro.",
+    "needs-approval": "O Pi está aguardando sua aprovação.",
+    "withSession": "{{body}} Clique para abrir a sessão encerrada."
+  },
+  "openPath": {
+    "followUp": {
+      "reveal": "Mostrar na pasta",
+      "system": "Abrir com o aplicativo do sistema"
+    },
+    "openInEditor": "Abrir no editor",
+    "openWithSystem": "Abrir com o aplicativo do sistema",
+    "refusal": {
+      "editorRunning": "Já há um editor aberto no terminal deste projeto. Feche-o e tente novamente.",
+      "launchFailed": "O editor não iniciou.",
+      "noTerminalWorkspace": "Abra um projeto primeiro. Os editores de terminal abrem no painel do terminal do projeto.",
+      "notFound": "Este arquivo ou pasta não existe mais.",
+      "outsideRoots": "Este caminho está fora dos projetos abertos.",
+      "runnableFile": "Este arquivo pode ser executado como um programa e, por isso, não será aberto com o aplicativo do sistema.",
+      "systemOpenFailed": "O sistema não conseguiu abrir este arquivo ou pasta."
+    },
+    "refusalTitle": "Não foi possível abrir",
+    "showInFolder": "Mostrar na pasta"
+  },
+  "packages": {
+    "catalog": {
+      "emptyHint": "Acesse <link>pi.dev/packages</link> para explorar os pacotes",
+      "emptyTitle": "Nenhum pacote encontrado",
+      "resultsCap": "Exibindo {{shown}} de {{total}} — refine a pesquisa para reduzir os resultados.",
+      "searchPlaceholder": "Pesquisar pacotes...",
+      "viewRepo": "Ver repositório"
+    },
+    "installBar": {
+      "placeholder": "npm:nome-do-pacote ou git:github.com/usuario/repo"
+    },
+    "installed": {
+      "checkingUpdates": "Verificando se há atualizações…",
+      "checkUpdatesButton": "Verificar se há atualizações",
+      "emptyHint": "Explore o catálogo ou use a barra de instalação acima",
+      "emptyTitle": "Nenhum pacote instalado",
+      "removeButton": "Remover pacote",
+      "updateAllButton": "Atualizar todos",
+      "updatePackageAria": "Atualizar {{name}}",
+      "updatesAvailable_one": "{{count}} atualização disponível",
+      "updatesAvailable_many": "{{count}} atualizações disponíveis",
+      "updatesAvailable_other": "{{count}} atualizações disponíveis",
+      "updateToVersion": "Atualizar para v{{version}}",
+      "versionUpdateArrow": "v{{from}} → v{{to}}"
+    },
+    "tabs": {
+      "catalog": "Catálogo",
+      "installed": "Instalados"
+    },
+    "title": "Pacotes e skills",
+    "type": {
+      "extension": "extensão",
+      "package": "pacote",
+      "prompt": "prompt",
+      "skill": "skill",
+      "theme": "tema"
+    },
+    "viewOnNpm": "Ver no npm"
+  },
+  "palette": {
+    "navigationHint": "↑↓ navegar · Enter/Tab executar · / só comandos · Esc fechar",
+    "noMatches": "Nenhum resultado",
+    "searchPlaceholder": "Pesquisar comandos, espaços de trabalho, sessões, arquivos...",
+    "sections": {
+      "files": "Arquivos",
+      "sessions": "Sessões",
+      "workspaces": "Espaços de trabalho"
+    }
+  },
+  "permissionMode": {
+    "ask-commands": {
+      "description": "{{agent}} pedirá permissão antes de executar comandos do shell.",
+      "label": "Perguntar antes de executar comandos",
+      "shortLabel": "Confirmar comandos"
+    },
+    "ask-edits": {
+      "description": "{{agent}} pedirá permissão antes de editar arquivos ou executar comandos do shell que possam alterá-los.",
+      "label": "Perguntar antes de editar",
+      "shortLabel": "Confirmar edições"
+    },
+    "plan-readonly": {
+      "description": "Apenas as ferramentas de leitura, pesquisa e listagem estão ativadas. Edições de arquivos e comandos do shell estão bloqueados.",
+      "label": "Planejamento / Somente leitura",
+      "shortLabel": "Somente leitura"
+    },
+    "trusted": {
+      "description": "Todas as ferramentas de {{agent}} estão ativadas para fluxos de trabalho em que você confia.",
+      "label": "Confiável",
+      "shortLabel": "Confiável"
+    }
+  },
+  "permissionRules": {
+    "action": {
+      "allow": "Permitir",
+      "deny": "Negar"
+    },
+    "addRuleButton": "Adicionar regra",
+    "copyFromGlobalButton": "Copiar regras globais",
+    "copyFromGlobalTitle": "Copiar as regras globais para este espaço de trabalho (substitui a lista abaixo, mas só entra em vigor ao salvar)",
+    "exportTitle": "Exportar a lista abaixo para um arquivo JSON",
+    "importTitle": "Importar regras de um arquivo JSON (substitui a lista abaixo, mas só entra em vigor ao salvar)",
+    "legend": "As regras de bloqueio têm prioridade sobre as de permissão. Se nenhuma regra se aplicar, vale o modo acima. Use * como curinga.",
+    "loadErrorMessage": "O arquivo de regras salvas é inválido e está sendo ignorado: {{error}}",
+    "noRules": "Ainda não há regras — vale apenas o modo acima.",
+    "patternPlaceholder": "Padrão, ex.: npm test* (em branco = qualquer entrada)",
+    "removeRuleAria": "Remover regra {{index}}",
+    "removeRuleTitle": "Remover regra",
+    "removeWorkspaceRulesButton": "Remover regras do espaço de trabalho",
+    "removeWorkspaceRulesTitle": "Excluir o arquivo .pi-desktop/permission-rules.json deste espaço de trabalho e voltar a usar as regras globais",
+    "revokeTrustButton": "Revogar confiança",
+    "rowActionAria": "Ação da regra {{index}}",
+    "rowPatternAria": "Padrão da regra {{index}}",
+    "rowToolAria": "Ferramenta da regra {{index}}",
+    "toolPlaceholder": "Ferramenta (* = qualquer uma)",
+    "toolRequiredError": "Regra {{index}}: informe a ferramenta (use * para qualquer ferramenta)",
+    "trustedMessage": "Confiável — as regras de permissão deste espaço de trabalho estão em vigor e as prévias de HTML executam scripts.",
+    "trustWorkspaceButton": "Confiar neste espaço de trabalho",
+    "untrustedMessage": "As prévias de HTML deste espaço de trabalho são estáticas (scripts desativados). Marque-o como confiável para ativar as prévias interativas e as regras de permissão.",
+    "untrustedWithAllowRulesMessage": "Até você marcar este espaço de trabalho como confiável, as regras de permissão ficam inativas e as prévias de HTML permanecem estáticas. As regras de bloqueio continuam valendo. Só marque como confiáveis os espaços de trabalho de fontes em que você confia.",
+    "workspaceOverrideNotice": "Este espaço de trabalho tem um arquivo de regras próprio (.pi-desktop/permission-rules.json). As regras de bloqueio dele se somam a estas regras globais. As regras de permissão dele só valem se você marcar o espaço de trabalho como confiável. Consulte a aba “Este espaço de trabalho”."
+  },
+  "permissions": {
+    "prompt": {
+      "body": "{{agent}} quer executar a ferramenta {{tool}}.",
+      "command": "Comando:\n{{command}}",
+      "target": "Destino: {{path}}",
+      "title": "Permitir {{tool}}?"
+    }
+  },
+  "quickChat": {
+    "activeTasksCount_one": "{{count}} tarefa em execução",
+    "activeTasksCount_many": "{{count}} tarefas em execução",
+    "activeTasksCount_other": "{{count}} tarefas em execução",
+    "chooseProject": "Selecionar projeto",
+    "chooseProjectFirst": "Escolha a pasta de um projeto antes de enviar.",
+    "chooseSession": "Escolher uma sessão",
+    "completed": "Concluída",
+    "errors": {
+      "runtimeBusy": "Não é possível trocar de sessão enquanto ela estiver ocupada, parada ou aguardando uma resposta.",
+      "staleApproval": "Esta confirmação não está mais disponível.",
+      "staleBinding": "A sessão selecionada mudou. Tente novamente.",
+      "stateUnavailable": "Não foi possível consultar o estado da sessão. Tente novamente.",
+      "submitting": "Já há uma mensagem sendo enviada.",
+      "targetUnavailable": "Esta sessão não está mais disponível. Selecione outra sessão."
+    },
+    "failed": "Falha",
+    "hide": "Ocultar o chat rápido (as tarefas continuam em execução)",
+    "loading": "Carregando sessão…",
+    "needsApproval": "Aguardando sua resposta",
+    "newTask": "Nova tarefa",
+    "newTaskDescription": "Descreva o que fazer. O agente vai trabalhar em segundo plano.",
+    "noMatchingSessions": "Nenhuma sessão corresponde à busca",
+    "noProject": "Nenhum projeto",
+    "open": "Abrir",
+    "openInMain": "Ver na janela principal",
+    "pickWorkspace": "Abrir pasta do projeto…",
+    "ready": "Pronto",
+    "retry": "Tentar novamente",
+    "savedSession": "Sessão salva",
+    "searchSessions": "Buscar sessões",
+    "sendRejected": "O mecanismo não aceitou esta mensagem.",
+    "sessions": "Sessões",
+    "startConversation": "Envie uma mensagem para esta sessão.",
+    "starting": "Iniciando…",
+    "steerHint": "Adiciona uma instrução à execução atual sem colocar uma nova tarefa na fila.",
+    "stopFailed": "Não foi possível interromper a tarefa. Tente novamente.",
+    "stopped": "Interrompida por você",
+    "targetUnavailable": "Esta sessão não está mais disponível. Escolha uma sessão novamente. Seu rascunho foi mantido.",
+    "title": "Chat rápido",
+    "untitledSession": "Sessão sem título",
+    "working": "Em andamento"
+  },
+  "repoSets": {
+    "bar": {
+      "addRepository": "Adicionar repositório",
+      "addRepositoryTitle": "Adicionar um repositório a esta tarefa",
+      "ariaLabel": "Repositórios desta tarefa",
+      "changed_one": "{{count}} alteração",
+      "changed_many": "{{count}} alterações",
+      "changed_other": "{{count}} alterações",
+      "clean": "sem alterações",
+      "main": "principal",
+      "missing": "pasta não encontrada",
+      "openPullRequest": "Abrir pull request",
+      "openPullRequestAriaLabel": "Abrir o pull request de {{name}}",
+      "shipAll": "Enviar tudo",
+      "shipAllTitle": "Fazer commit e push e abrir um pull request vinculado em cada repositório com alterações",
+      "sourceWasDirty": "Seu checkout tinha alterações sem commit. Como esta worktree parte do último commit, ela não inclui essas alterações."
+    },
+    "dialog": {
+      "closeAriaLabel": "Fechar"
+    },
+    "edit": {
+      "addRepository": "Adicionar repositório",
+      "back": "Voltar",
+      "delete": "Excluir conjunto",
+      "deleteConfirmMessage": "Excluir \"{{name}}\"? As tarefas vinculadas em aberto continuarão funcionando e seus repositórios não serão alterados.",
+      "deleteConfirmTitle": "Excluir conjunto de repositórios?",
+      "editTitle": "Editar conjunto de repositórios",
+      "hint": "Adicione dois ou mais repositórios Git e selecione o principal.",
+      "mainLabel": "Principal",
+      "mainTitle": "O agente começa no repositório principal e segue as regras desse projeto.",
+      "nameLabel": "Nome do conjunto",
+      "newTitle": "Novo conjunto de repositórios",
+      "pickFolderTitle": "Escolher um repositório Git",
+      "removeRepositoryAriaLabel": "Remover {{name}}",
+      "repositoriesLabel": "Repositórios",
+      "repositoryNameAriaLabel": "Nome do repositório"
+    },
+    "errors": {
+      "alreadyInTask": "Este repositório já faz parte da tarefa: {{path}}",
+      "checkoutFailed": "Não foi possível preparar \"{{name}}\" para a tarefa. Nenhum repositório foi alterado. {{detail}}",
+      "duplicateFolder": "Esta pasta aparece duas vezes no conjunto: {{path}}",
+      "duplicateName": "Dois repositórios têm o nome \"{{name}}\". Use um nome diferente para cada um.",
+      "folderMissing": "Esta pasta não existe: {{path}}",
+      "nameRequired": "Dê um nome ao conjunto.",
+      "notFound": "Este conjunto de repositórios não existe mais.",
+      "notGitRepository": "Esta pasta não faz parte de um repositório Git: {{path}}",
+      "notLinkedTask": "Esta aba não corresponde a uma tarefa vinculada.",
+      "oneMainRepository": "Selecione um único repositório principal.",
+      "repositoryNameRequired": "Dê um nome a cada repositório.",
+      "repositoryNotInTask": "\"{{name}}\" não faz parte desta tarefa.",
+      "sameRepository": "\"{{name}}\" é outro checkout de um repositório que já faz parte do conjunto.",
+      "tooFewRepositories": "Adicione pelo menos {{minimum}} repositórios."
+    },
+    "mode": {
+      "inPlace": {
+        "description": "O agente edita seus próprios checkouts nas branches atuais.",
+        "label": "No local",
+        "short": "No local"
+      },
+      "isolated": {
+        "description": "Cada repositório terá uma nova worktree, todas na mesma nova branch. Seus checkouts não serão alterados.",
+        "label": "Isolado (recomendado)",
+        "short": "Isolado"
+      }
+    },
+    "ship": {
+      "errors": {
+        "agentWorking": "O agente ainda está trabalhando. Aguarde até ele parar para enviar as alterações.",
+        "onBaseBranch": "As alterações estão na branch base {{branch}}. Crie outra branch primeiro. A opção Enviar tudo abre pull requests e não faz push para a branch base."
+      },
+      "intro": "Em cada repositório com alterações, o agente faz commit e push e abre um pull request. Cada pull request inclui links para os demais.",
+      "outcome": {
+        "failed": "Falha na etapa de {{step}}",
+        "missing": "Pasta não encontrada",
+        "shipped": "Enviado",
+        "unchanged": "Nada para enviar"
+      },
+      "repositoriesLabel": "Repositórios",
+      "resultsLabel": "Resultados por repositório",
+      "retry": "Tentar novamente nos que falharam",
+      "shipping": "Enviando…",
+      "step": {
+        "commit": "commit",
+        "link": "vinculação",
+        "pullRequest": "pull request",
+        "push": "push"
+      },
+      "submit": "Enviar tudo",
+      "title": "Enviar alterações de todos os repositórios"
+    },
+    "start": {
+      "editSet": "Editar",
+      "editSetAriaLabel": "Editar {{name}}",
+      "empty": "Ainda não há conjuntos de repositórios. Crie um para começar.",
+      "modeLabel": "Onde o agente trabalha",
+      "nameLabel": "Nome da tarefa",
+      "namePlaceholder": "Deixe em branco para usar o nome do conjunto",
+      "newSet": "Novo conjunto de repositórios",
+      "repositoryCount_one": "{{count}} repositório",
+      "repositoryCount_many": "{{count}} repositórios",
+      "repositoryCount_other": "{{count}} repositórios",
+      "setLabel": "Conjunto de repositórios",
+      "starting": "Preparando repositórios…",
+      "submit": "Iniciar tarefa",
+      "subtitle": "Uma única tarefa em vários repositórios Git, com as alterações enviadas em pull requests vinculados.",
+      "title": "Nova tarefa vinculada"
+    }
+  },
+  "review": {
+    "gitStatusUnavailable": "Status do Git indisponível",
+    "heading": "Revisão",
+    "openDiffButton": "Abrir revisão do diff",
+    "openDiffHint": "Examinar alterações na árvore de trabalho.",
+    "pendingApprovals": {
+      "none": "Nenhuma solicitação de aprovação pendente.",
+      "queued_one": "{{count}} item na fila aguarda a sessão ativa.",
+      "queued_many": "{{count}} itens na fila aguardam a sessão ativa.",
+      "queued_other": "{{count}} itens na fila aguardam a sessão ativa."
+    },
+    "pendingApprovalsHeading": "Aprovações pendentes",
+    "permissionsHeading": "Permissões",
+    "sessionStatus": {
+      "idle": "{{agent}} está sem atividade na sessão ativa.",
+      "working": "{{agent}} está trabalhando na sessão ativa."
+    },
+    "sessionStatusHeading": "Status da sessão",
+    "subtitle": "Defina o que {{agent}} pode fazer antes de prosseguir com as alterações."
+  },
+  "sessions": {
+    "activeBadge": "ativa",
+    "archivedBadge": "arquivada",
+    "archivedToggle": {
+      "hideTitle": "Ocultar sessões arquivadas",
+      "hidingNone": "Nenhuma sessão oculta",
+      "showTitle": "Mostrar sessões arquivadas"
+    },
+    "currentProjectBadge": "atual",
+    "currentWorkspaceLabel": "Espaço de trabalho atual:",
+    "deleteConfirm": {
+      "message": "Excluir esta sessão? Ela será movida para a lixeira do sistema. Se a lixeira não estiver disponível, a sessão será excluída permanentemente."
+    },
+    "deleteEllipsis": "Excluir…",
+    "empty": {
+      "createFirst": "Crie sua primeira sessão",
+      "noMatch": "Nenhuma sessão corresponde à busca",
+      "noneInProject": "Ainda não há sessões neste projeto",
+      "noneYet": "Ainda não há sessões",
+      "openProjectToSee": "Abra um projeto para ver as sessões dele"
+    },
+    "engineSession": "Sessão de {{engine}}",
+    "header": {
+      "projectCount_one": "{{count}} projeto",
+      "projectCount_many": "{{count}} projetos",
+      "projectCount_other": "{{count}} projetos",
+      "sessionCount_one": "{{count}} sessão",
+      "sessionCount_many": "{{count}} sessões",
+      "sessionCount_other": "{{count}} sessões"
+    },
+    "pinnedBadge": "Fixada",
+    "runtime": {
+      "completed": "{{agent}} terminou",
+      "failed": "{{agent}} parou devido a um erro",
+      "needsApproval": "{{agent}} aguarda aprovação",
+      "working": "{{agent}} está trabalhando"
+    },
+    "scopeToggle": {
+      "allSessions": "Todas as sessões",
+      "currentOnly": "Só o projeto atual",
+      "showCurrentProjectOnly": "Mostrar apenas as sessões do projeto atual",
+      "showEveryProject": "Mostrar sessões de todos os projetos"
+    },
+    "searchPlaceholder": "Buscar sessões ou projetos…",
+    "sessionActions": {
+      "ariaLabel": "Ações da sessão",
+      "title": "Ações da sessão (ou clique com o botão direito na linha)"
+    },
+    "tags": {
+      "add": "Adicionar",
+      "addPlaceholder": "Adicionar tag…",
+      "addTag": "Adicionar tag",
+      "autoTagHint": "Tag gerada automaticamente a partir do contexto do chat. Adicione sua própria tag para substituí-la.",
+      "removeAutoTag": "Remover tag automática {{tag}}",
+      "removeTag": "Remover tag {{tag}}"
+    },
+    "time": {
+      "days_one": "há {{count}} dia",
+      "days_many": "há {{count}} dias",
+      "days_other": "há {{count}} dias",
+      "hours_one": "há {{count}} h",
+      "hours_many": "há {{count}} h",
+      "hours_other": "há {{count}} h",
+      "minutes_one": "há {{count}} min",
+      "minutes_many": "há {{count}} min",
+      "minutes_other": "há {{count}} min"
+    },
+    "title": "Sessões",
+    "unknownProject": "Desconhecido",
+    "unreadDot": "Nova atividade"
+  },
+  "settings": {
+    "actions": {
+      "reset": "Restaurar padrões",
+      "save": "Salvar configurações",
+      "saved": "Configurações salvas!"
+    },
+    "agentInstallation": {
+      "appliesToNewSessions": "Esta alteração vale para novas sessões. As sessões abertas continuam usando o mecanismo com que foram iniciadas.",
+      "autoDetectOption": "Detectar automaticamente (primeiro Pi, depois OMP)",
+      "chooseExecutableTitle": "Escolher executável ou pasta de instalação",
+      "customPathOption": "Caminho personalizado…",
+      "description": "Detecte o Pi e o OMP automaticamente, escolha um mecanismo instalado ou indique um executável ou caminho personalizado.",
+      "detectedCount_one": "{{count}} mecanismo instalado detectado",
+      "detectedCount_many": "{{count}} mecanismos instalados detectados",
+      "detectedCount_other": "{{count}} mecanismos instalados detectados",
+      "engineAriaLabel": "Mecanismo do agente",
+      "engineAutoOption": "Automático",
+      "installedOption": "{{engine}} — {{path}}",
+      "label": "Instalação do agente",
+      "noneDetected": "Nenhuma instalação do Pi ou do OMP detectada até agora",
+      "ompNotFoundOption": "OMP (não encontrado)",
+      "pathPlaceholder": "Caminho do executável, do cli.js ou da pasta de instalação",
+      "rescanTitle": "Buscar agentes instalados novamente",
+      "scanningStatus": "Buscando nos locais de instalação mais comuns e no PATH…",
+      "selectDialogTitle": "Selecionar executável ou pasta do agente"
+    },
+    "autoScroll": {
+      "description": "Rolar automaticamente até as novas mensagens",
+      "label": "Rolagem automática"
+    },
+    "chatImport": {
+      "alreadyImported": "Importado",
+      "empty": "Nenhum chat encontrado.",
+      "engine": "Importar como",
+      "failure": {
+        "folderMissing": "A pasta do projeto deste chat não existe mais.",
+        "invalidPath": "Este arquivo não está na pasta de chats.",
+        "noMessages": "O chat não tem mensagens para importar.",
+        "unreadable": "Não foi possível ler o arquivo do chat.",
+        "writeFailed": "Não foi possível gravar o arquivo da sessão."
+      },
+      "folderMissing": "Pasta não encontrada",
+      "import_one": "Importar {{count}} chat",
+      "import_many": "Importar {{count}} chats",
+      "import_other": "Importar {{count}} chats",
+      "intro": "Copie chats para sessões do {{agent}}. Os arquivos originais são apenas lidos, sem alterações.",
+      "loading": "Procurando chats…",
+      "progress": "{{done}} de {{total}}",
+      "results": {
+        "failed_one": "Falha: {{count}}",
+        "failed_many": "Falhas: {{count}}",
+        "failed_other": "Falhas: {{count}}",
+        "imported_one": "Importado: {{count}}",
+        "imported_many": "Importados: {{count}}",
+        "imported_other": "Importados: {{count}}",
+        "skipped_one": "Ignorado por já ter sido importado: {{count}}",
+        "skipped_many": "Ignorados por já terem sido importados: {{count}}",
+        "skipped_other": "Ignorados por já terem sido importados: {{count}}"
+      },
+      "selectFolder": "Selecionar todos os chats desta pasta",
+      "sourceRoot": "Lê os chats de {{path}}",
+      "unknownFolder": "Pasta desconhecida",
+      "untitled": "Chat sem título"
+    },
+    "chatWidth": {
+      "description": "Largura máxima das mensagens e da caixa de prompt",
+      "fullOption": "Largura total",
+      "label": "Largura do chat",
+      "normalOption": "Normal"
+    },
+    "codeEditorFontSize": {
+      "description": "Tamanho da fonte do editor de código e do visualizador de arquivos",
+      "label": "Tamanho da fonte do editor de código"
+    },
+    "consensusMode": {
+      "arbiterOption": "Síntese pelo árbitro (rápido)",
+      "debateOption": "Uma rodada de debate (mais lento, cerca do dobro do custo)",
+      "description": "Como os membros do conselho chegam a um acordo",
+      "label": "Modo de consenso"
+    },
+    "councilEnabled": {
+      "confirmButton": "Ativar",
+      "confirmMessage": "Cada execução inicia o Claude e o Codex além do {{engine}}. Isso pode aumentar bastante o consumo de tokens e os gastos com créditos e API. Só ative esta opção se estiver de acordo com o custo extra.",
+      "confirmTitle": "Ativar o planejamento em conselho?",
+      "description": "Inicia o Claude e o Codex junto com o Pi para planejar tarefas. Aumenta o consumo de tokens e os gastos com créditos e API.",
+      "label": "Ativar planejamento em conselho"
+    },
+    "councilMembers": {
+      "description": "Quais agentes participam do planejamento em conselho",
+      "label": "Membros",
+      "notDetected": "(não detectado)"
+    },
+    "councilTimeout": {
+      "description": "Quanto tempo aguardar por cada agente ({{min}}-{{max}})",
+      "label": "Tempo limite por membro (segundos)"
+    },
+    "customTheme": {
+      "createButton": "Criar tema",
+      "description": "Crie uma cópia do tema atual ou edite um tema que você criou",
+      "editButton": "Editar tema",
+      "label": "Tema personalizado"
+    },
+    "darkTheme": {
+      "description": "Usado quando o sistema está no modo escuro",
+      "label": "Tema escuro"
+    },
+    "desktopNotifications": {
+      "description": "Receber notificações quando o Pi concluir uma tarefa, falhar ou aguardar aprovação em um espaço de trabalho que você não está visualizando",
+      "label": "Notificações da área de trabalho"
+    },
+    "editor": {
+      "description": "Editores encontrados neste computador. Os editores de terminal abrem na aba Editor do painel de terminal do projeto.",
+      "label": "Abrir arquivos em",
+      "missingNote": "O editor salvo não foi encontrado. Os arquivos serão abertos com o editor padrão do sistema.",
+      "rescan": "Buscar novamente",
+      "systemDefault": "Padrão do sistema",
+      "terminalOption": "{{name}} ({{tag}})",
+      "terminalTag": "terminal"
+    },
+    "keepAwake": {
+      "description": "Impede que o computador entre em suspensão. A tela ainda pode se apagar. Fechar a tampa do notebook ainda coloca o computador em suspensão.",
+      "label": "Manter este computador ativo",
+      "modes": {
+        "always": "Sempre",
+        "off": "Desativado",
+        "whileWorking": "Enquanto os agentes trabalham"
+      },
+      "status": {
+        "holding": "Status: mantendo este computador ativo",
+        "off": "Status: desativado",
+        "unsupported": "Status: o Pi Desktop não consegue impedir a suspensão neste sistema. Não encontrou um gerenciador de energia nem um bloqueio de suspensão do systemd.",
+        "waitingForWork": "Status: aguardando tarefas"
+      }
+    },
+    "language": {
+      "description": "Idioma dos menus, botões e mensagens",
+      "label": "Idioma",
+      "labelWithEnglish": "{{label}} ({{english}})",
+      "optionLabel": "{{nativeName}} ({{name}})",
+      "system": "Padrão do sistema ({{language}})"
+    },
+    "lightTheme": {
+      "description": "Usado quando o sistema está no modo claro",
+      "label": "Tema claro"
+    },
+    "minimizeToTrayOnClose": {
+      "description": "Ao fechar a janela, manter o Pi Desktop em execução na bandeja do sistema em vez de encerrar o aplicativo (Windows e Linux)",
+      "label": "Minimizar para a bandeja ao fechar"
+    },
+    "openToHomeOnLaunch": {
+      "description": "Ativado: exibe a tela inicial completa, com estatísticas, itens recentes e a opção de abrir uma pasta. Desativado: abre o chat com o prompt central de uma sessão vazia e o seletor de projetos.",
+      "label": "Exibir a tela inicial ao iniciar"
+    },
+    "permissionMode": {
+      "description": "Modo de segurança padrão para as ações do Pi",
+      "label": "Modo de permissão"
+    },
+    "permissionRules": {
+      "description": "Ajustes por ferramenta que têm prioridade sobre o modo acima",
+      "exportFailed": "Falha ao exportar",
+      "importFailed": "Falha ao importar",
+      "label": "Regras de permissão",
+      "removeWorkspaceConfirmMessage": "Excluir o arquivo .pi-desktop/permission-rules.json deste espaço de trabalho? As regras globais de permissão voltarão a valer.",
+      "removeWorkspaceConfirmTitle": "Remover regras do espaço de trabalho",
+      "saveError_global": "Configurações salvas, mas não foi possível salvar as regras globais de permissão: {{error}}",
+      "saveError_workspace": "Configurações salvas, mas não foi possível salvar as regras de permissão do espaço de trabalho: {{error}}",
+      "scopeTabListAriaLabel": "Escopo das regras de permissão",
+      "workspaceScopeTab": "Este espaço de trabalho"
+    },
+    "resumeLastSession": {
+      "description": "Ao abrir um espaço de trabalho, retomar a sessão mais recente em vez de iniciar uma nova",
+      "label": "Retomar a última sessão"
+    },
+    "runOnStartup": {
+      "description": "Iniciar o Pi Desktop automaticamente ao entrar no computador (somente nas versões instaladas)",
+      "label": "Iniciar com o sistema",
+      "ownDataFolder": "Esta janela usa uma pasta de dados própria. Só a instância principal do Pi Desktop pode iniciar quando você entra no computador."
+    },
+    "sections": {
+      "agentConfiguration": "Configuração do agente",
+      "appearance": "Aparência",
+      "behavior": "Comportamento",
+      "chatImport": "Importar chats",
+      "customModels": "Modelos personalizados",
+      "editor": "Editor",
+      "multiAgentCouncilPlanning": "Planejamento com um conselho de agentes",
+      "typesafe": "TypeSafe Jev",
+      "voiceDictation": "Ditado por voz"
+    },
+    "shortcuts": {
+      "actionWithShortcut": "{{action}} ({{shortcut}})",
+      "commandPalette": "Paleta de comandos",
+      "commitPush": "Revisar / Fazer commit e push",
+      "description": "Clique em um atalho e pressione uma nova combinação que inclua Cmd ou Ctrl. As alterações entram em vigor imediatamente. Clique em Salvar para mantê-las após reiniciar. A navegação entre sessões percorre as sessões abertas no projeto atual. Os demais atalhos nativos dos menus e do editor não mudam. Escape cancela a gravação. O atalho de ditado por voz em qualquer aplicativo funciona mesmo com outros aplicativos em primeiro plano e só entra em vigor ao salvar.",
+      "disable": "Desativar",
+      "disableAction": "Desativar atalho de {{action}}",
+      "disabled": "Desativado",
+      "duplicate": "{{action}} e {{other}} usam o mesmo atalho. Escolha outra combinação.",
+      "globalDictation": "Ditado por voz em qualquer aplicativo: pressione para iniciar ou parar",
+      "globalUnsaved": "Salve para aplicar esta alteração. O registro no sistema exibido abaixo ainda usa a configuração salva.",
+      "heading": "Atalhos de teclado",
+      "inUse": "{{action}} já usa o atalho {{shortcut}}. Escolha outra combinação.",
+      "invalid": "Use Cmd ou Ctrl com uma letra, um número, uma tecla de pontuação, a barra de espaço ou uma tecla de F1 a F12.",
+      "modelSelector": "Seletor de modelos",
+      "nextProject": "Próximo projeto",
+      "nextSession": "Próxima sessão aberta",
+      "notes": "Seletor de notas",
+      "openQuickChat": "Abrir chat rápido",
+      "pressKeys": "Pressione uma combinação…",
+      "previousProject": "Projeto anterior",
+      "previousSession": "Sessão aberta anterior",
+      "pushToTalk": "Ditado por voz: mantenha pressionado para falar",
+      "quickChat": "Chat rápido (global)",
+      "quickChatDescription": "Mostre ou oculte o chat rápido em qualquer aplicativo. A opção fica desativada até você escolher um atalho.",
+      "registrationActive": "Atalho salvo e registrado no sistema: {{shortcut}}",
+      "registrationDisabled": "Atalho salvo: desativado. Nenhum atalho registrado no sistema.",
+      "registrationFailed": "O atalho salvo {{shortcut}} não está ativo. Outro aplicativo pode estar usando esse atalho ou o registro de atalhos no sistema pode estar indisponível. Escolha outro atalho ou salve para tentar novamente.",
+      "registrationLoading": "Verificando o registro do atalho no sistema…",
+      "registrationUnknown": "Não foi possível consultar o status do registro no sistema. Salvar um atalho não garante que ele esteja ativo.",
+      "reserved": "Esta combinação está reservada para uma ação nativa do menu ou do editor.",
+      "reset": "Restaurar atalhos padrão",
+      "sidebar": "Barra lateral",
+      "thinkingBlocks": "Blocos de raciocínio: recolher ou expandir todos"
+    },
+    "showThinking": {
+      "description": "Exibir os blocos de raciocínio do modelo nas respostas",
+      "label": "Mostrar raciocínio"
+    },
+    "singleDollarMath": {
+      "description": "Interpretar o texto entre cifrões simples, como $x$, como expressão matemática. Com isso, valores monetários como $5 e $10 podem aparecer por engano como uma expressão matemática.",
+      "label": "Expressões matemáticas com $ simples"
+    },
+    "suggestNextSteps": {
+      "description": "Ao fim de cada turno, o {{agent}} pode sugerir até três próximos passos, como testes que faltam ou tarefas que não conseguiu verificar. Clique em uma sugestão para inseri-la na caixa de mensagem. Vale para as sessões iniciadas depois que você salvar.",
+      "label": "Sugerir próximos passos"
+    },
+    "terminalFontSize": {
+      "description": "Tamanho da fonte do painel de terminal",
+      "label": "Tamanho da fonte do terminal"
+    },
+    "theme": {
+      "deleteConfirmMessage": "Excluir o tema \"{{themeName}}\"? Esta ação não pode ser desfeita.",
+      "deleteConfirmTitle": "Excluir tema",
+      "description": "Esquema de cores do aplicativo",
+      "editNotFoundError": "Não foi possível encontrar o tema atual para editar",
+      "exportNotFoundError": "Não foi possível encontrar o tema atual para exportar",
+      "label": "Tema",
+      "systemOption": "Sistema"
+    },
+    "themeActions": {
+      "browseGalleryButton": "Explorar galeria",
+      "description": "Importe, exporte ou instale um tema a partir de uma URL",
+      "label": "Ações do tema"
+    },
+    "typesafe": {
+      "apiKey": {
+        "environment": "TYPESAFE_API_KEY já está definida no ambiente em que o Pi Desktop foi iniciado. O Pi e o OMP usam esse valor.",
+        "invalid": "A chave de API não é válida. Cole-a novamente sem espaços.",
+        "label": "Chave de API",
+        "nextSession": "As novas sessões recebem a chave. Para usá-la em uma sessão aberta, reinicie a sessão.",
+        "placeholder": "Cole sua chave de API da TypeSafe",
+        "remove": "Remover chave",
+        "save": "Salvar",
+        "saved": "Chave salva. Apenas sua conta de usuário pode lê-la."
+      },
+      "intro": "Jev é o modelo de avaliação da TypeSafe. Salve sua chave de API e instale a skill do Jev aqui. Assim, o Pi e o OMP usam a chave sem precisar solicitá-la. O Pi Desktop não faz chamadas diretas à TypeSafe.",
+      "links": {
+        "agentSkill": "Guia da skill do Jev",
+        "apiKeys": "Obter uma chave de API",
+        "introduction": "Documentação da TypeSafe"
+      },
+      "skill": {
+        "install": "Instalar",
+        "installed": "Instalada ({{version}})",
+        "installedElsewhere": "Instalada fora do Pi Desktop. Gerencie a skill com a ferramenta usada na instalação.",
+        "label": "Skill do Jev",
+        "location": "Local: {{directory}}",
+        "notInstalled": "Não instalada. Esta skill ensina o Pi e o OMP a usar a TypeSafe.",
+        "remove": "Remover skill",
+        "update": "Atualizar para {{version}}"
+      }
+    },
+    "uiFontFamily": {
+      "description": "Escolha uma fonte da lista. Se ela não estiver instalada, o aplicativo usará a fonte do sistema. Selecione Fontes padrão para restaurar as fontes originais. O terminal e o editor de código não mudam.",
+      "label": "Fonte da interface",
+      "placeholder": "Fontes padrão"
+    },
+    "uiFontSize": {
+      "description": "Afeta o chat, os painéis e a barra lateral, mas não o terminal nem o editor de código",
+      "label": "Tamanho da fonte da interface"
+    },
+    "unreadableFile": {
+      "detail": "Arquivo: {{path}}\n\nCorrija este arquivo ou remova-o para recomeçar com as configurações padrão.",
+      "message": "O {{product}} não consegue ler o arquivo de configurações. Por isso, usa as configurações padrão e não consegue salvar alterações.",
+      "title": "Problema no arquivo de configurações"
+    },
+    "voice": {
+      "device": {
+        "auto": "Automático",
+        "cpu": "CPU",
+        "gpu": "GPU"
+      },
+      "downloading": "Baixando {{done}} de {{total}} arquivos",
+      "englishOnly": "Somente inglês",
+      "getVersion": "Obter {{version}}",
+      "gpuUnnamed": "GPU",
+      "install": "Instalar",
+      "intro": "Fale ao microfone e o Pi Desktop converterá sua voz em texto no próprio computador. Escolha um modelo para baixar. Nenhum modelo será baixado até você escolher um.",
+      "multilingual": "Vários idiomas",
+      "precision": {
+        "fp16": "Versão para GPU (fp16)",
+        "int8": "Versão para CPU (int8)"
+      },
+      "remove": "Remover",
+      "restartRequired": "Reinicie o Pi Desktop para aplicar esta alteração.",
+      "runOn": "Executar em",
+      "runtimeCpu": "Usa o processador (CPU) com a versão de cada modelo para CPU.",
+      "runtimeCpuNoGpu": "Nenhuma placa de vídeo compatível foi encontrada. Por isso, o ditado usa o processador (CPU) com a versão de cada modelo para CPU.",
+      "runtimeGpu": "Usa a placa de vídeo ({{name}}) com a versão de cada modelo para GPU.",
+      "selected": "Em uso",
+      "server": {
+        "address": "Endereço do servidor",
+        "addressInvalid": "Informe um endereço http:// ou https:// sem nome de usuário, parâmetros de consulta ou #.",
+        "addressPlaceholder": "https://speech.example.com/v1",
+        "addressTip": "O áudio gravado é enviado para este endereço para ser convertido em texto.",
+        "intro": "A cada pausa, o Pi Desktop envia o que você disse a este servidor e insere o texto recebido. O servidor precisa aceitar solicitações de transcrição compatíveis com a API da OpenAI.",
+        "key": "Chave de API (opcional)",
+        "keyInvalid": "Isso não parece ser uma chave de API. Cole a chave sem espaços nem quebras de linha.",
+        "keyPlaceholder": "Cole a chave de API do servidor",
+        "keyRemove": "Remover",
+        "keySave": "Salvar chave",
+        "keySaved": "Chave salva",
+        "language": "Idioma",
+        "languagePlaceholder": "Detectar automaticamente",
+        "model": "Modelo",
+        "modelPlaceholder": "Nome do modelo no servidor",
+        "notReady": "Informe o endereço e o modelo para usar este servidor no ditado.",
+        "prompt": "Prompt",
+        "promptPlaceholder": "Palavras ou estilo para a transcrição (opcional)",
+        "ready": "O ditado usa este servidor.",
+        "save": "Salvar"
+      },
+      "sizeMb": "~{{mb}} MB",
+      "transcribe": "Transcrever",
+      "transcriber": {
+        "local": "Neste computador",
+        "server": "Em um servidor de sua escolha"
+      },
+      "use": "Usar"
+    }
+  },
+  "sidebar": {
+    "archived": {
+      "collapseTitle": "Recolher sessões arquivadas",
+      "expandTitle": "Expandir sessões arquivadas",
+      "heading_one": "Arquivadas ({{count}})",
+      "heading_many": "Arquivadas ({{count}})",
+      "heading_other": "Arquivadas ({{count}})"
+    },
+    "header": {
+      "closeSidebar": "Fechar barra lateral",
+      "homeAriaLabel": "Início",
+      "homeTitle": "Início (Esc para voltar ao iniciador)"
+    },
+    "nav": {
+      "activitySection": "Atividade",
+      "chat": "Chat",
+      "missionControl": "Central de controle",
+      "missionControlTitle": "Todas as sessões e fluxos de trabalho em segundo plano",
+      "newTaskTitle": "Iniciar uma tarefa em uma nova sessão de {{agent}}",
+      "sessions": "Sessões",
+      "sessionsTitle": "Sessões deste projeto",
+      "timeline": "Linha do tempo",
+      "timelineTitleWithProject": "Linha do tempo de {{project}}",
+      "workflows": "Fluxos de trabalho",
+      "workflowsTitleNoProject": "Todas as execuções de fluxos de trabalho (nenhum projeto aberto)",
+      "workflowsTitleWithProject": "Execuções de fluxos de trabalho em {{project}}",
+      "workspaceSection": "Espaço de trabalho"
+    },
+    "newSessionButton": {
+      "label": "Nova sessão",
+      "openProjectToBegin": "Abra um projeto para começar",
+      "shortcutKbd": "Ctrl N",
+      "startsIn": "Começa em {{project}}",
+      "titleNoProject": "Abra um projeto primeiro",
+      "titleWithShortcut": "Iniciar uma nova sessão neste projeto (Ctrl/Cmd+N)"
+    },
+    "openProjectFolder": {
+      "ariaLabel": "Abrir pasta do projeto",
+      "titleWithShortcut": "Abrir pasta do projeto (Ctrl/Cmd+O)"
+    },
+    "promptsWaitingInOtherWorkspaces_one": "{{count}} prompt do Pi pendente em outros espaços de trabalho",
+    "promptsWaitingInOtherWorkspaces_many": "{{count}} prompts do Pi pendentes em outros espaços de trabalho",
+    "promptsWaitingInOtherWorkspaces_other": "{{count}} prompts do Pi pendentes em outros espaços de trabalho",
+    "recentSessions": {
+      "emptyInProject": "Ainda não há sessões neste projeto.",
+      "emptyNoProject": "Abra um projeto para ver as sessões dele.",
+      "headingNoProject": "Sessões recentes",
+      "headingWithProject": "Recentes em {{project}}",
+      "startOneNow": "Iniciar uma sessão agora",
+      "viewAll": "Ver todas"
+    },
+    "sessionNamePlaceholder": "Nome da sessão",
+    "sessionRow": {
+      "tooltipActive": "{{title}}\n\nClique para abrir · clique duas vezes para renomear · clique com o botão direito para ver as ações",
+      "tooltipInactive": "{{title}}\n\nClique para abrir · clique com o botão direito para ver as ações"
+    },
+    "tools": {
+      "allWorkflows": "Todos os fluxos de trabalho",
+      "allWorkflowsTitle": "Execuções de fluxos de trabalho de todos os projetos",
+      "diagnostics": "Diagnóstico",
+      "notes": "Notas",
+      "packages": "Pacotes",
+      "quickChatTitleNoShortcut": "Abrir o chat rápido. Defina um atalho em Configurações > Atalhos de teclado.",
+      "quickChatTitleWithShortcut": "Abrir o chat rápido ({{shortcut}})",
+      "sectionLabel": "Ferramentas"
+    },
+    "workflowRunsForSession": "Execuções de fluxos de trabalho desta sessão",
+    "workspaceMenu": {
+      "changeFolder": "Trocar pasta…",
+      "rename": "Renomear"
+    },
+    "workspaceSwitcher": {
+      "namePlaceholder": "Nome do espaço de trabalho",
+      "noWorkspace": "Nenhum espaço de trabalho",
+      "openProjectEllipsis": "Abrir projeto…",
+      "tabClosedTitle": "Aba fechada · clique para reabrir",
+      "triggerTitle": "Clique para alternar · clique duas vezes para renomear · clique com o botão direito para ver as opções"
+    }
+  },
+  "skills": {
+    "emptyHint": "Instale pacotes de skills ou crie skills em .pi/skills/",
+    "emptyOmp": "Nenhuma skill encontrada em ~/.omp/agent/skills, ~/.claude/skills ou na pasta .omp/skills do projeto",
+    "emptyPi": "Nenhuma skill encontrada em ~/.pi/agent/skills ou na pasta .pi/skills do projeto",
+    "emptyTitle": "Nenhuma skill encontrada",
+    "groups": {
+      "actions": "Ações do grupo",
+      "delete": "Excluir grupo",
+      "deleteConfirmMessage": "Excluir o grupo \"{{name}}\"? As skills continuarão instaladas e voltarão à lista principal.",
+      "deleteConfirmTitle": "Excluir grupo?",
+      "emptyGroup": "Ainda não há skills. Selecione uma skill e escolha este grupo.",
+      "groupLabel": "Grupo",
+      "moveDown": "Mover para baixo",
+      "moveUp": "Mover para cima",
+      "namePlaceholder": "Nome do grupo",
+      "newGroup": "Novo grupo",
+      "newGroupOption": "Novo grupo…",
+      "noGroup": "Sem grupo",
+      "noMatches": "Nenhuma skill corresponde à busca",
+      "noneAvailable": "Nenhuma dessas skills está instalada para o mecanismo atual.",
+      "rename": "Renomear grupo",
+      "searchPlaceholder": "Buscar skills",
+      "tip": "Organize suas skills em grupos."
+    },
+    "providedByPlugin": "Fornecida por um plugin instalado",
+    "refreshAriaLabel": "Atualizar skills",
+    "runButton": "Executar",
+    "selectPrompt": "Selecione uma skill para ver o arquivo SKILL.md"
+  },
+  "stats": {
+    "heatmap": {
+      "dayTooltip_one": "{{date}} — {{count}} mensagem",
+      "dayTooltip_many": "{{date}} — {{count}} mensagens",
+      "dayTooltip_other": "{{date}} — {{count}} mensagens"
+    },
+    "modelLegend": {
+      "empty": "Nenhum modelo usado neste período.",
+      "tokenBreakdown": "{{input}} de entrada · {{output}} de saída · {{cache}} em cache"
+    },
+    "overview": {
+      "activeDaysLabel": "Dias ativos",
+      "currentStreakLabel": "Sequência atual",
+      "favoriteModelLabel": "Modelo favorito",
+      "longestStreakLabel": "Maior sequência",
+      "messagesLabel": "Mensagens",
+      "peakHourLabel": "Horário de pico",
+      "sessionsLabel": "Sessões",
+      "streakDays_one": "{{count}}d",
+      "streakDays_many": "{{count}}d",
+      "streakDays_other": "{{count}}d",
+      "totalTokensLabel": "Total de tokens"
+    },
+    "ranges": {
+      "oneYear": "1 ano",
+      "sevenDays": "7d",
+      "sixMonths": "6 meses",
+      "thirtyDays": "30d",
+      "threeMonths": "3 meses"
+    },
+    "tabs": {
+      "models": "modelos",
+      "overview": "visão geral"
+    },
+    "tokenChart": {
+      "barTooltip": "{{label}} — {{tokens}} tokens",
+      "empty": "Nenhum token usado neste período."
+    }
+  },
+  "status": {
+    "agentSection": {
+      "title": "Agente {{agent}}"
+    },
+    "compactButton": {
+      "compact": "Compactar contexto",
+      "compacting": "Compactando…",
+      "title": "Resumir e compactar a conversa para liberar espaço no contexto"
+    },
+    "contextSection": {
+      "title": "Uso do contexto"
+    },
+    "errorCopied": "copiado",
+    "errorCopy": "copiar",
+    "extensionsSection": {
+      "title": "Extensões"
+    },
+    "header": {
+      "title": "Status do sistema"
+    },
+    "mcpSection": {
+      "title": "Servidores MCP"
+    },
+    "noExtensionsOrSkills": "Nenhuma extensão ou skill carregada",
+    "noMcpServers": "Nenhum servidor MCP configurado",
+    "pidLabel": "(PID: {{pid}})",
+    "processStatus": {
+      "error": "erro",
+      "running": "em execução",
+      "starting": "iniciando",
+      "stopped": "parado"
+    },
+    "promptTemplatesSection": {
+      "title": "Modelos de prompt"
+    },
+    "row": {
+      "cost": "Custo",
+      "error": "Erro",
+      "messages": "Mensagens",
+      "model": "Modelo",
+      "name": "Nome",
+      "path": "Caminho",
+      "provider": "Provedor",
+      "session": "Sessão",
+      "status": "Status",
+      "tokens": "Tokens",
+      "usage": "Uso",
+      "window": "Janela"
+    },
+    "scope": {
+      "cli": "CLI",
+      "global": "global",
+      "package": "pacote",
+      "project": "projeto"
+    },
+    "skillCommandsSection": {
+      "title": "Comandos de skills"
+    },
+    "trigger": {
+      "title": "Status do sistema"
+    },
+    "usage": {
+      "accountNumber": "Conta {{number}}",
+      "accountsWithoutUsage_one": "{{count}} conta sem dados de uso",
+      "accountsWithoutUsage_many": "{{count}} contas sem dados de uso",
+      "accountsWithoutUsage_other": "{{count}} contas sem dados de uso",
+      "capacity_one": "{{used}} de {{count}} conta em uso",
+      "capacity_many": "{{used}} de {{count}} contas em uso",
+      "capacity_other": "{{used}} de {{count}} contas em uso",
+      "disabled": "Conta desativada. Entre novamente para reativá-la.",
+      "disabledSince": "Conta desativada {{time}}. Entre novamente para reativá-la.",
+      "fetched": "Dados obtidos {{time}}",
+      "noAccounts": "Nenhuma conta conectada informa dados de uso",
+      "noLimits": "Nenhum limite informado",
+      "resetsExpire": "a primeira expira em {{duration}}",
+      "resetsIn": "reinicia em {{duration}}",
+      "savedResets_one": "{{count}} redefinição salva",
+      "savedResets_many": "{{count}} redefinições salvas",
+      "savedResets_other": "{{count}} redefinições salvas",
+      "unknownAmount": "desconhecido",
+      "usableNow_one": "{{count}} disponível agora",
+      "usableNow_many": "{{count}} disponíveis agora",
+      "usableNow_other": "{{count}} disponíveis agora"
+    },
+    "usageSection": {
+      "title": "Limites de uso"
+    },
+    "workspaceSection": {
+      "title": "Espaço de trabalho"
+    }
+  },
+  "statusBar": {
+    "compact": "compactar",
+    "compactContextTitle": "Compactar contexto — resumir a conversa para liberar espaço",
+    "compacting": "compactando…",
+    "contextUsage": "Contexto: {{tokens}} / {{contextWindow}} tokens",
+    "followUpQueued_one": "{{count}} mensagem de acompanhamento na fila",
+    "followUpQueued_many": "{{count}} mensagens de acompanhamento na fila",
+    "followUpQueued_other": "{{count}} mensagens de acompanhamento na fila",
+    "gitBranch": "Branch do Git: {{branch}}",
+    "hideTerminal": "Ocultar terminal",
+    "openWorkflowRuns": "Abrir execuções de fluxos de trabalho",
+    "piError": "Erro no {{agent}}",
+    "piRunning": "{{agent}} em execução (PID: {{pid}})",
+    "piStarting": "{{agent}} iniciando",
+    "piStopped": "{{agent}} parado",
+    "showTerminal": "Mostrar terminal",
+    "steerQueued_one": "{{count}} orientação na fila",
+    "steerQueued_many": "{{count}} orientações na fila",
+    "steerQueued_other": "{{count}} orientações na fila",
+    "streaming": "recebendo resposta",
+    "waitingOnPromptElsewhere": "{{agent}} aguarda uma resposta a um prompt em outro espaço de trabalho. Mude para ele para responder.",
+    "workflowCount_one": "{{count}} fluxo de trabalho",
+    "workflowCount_many": "{{count}} fluxos de trabalho",
+    "workflowCount_other": "{{count}} fluxos de trabalho",
+    "workflowsFallback": "fluxos de trabalho"
+  },
+  "store": {
+    "confirm": {
+      "changeAnywayLabel": "Alterar mesmo assim",
+      "changeFolderMessage": "O Pi ainda está respondendo nesta sessão. Alterar a pasta do projeto reinicia o Pi e interrompe a resposta. O que o Pi já escreveu na sessão será mantido, mas o restante da resposta será descartado, inclusive as chamadas de ferramentas em andamento.",
+      "cloneAnywayLabel": "Clonar mesmo assim",
+      "cloneMessage": "O Pi ainda está respondendo nesta sessão. Clonar esta branch interrompe a resposta. O que o Pi já escreveu na sessão será mantido, mas o restante da resposta será descartado, inclusive as chamadas de ferramentas em andamento.",
+      "closeInPlaceLinkedTaskMessage": "Fechar “{{name}}”? Seus repositórios e arquivos não serão alterados.",
+      "closeIsolatedLinkedTaskMessage": "Fechar “{{name}}”? As worktrees desta tarefa sem alterações pendentes serão removidas. As que têm alterações sem commit permanecerão no disco. As branches serão mantidas.",
+      "closeManagedWorktreeMessage": "Fechar “{{name}}”? As worktrees sem alterações pendentes serão removidas. As abas com alterações sem commit serão preservadas no disco.",
+      "closeSessionTabMessage": "O Pi ainda está trabalhando nesta sessão. Fechar a aba encerra a execução do Pi. As mensagens salvas continuam disponíveis em Sessões.",
+      "closeSessionTabTitle": "Fechar a aba da sessão?",
+      "closeTabLabel": "Fechar aba",
+      "closeUnmanagedWorktreeMessage": "Fechar “{{name}}”? A worktree existente e seus arquivos permanecerão no disco.",
+      "forkAnywayLabel": "Ramificar mesmo assim",
+      "forkMessage": "O Pi ainda está respondendo nesta sessão. Ramificar a sessão interrompe a resposta. O que o Pi já escreveu na sessão será mantido, mas o restante da resposta será descartado, inclusive as chamadas de ferramentas em andamento.",
+      "keepInSidebarHint": "A opção “Manter na barra lateral” fecha apenas a aba: “{{name}}” continua na barra lateral e o processo do {{agent}} segue em execução. Selecione o item na barra lateral para reabrir a aba.",
+      "keepInSidebarLabel": "Manter na barra lateral",
+      "keepUntrustedLabel": "Não confiar",
+      "keepWorkingLabel": "Continuar trabalhando",
+      "newMessage": "O Pi ainda está respondendo nesta sessão. Iniciar uma nova sessão interrompe a resposta. O que o Pi já escreveu na sessão será mantido, mas o restante da resposta será descartado, inclusive as chamadas de ferramentas em andamento.",
+      "okLabel": "OK",
+      "permissionModeMessage": "O Pi ainda está respondendo nesta sessão. Alterar o modo de permissão reinicia o Pi e interrompe a resposta. O que o Pi já escreveu na sessão será mantido, mas o restante da resposta será descartado, inclusive as chamadas de ferramentas em andamento.",
+      "removeWorkspaceMessage": "Remover “{{name}}” da barra lateral? O processo do {{agent}} será encerrado. Os arquivos no disco não serão alterados.",
+      "removeWorkspaceTitle": "Remover espaço de trabalho",
+      "startAnywayLabel": "Iniciar mesmo assim",
+      "stillWorkingTitle": "O Pi ainda está trabalhando",
+      "switchAnywayLabel": "Trocar mesmo assim",
+      "switchMessage": "O Pi ainda está respondendo nesta sessão. Abrir outra sessão interrompe a resposta. O que o Pi já escreveu na sessão será mantido, mas o restante da resposta será descartado, inclusive as chamadas de ferramentas em andamento.",
+      "trustWorkspaceMessage": "Este espaço de trabalho define regras de permissão (.pi-desktop/permission-rules.json) que permitem ao Pi agir sem pedir confirmação. Essas permissões serão ignoradas até que você confie neste espaço de trabalho. As regras de bloqueio sempre se aplicam. Só confie em espaços de trabalho de fontes confiáveis.",
+      "trustWorkspaceTitle": "Confiar neste espaço de trabalho?",
+      "workspaceMessage": "O Pi ainda está respondendo nesta sessão e continuará trabalhando se você mudar de espaço de trabalho. A resposta será salva na sessão e restaurada quando você voltar. Qualquer prompt que o Pi gerar nesse intervalo ficará pendente e será exibido na sua volta.",
+      "workspaceRulesNoticeMessage": "Este espaço de trabalho define regras de permissão próprias (.pi-desktop/permission-rules.json). As regras de bloqueio restringem as ações do Pi enquanto você trabalha aqui. Nos demais casos, valem suas regras globais.",
+      "workspaceRulesNoticeTitle": "Regras de permissão do espaço de trabalho"
+    },
+    "messages": {
+      "addRepositoryError": "Não foi possível adicionar o repositório: {{detail}}",
+      "arbiterFailed": "Falha no árbitro: {{detail}}",
+      "archiveError": "Erro ao arquivar: {{detail}}",
+      "cannotActivateSession": "Não foi possível ativar a sessão",
+      "cannotCreateSession": "Não foi possível criar a sessão",
+      "changeFolderError": "Erro ao alterar a pasta: {{detail}}",
+      "cloneError": "Não foi possível clonar a sessão: {{detail}}",
+      "closeSessionError": "Erro ao fechar a sessão: {{detail}}",
+      "compactingContext": "Compactando o contexto ({{reason}})…",
+      "compactionAborted": "Compactação interrompida.",
+      "contextCompacted": "Contexto compactado.",
+      "councilFailed": "Falha no conselho: {{detail}}",
+      "councilNoQuorum": "Nenhum consultor apresentou um plano. Todos tiveram erros ou excederam o tempo limite. A execução do conselho foi interrompida.",
+      "councilOpenElsewhere": "Há uma execução do conselho aberta em outro chat. Aprove ou cancele essa execução lá primeiro.",
+      "createWorkspaceError": "Erro ao criar o espaço de trabalho: {{detail}}",
+      "defaultTaskLabel": "Tarefa",
+      "deleteError": "Erro ao excluir: {{detail}}",
+      "editedSessionName": "{{title}} (editada)",
+      "editResendError": "Não foi possível editar e reenviar a mensagem: {{detail}}",
+      "error": "Erro: {{detail}}",
+      "followUpError": "Erro ao enviar a mensagem de acompanhamento: {{detail}}",
+      "forkError": "Não foi possível ramificar a sessão: {{detail}}",
+      "imageFallbackName": "Imagem {{index}}",
+      "installedPackage": "Pacote {{spec}} instalado. Reinicie o Pi para carregá-lo.",
+      "installFailed": "Falha na instalação",
+      "messageNotInSession": "A sessão salva não contém esta mensagem.",
+      "modelError": "Erro no modelo: {{detail}}",
+      "modelsFileNotLoaded": "O arquivo de modelos ainda não foi carregado. Tente novamente.",
+      "newIsolatedTabError": "Erro ao criar a aba isolada: {{detail}}",
+      "newSessionError": "Erro ao criar a sessão: {{detail}}",
+      "notAFolder": "Não é possível abrir como projeto porque o caminho não é uma pasta: {{path}}",
+      "notGitRepository": "Este projeto não é um repositório Git. Selecione “Nova sessão” para iniciar outra conversa ou abra um projeto Git para usar uma aba isolada.",
+      "openFolderError": "Erro ao abrir a pasta: {{detail}}",
+      "pinError": "Erro ao fixar: {{detail}}",
+      "removedPackage": "Pacote {{spec}} removido",
+      "removePackageFailed": "Falha na remoção",
+      "removeWorkspaceError": "Erro ao remover o espaço de trabalho: {{detail}}",
+      "retrying": "Tentando novamente (tentativa {{attempt}}/{{maxAttempts}}): {{detail}}",
+      "reusedWorktree": "Uma worktree do Git associada à tarefa já existia. A tarefa continuou nela.",
+      "steerError": "Erro ao enviar a orientação: {{detail}}",
+      "switchSessionError": "Erro ao trocar de sessão: {{detail}}",
+      "switchWorkspaceError": "Erro ao trocar de espaço de trabalho: {{detail}}",
+      "tabClosedWorktreePreserved": "A aba foi fechada, mas a worktree com alterações sem commit foi preservada em {{path}}",
+      "tabFromLastCommit": "Esta aba parte do último commit. Os arquivos com alterações sem commit permanecem na aba de origem.",
+      "taskLaunchError": "Erro ao iniciar a tarefa: {{detail}}",
+      "truncatedHistory_one": "Para melhorar o desempenho, só a mensagem mais recente ({{count}} de {{total}}) é exibida. As interações anteriores continuam no arquivo da sessão no disco.",
+      "truncatedHistory_many": "Para melhorar o desempenho, só as {{count}} mensagens mais recentes de um total de {{total}} são exibidas. As interações anteriores continuam no arquivo da sessão no disco.",
+      "truncatedHistory_other": "Para melhorar o desempenho, só as {{count}} mensagens mais recentes de um total de {{total}} são exibidas. As interações anteriores continuam no arquivo da sessão no disco.",
+      "unarchiveError": "Erro ao desarquivar: {{detail}}",
+      "unknownError": "Erro desconhecido",
+      "unpinError": "Erro ao desafixar: {{detail}}",
+      "updatedAllPackages": "Pacotes atualizados. Reinicie o Pi para carregá-los.",
+      "updatedPackage": "Pacote {{spec}} atualizado. Reinicie o Pi para carregá-lo.",
+      "updatePackageFailed": "Falha na atualização",
+      "writeFailed": "Falha na gravação"
+    },
+    "promptsWaiting_one": "{{count}} prompt do Pi pendente",
+    "promptsWaiting_many": "{{count}} prompts do Pi pendentes",
+    "promptsWaiting_other": "{{count}} prompts do Pi pendentes"
+  },
+  "taskLauncher": {
+    "closeAriaLabel": "Fechar iniciador de tarefas",
+    "footerNote": "A tarefa é executada em uma nova sessão e continua em segundo plano se você sair dela. As worktrees existentes do PR ou da tarefa são reutilizadas. Pressione Ctrl/Cmd+Enter para iniciar.",
+    "isolatedWorktree": {
+      "description": "Reutiliza a worktree local do PR ou da tarefa, se houver. Caso contrário, cria uma nova. O projeto de origem não é alterado.",
+      "label": "Usar uma worktree isolada do Git"
+    },
+    "openProjectFirst": "Abra um projeto primeiro",
+    "starting": "Iniciando…",
+    "startTask": "Iniciar tarefa",
+    "subtitle": "Inicie uma nova sessão do {{agent}} e envie a tarefa imediatamente.",
+    "task": "Tarefa",
+    "taskPlaceholder": "Corrija os testes que estão falhando, explique a causa do problema e prepare as alterações para revisão…"
+  },
+  "terminal": {
+    "clearAriaLabel": "Limpar terminal",
+    "clearTitle": "Limpar",
+    "hideTitle": "Ocultar terminal (o shell continua em execução)",
+    "maximizeLabel": "Maximizar terminal",
+    "restartHint": "Pressione qualquer tecla para iniciar um novo shell",
+    "restoreLabel": "Restaurar terminal",
+    "tabs": {
+      "editor": "Editor",
+      "shell": "Terminal"
+    },
+    "title": "Terminal"
+  },
+  "themes": {
+    "builtin": {
+      "breeze-claudius": "Breeze Claudius",
+      "breeze-dark": "Breeze Dark",
+      "breeze-light": "Breeze Light",
+      "dark": "Escuro",
+      "gruvbox": "Gruvbox",
+      "light": "Claro",
+      "nord": "Nord"
+    },
+    "editor": {
+      "advancedSummary": "Avançado",
+      "authorLabel": "Autor (opcional)",
+      "authorPlaceholder": "Exibido na galeria",
+      "copySuffix": "Cópia de {{name}}",
+      "createTitle": "Criar tema",
+      "descriptionLabel": "Descrição (opcional)",
+      "descriptionPlaceholder": "Uma ou duas frases sobre o tema",
+      "editTitle": "Editar tema",
+      "kindLabel": "Tipo",
+      "nameLabel": "Nome",
+      "renameCleanupWarning": "Tema salvo como “{{name}}”, mas não foi possível remover a versão anterior. Ela ainda pode aparecer na lista.",
+      "resetToDerivedTitle": "Restaurar valor derivado",
+      "savingLabel": "Salvando…",
+      "seedLabels": {
+        "accent": "Destaque",
+        "app": "Fundo do aplicativo",
+        "error": "Erro",
+        "success": "Sucesso",
+        "surface": "Superfície",
+        "text": "Texto",
+        "warning": "Aviso"
+      },
+      "syntaxColorsSummary": "Cores da sintaxe"
+    },
+    "gallery": {
+      "authorScreenshotLabel": "Captura de tela do autor",
+      "backAriaLabel": "Voltar para todos os temas",
+      "detailSubtitle": "Prévia em tempo real com as cores reais do tema",
+      "empty": "Ainda não há temas disponíveis.",
+      "installingLabel": "Instalando…",
+      "loadError": "Não foi possível carregar a galeria: {{error}}",
+      "loading": "Carregando temas…",
+      "screenshotAlt": "Captura de tela de {{name}}",
+      "screenshotError": "Não foi possível carregar a captura de tela.",
+      "screenshotLoading": "Carregando captura de tela…",
+      "showMore_one": "Mostrar mais ({{count}})",
+      "showMore_many": "Mostrar mais ({{count}})",
+      "showMore_other": "Mostrar mais ({{count}})",
+      "subtitle": "Da galeria pi-desktop-themes — clique em um tema para ver os detalhes",
+      "title": "Temas da comunidade",
+      "viewDetailsAria": "Ver detalhes de {{name}}"
+    },
+    "kind": {
+      "dark": "Escuro",
+      "light": "Claro"
+    }
+  },
+  "thinking": {
+    "effort": "Esforço de raciocínio",
+    "effortWithLevel": "Esforço de raciocínio: {{level}}"
+  },
+  "time": {
+    "justNow": "agora mesmo"
+  },
+  "timeline": {
+    "agentFinished": "O agente concluiu o processamento",
+    "agentStarted": "O agente iniciou o processamento",
+    "assistantResponseComplete": "Resposta do assistente concluída",
+    "assistantResponseFailed": "Falha na resposta do assistente",
+    "branchesHeading": "Branches",
+    "clearButton": "Limpar",
+    "cloneBranchButton": "Clonar branch",
+    "cloneBranchTitle": "Clonar a branch atual em uma nova sessão",
+    "compactionComplete": "Compactação concluída",
+    "compactionStarted": "Compactação iniciada",
+    "emptyHint": "Os eventos do agente aparecerão aqui em tempo real",
+    "emptyTitle": "Nenhuma atividade até agora",
+    "externalPromptReceived": "Prompt externo recebido",
+    "forkButton": "Ramificar",
+    "forkFromTitle": "Criar uma nova sessão a partir desta mensagem",
+    "heading": "Linha do tempo do agente",
+    "noForkMessages": "Não há mensagens anteriores para ramificar a sessão.",
+    "retryAttempt": "Nova tentativa {{attempt}}",
+    "retryComplete": "Nova tentativa concluída",
+    "sessionTreeHeading": "Árvore da sessão",
+    "tool": "Ferramenta: {{tool}}"
+  },
+  "tools": {
+    "edit": {
+      "done": "Editou {{target}}",
+      "doneWithoutTarget": "Editou um arquivo",
+      "label": "Editar arquivo",
+      "summaryFirst_one": "Editou um arquivo",
+      "summaryFirst_many": "Editou {{count}} arquivos",
+      "summaryFirst_other": "Editou {{count}} arquivos",
+      "summaryNext_one": "editou um arquivo",
+      "summaryNext_many": "editou {{count}} arquivos",
+      "summaryNext_other": "editou {{count}} arquivos"
+    },
+    "fetch": {
+      "done": "Acessou {{target}}",
+      "doneWithoutTarget": "Acessou uma URL",
+      "label": "Acessar URL",
+      "summaryFirst_one": "Acessou uma URL",
+      "summaryFirst_many": "Acessou {{count}} URLs",
+      "summaryFirst_other": "Acessou {{count}} URLs",
+      "summaryNext_one": "acessou uma URL",
+      "summaryNext_many": "acessou {{count}} URLs",
+      "summaryNext_other": "acessou {{count}} URLs"
+    },
+    "list": {
+      "done": "Listou o conteúdo de {{target}}",
+      "doneWithoutTarget": "Listou o conteúdo de um local",
+      "label": "Listar arquivos",
+      "summaryFirst_one": "Listou o conteúdo de um local",
+      "summaryFirst_many": "Listou o conteúdo de {{count}} locais",
+      "summaryFirst_other": "Listou o conteúdo de {{count}} locais",
+      "summaryNext_one": "listou o conteúdo de um local",
+      "summaryNext_many": "listou o conteúdo de {{count}} locais",
+      "summaryNext_other": "listou o conteúdo de {{count}} locais"
+    },
+    "other": {
+      "summaryFirst_one": "Executou uma ferramenta",
+      "summaryFirst_many": "Executou {{count}} ferramentas",
+      "summaryFirst_other": "Executou {{count}} ferramentas",
+      "summaryNext_one": "executou uma ferramenta",
+      "summaryNext_many": "executou {{count}} ferramentas",
+      "summaryNext_other": "executou {{count}} ferramentas"
+    },
+    "read": {
+      "done": "Leu {{target}}",
+      "doneWithoutTarget": "Leu um arquivo",
+      "label": "Ler arquivo",
+      "summaryFirst_one": "Leu um arquivo",
+      "summaryFirst_many": "Leu {{count}} arquivos",
+      "summaryFirst_other": "Leu {{count}} arquivos",
+      "summaryNext_one": "leu um arquivo",
+      "summaryNext_many": "leu {{count}} arquivos",
+      "summaryNext_other": "leu {{count}} arquivos"
+    },
+    "run": {
+      "doneWithoutTarget": "Executou um comando",
+      "label": "Executar comando",
+      "summaryFirst_one": "Executou um comando",
+      "summaryFirst_many": "Executou {{count}} comandos",
+      "summaryFirst_other": "Executou {{count}} comandos",
+      "summaryNext_one": "executou um comando",
+      "summaryNext_many": "executou {{count}} comandos",
+      "summaryNext_other": "executou {{count}} comandos"
+    },
+    "search": {
+      "done": "Pesquisou {{target}}",
+      "doneWithoutTarget": "Fez uma pesquisa",
+      "label": "Pesquisar",
+      "summaryFirst_one": "Fez uma pesquisa",
+      "summaryFirst_many": "Fez {{count}} pesquisas",
+      "summaryFirst_other": "Fez {{count}} pesquisas",
+      "summaryNext_one": "fez uma pesquisa",
+      "summaryNext_many": "fez {{count}} pesquisas",
+      "summaryNext_other": "fez {{count}} pesquisas"
+    },
+    "summarySeparator": ", ",
+    "write": {
+      "done": "Criou {{target}}",
+      "doneWithoutTarget": "Criou um arquivo",
+      "label": "Gravar arquivo",
+      "summaryFirst_one": "Criou um arquivo",
+      "summaryFirst_many": "Criou {{count}} arquivos",
+      "summaryFirst_other": "Criou {{count}} arquivos",
+      "summaryNext_one": "criou um arquivo",
+      "summaryNext_many": "criou {{count}} arquivos",
+      "summaryNext_other": "criou {{count}} arquivos"
+    }
+  },
+  "tray": {
+    "show": "Mostrar Pi Desktop",
+    "stillRunningBody": "A janela foi ocultada na bandeja do sistema. Clique no ícone da bandeja para reabri-la ou selecione “Sair” para encerrar o aplicativo.",
+    "stillRunningTitle": "O Pi Desktop continua em execução",
+    "unavailableBody": "Este ambiente não tem bandeja do sistema. O Pi Desktop será fechado normalmente em vez de ser minimizado para a bandeja.",
+    "unavailableTitle": "Bandeja do sistema indisponível"
+  },
+  "voice": {
+    "models": {
+      "moonshine-base": {
+        "name": "Moonshine Base",
+        "note": "Modelo pequeno e rápido para ditado em inglês. Bom equilíbrio entre tamanho e precisão."
+      },
+      "moonshine-tiny": {
+        "name": "Moonshine Tiny",
+        "note": "O menor modelo para inglês. É o mais rápido em computadores menos potentes."
+      },
+      "parakeet-v2": {
+        "name": "Parakeet V2",
+        "note": "Muito preciso em inglês. O arquivo para download é grande."
+      },
+      "parakeet-v3": {
+        "name": "Parakeet V3",
+        "note": "O mais preciso. Detecta automaticamente 25 idiomas. O arquivo para download é grande."
+      },
+      "whisper-base": {
+        "name": "Whisper Base",
+        "note": "Modelo pequeno com suporte a vários idiomas."
+      },
+      "whisper-small": {
+        "name": "Whisper Small",
+        "note": "Mais preciso em vários idiomas. O arquivo para download é maior."
+      }
+    }
+  },
+  "workflows": {
+    "agentGrid": {
+      "noTranscriptCaptured": "Nenhuma transcrição registrada",
+      "openTranscript": "Abrir transcrição"
+    },
+    "card": {
+      "activeCount_one": "· {{count}} ativo",
+      "activeCount_many": "· {{count}} ativos",
+      "activeCount_other": "· {{count}} ativos",
+      "agentsProgress": "{{done}}/{{total}} agentes"
+    },
+    "control": {
+      "abortAriaLabel": "Interromper execução",
+      "abortButtonLabel": "Interromper",
+      "dispatchFailed": "Não foi possível enviar o comando de controle ao {{agent}}.",
+      "extensionMissing": "A extensão de fluxos de trabalho não está carregada no processo do {{agent}} deste espaço de trabalho.",
+      "notPermittedResume": "Não é possível retomar esta execução no estado atual.",
+      "notPermittedStop": "Não é mais possível interromper esta execução no estado atual.",
+      "notRunning": "O {{agent}} não está em execução neste espaço de trabalho. Por isso, não é possível controlar a execução por aqui.",
+      "pausedFallback": "Em pausa",
+      "resumeAriaLabel": "Retomar execução",
+      "resumeButtonLabel": "Retomar",
+      "resumeRequested": "Retomada solicitada — reiniciando a execução no espaço de trabalho de origem…",
+      "resumeTitle": "Retomar o fluxo de trabalho no espaço de trabalho de origem",
+      "stopRequested": "Interrupção solicitada — parando a execução no espaço de trabalho de origem…",
+      "stopTitle": "Parar o fluxo de trabalho no espaço de trabalho de origem",
+      "timeout": "O {{agent}} não respondeu. O estado da execução pode ter mudado. Atualize para ver o estado atual.",
+      "unavailable": "O controle de fluxos de trabalho está indisponível neste espaço de trabalho no momento.",
+      "unreachable": "Não foi possível acessar o canal de controle dos fluxos de trabalho deste espaço de trabalho."
+    },
+    "detail": {
+      "backAriaLabel": "Todas as execuções de fluxos de trabalho",
+      "refreshAriaLabel": "Atualizar execução",
+      "statAgents": "agentes",
+      "statCostTime": "custo/tempo",
+      "statTokens": "tokens",
+      "stepsHeading": "Etapas"
+    },
+    "panel": {
+      "activeCount_one": "{{count}} ativa",
+      "activeCount_many": "{{count}} ativas",
+      "activeCount_other": "{{count}} ativas",
+      "closeAriaLabel": "Fechar execuções de fluxos de trabalho",
+      "loading": "Carregando fluxo de trabalho…",
+      "maximizeAriaLabel": "Maximizar navegador de fluxos de trabalho",
+      "noRunsForProject": "Nenhuma execução neste projeto",
+      "noRunsForSession": "Nenhuma execução nesta sessão",
+      "noRunsProjectDetail": "Nenhuma execução de fluxo de trabalho registrada para {{name}}. As execuções de outros projetos aparecem na lista global.",
+      "noRunsSessionDetail": "Nenhuma execução de fluxo de trabalho registrada nesta sessão. As execuções de sessões anteriores aparecem na lista global.",
+      "noRunsYet": "Ainda não há execuções",
+      "recordedCount_one": "{{count}} registrada",
+      "recordedCount_many": "{{count}} registradas",
+      "recordedCount_other": "{{count}} registradas",
+      "refreshAriaLabel": "Atualizar execuções de fluxos de trabalho",
+      "restoreAriaLabel": "Restaurar navegador de fluxos de trabalho",
+      "runCommandHint": "Execute <cmd>/workflows run …</cmd> no chat.",
+      "stepTranscriptTitle": "Transcrição da etapa",
+      "thisProjectFallback": "este projeto",
+      "workflowDetailTitle": "Detalhes do fluxo de trabalho"
+    },
+    "phaseStepper": {
+      "agentsProgress": "{{done}}/{{total}} agentes"
+    },
+    "result": {
+      "characterCount_one": "{{count}} caractere",
+      "characterCount_many": "{{count}} caracteres",
+      "characterCount_other": "{{count}} caracteres",
+      "detailCount_one": "{{count}} detalhe",
+      "detailCount_many": "{{count}} detalhes",
+      "detailCount_other": "{{count}} detalhes",
+      "emptyObject": "O fluxo de trabalho retornou um objeto vazio.",
+      "emptyShape": "vazio",
+      "emptyValue": "Vazio",
+      "fieldCount_one": "{{count}} campo",
+      "fieldCount_many": "{{count}} campos",
+      "fieldCount_other": "{{count}} campos",
+      "itemCount_one": "{{count}} item",
+      "itemCount_many": "{{count}} itens",
+      "itemCount_other": "{{count}} itens",
+      "itemTitle": "Item {{index}}",
+      "markdownReport": "Relatório em Markdown",
+      "moreItems_one": "+ {{count}} item",
+      "moreItems_many": "+ {{count}} itens",
+      "moreItems_other": "+ {{count}} itens",
+      "nestedHidden": "Detalhes aninhados ocultos",
+      "no": "Não",
+      "noAdditionalDetails": "Não há detalhes adicionais.",
+      "noDetails": "Sem detalhes",
+      "noItems": "Nenhum item",
+      "none": "Nenhum",
+      "outputLabel": "Saída",
+      "outputTitle": "Saída do fluxo de trabalho",
+      "sectionCount_one": "{{count}} seção",
+      "sectionCount_many": "{{count}} seções",
+      "sectionCount_other": "{{count}} seções",
+      "yes": "Sim"
+    },
+    "status": {
+      "aborted": "interrompido"
+    },
+    "tabs": {
+      "logs": "Logs",
+      "overview": "Visão geral",
+      "results": "Resultados",
+      "script": "Script"
+    },
+    "transcript": {
+      "backAriaLabel": "Voltar à execução",
+      "defaultPhaseLabel": "etapa do fluxo de trabalho",
+      "enableFullTranscriptsButton": "Ativar transcrições completas nas próximas execuções",
+      "historyNotice": "Este é o histórico registrado do fluxo de trabalho. Nas próximas execuções, você pode salvar todas as mensagens originais do {{agent}} e todos os resultados das ferramentas.",
+      "noTranscriptMessage": "Nenhuma transcrição foi salva para esta etapa.",
+      "persistenceEnabled": "Transcrições completas ativadas globalmente. Recarregue o {{agent}} antes da próxima execução do fluxo de trabalho.",
+      "settingsUpdateFailed": "Não foi possível atualizar as configurações dos fluxos de trabalho.",
+      "sourceCapturedHistory": "histórico registrado do fluxo de trabalho",
+      "sourceFullSession": "transcrição completa da sessão",
+      "sourceNone": "sem transcrição",
+      "stepPromptLabel": "Prompt da etapa",
+      "stepResultLabel": "Resultado da etapa",
+      "subtitle": "{{phase}} · {{source}}"
+    }
+  },
+  "workspaceTabs": {
+    "closeSessionTab": "Fechar aba da sessão",
+    "closeTabAriaLabel": "Fechar {{name}}",
+    "closeTools": "Fechar ferramentas",
+    "newIsolatedTabAriaLabel": "Nova aba isolada do Git",
+    "newIsolatedTabTitle": "Nova aba isolada do Git (requer um projeto Git)",
+    "newLinkedTaskAriaLabel": "Nova tarefa vinculada",
+    "newLinkedTaskTitle": "Nova tarefa vinculada a vários repositórios",
+    "newSessionAriaLabel": "Nova sessão neste projeto",
+    "newSessionFallback": "Nova sessão",
+    "sessions": "Sessões",
+    "sessionTabTitleRenamable": "{{path}}\n\nClique duas vezes para renomear · Clique com o botão direito para ver as ações",
+    "tools": "Ferramentas"
+  }
+}
