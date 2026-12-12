@@ -1835,6 +1835,14 @@
     "runButton": "Run",
     "selectPrompt": "Select a skill to view its SKILL.md"
   },
+  "ssh": {
+    "connect": "Connect via SSH",
+    "disconnected": "SSH disconnected. Copy unsaved edits before reopening from the local window.",
+    "failed": "Check the SSH host, key, remote folder and helper installation. Only one connection per server account can be open.",
+    "folder": "Absolute path on the server",
+    "hint": "Use a trusted Linux host with the Pi Desktop helper installed. The agent, files, Git and terminal run there. Closing the window stops remote work.",
+    "host": "SSH alias or user@host"
+  },
   "stats": {
     "heatmap": {
       "dayTooltip_one": "{{date}} — {{count}} messages",
@@ -2407,6 +2415,13 @@
       "stepResultLabel": "Step result",
       "subtitle": "{{phase}} · {{source}}"
     }
+  },
+  "workspaceLayout": {
+    "exitFocusMode": "Exit focus mode",
+    "focusMode": "Focus mode",
+    "layout": "Layout",
+    "projectTabs": "Project tabs",
+    "sessionTabs": "Session tabs"
   },
   "workspaceTabs": {
     "closeSessionTab": "Close session tab",

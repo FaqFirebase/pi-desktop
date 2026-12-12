@@ -10,6 +10,7 @@ Pi Desktop is in alpha, so expect rough edges.
 
 - Streaming chat with thinking blocks and tool calls. Consecutive tool calls fold into groups, file reads show as line-numbered code, and edits show as diffs. SVG blocks and LaTeX math render inline, and file names in replies open a preview pane
 - Composer with `@` file mentions, prompt recall with `Up`/`Down`, a model picker you can drive from the keyboard, and file or image attachments (pick, paste, or drop them)
+- Models are grouped by provider. Star a model to pin it at the top, or collapse providers you rarely use. Search still finds models in collapsed groups. Pins and collapsed groups are saved on this device.
 - While a turn runs, new messages wait in a queue and send when it ends. The composer shows how long the turn has run, and offers Stop when the model has sent nothing for 30 seconds. After a reply, the agent can suggest up to three next steps; click one to put it in the message box
 - Find in the conversation (`Ctrl/Cmd+F`) and a quick switcher (`Ctrl/Cmd+K`) for commands, skills, prompt templates, workspaces, sessions, and files
 - Multiple workspaces with project tabs you can drag to reorder. Each live session runs its own agent process, so a turn keeps running after you switch away. Mission Control and sidebar activity dots show background work, and desktop notifications tell you when a session finishes, fails, or waits for approval
@@ -238,6 +239,23 @@ Download the **installer** (`…-win-x64-setup.exe`, recommended) or the **porta
 
 Quick Chat opens a compact window for a new task or an existing session, using the same chat controls as the main window. Open it from the command palette, the **Quick Chat** button under **Tools** in the sidebar, or the tray menu. You can also set an optional global shortcut in **Settings > Keyboard shortcuts**.
 
+## Remote Linux projects over SSH
+
+**Connect via SSH** on Home or the sidebar opens a separate local window. The remote account runs Pi or OMP, the terminal, Git, file operations and session storage. No checkout, agent installation or provider credentials are copied from your PC. The UI receives the files, diffs, messages and terminal output it displays. Use a trusted host and a dedicated, unprivileged account.
+
+1. Install Node.js 22+, npm, Python, make, a C++ compiler, `flock`, Git and Pi or OMP on the server. Configure the agent on the server. The non-interactive shell must find Node and the agent (`~/.local/bin` and `~/.bun/bin` are also searched).
+2. Set up OpenSSH on the PC. Verify the server's host key independently and confirm `ssh -T -o BatchMode=yes my-server true` works. Use SSH config aliases for nonstandard ports and jump hosts. No passwords or private keys go into the app.
+3. From this matching source checkout with development dependencies installed, build and install the helper once per server account. Repeat after updating the client, with the remote window closed. Use a binary-safe shell such as Bash for the pipe.
+
+```bash
+node scripts/build-ssh-server.mjs
+tar -C out/ssh -czf - server.cjs package.json package-lock.json resources | ssh -T my-server 'umask 077; mkdir -p ~/.local/share/pi-desktop-ssh && cd ~/.local/share/pi-desktop-ssh && tar xzf - && npm ci --omit=dev --no-audit --no-fund'
+```
+
+4. Enter `my-server` and an absolute directory, for example `/srv/project`. Successful destinations are remembered locally; remove one with its × button. Open more server folders from that window using absolute paths.
+
+The helper runs over SSH stdio, not a listening port. One window per server account owns `~/.config/pi-desktop-ssh`. Closing the connection shuts down its managed terminals and agents, not independently detached jobs. There is no local fallback or automatic command replay. If disconnected, copy unsaved edits before reopening. Desktop-only features such as Quick Chat, native file dialogs, system apps, browser and embedded HTML/PDF previews are not available in remote windows.
+
 ## Several windows
 
 Pi Desktop keeps its settings, workspaces, and notes in one data folder, and normally only one copy runs. To run separate copies side by side, for example one per account, start each one with its own folder in `PI_DESKTOP_USER_DATA_DIR`. `PI_DESKTOP_WINDOW_TITLE` adds a label to its window title and tray tooltip:
@@ -249,6 +267,12 @@ PI_DESKTOP_USER_DATA_DIR="$HOME/.config/pi-desktop-work" PI_DESKTOP_WINDOW_TITLE
 Launching again with the same folder brings that window to the front. Only one window at a time runs an agent on a session, so opening a session that another window is using shows an error. Only the copy on the normal data folder can start at login. To keep accounts apart under OMP, give each copy its own `OMP_PROFILE` as well.
 
 ## Keyboard shortcuts
+
+Use the layout menu in the status bar to hide the sidebar, project tabs or session tabs independently. These choices survive a restart. **Focus mode** (`Ctrl/Cmd+Shift+B` by default) hides navigation temporarily. Use the same shortcut or the status bar to restore your layout without closing projects or stopping sessions.
+
+Choose **+ Open project** in the tab bar or sidebar to open another folder without leaving Chat. The button stays visible as project tabs scroll. When both navigation areas are hidden, use the **+** in the status bar. In an SSH window, enter a path on that server.
+
+Click **Workspace**, **Activity**, **Recent**, **Archived** or **Tools** to collapse that section to the bottom of the sidebar. Click again to restore it to its original position. Each section remembers its own state.
 
 You can change the app shortcuts in **Settings > Keyboard shortcuts**, or turn any of them off. `Mod` is `Cmd` on macOS and `Ctrl` elsewhere. A shortcut is `Cmd` or `Ctrl` with a letter, number, punctuation key, `Space`, or `F1`–`F12`. Your system may keep some of them for itself, such as `Cmd+Space` (Spotlight) on macOS or `Ctrl+Space` (input language switch) on some desktops; the app never sees those. The defaults:
 
@@ -286,7 +310,7 @@ These shortcuts are fixed:
 | `Ctrl+P` (composer focused) | Cycle model |
 | `Ctrl/Cmd+F` | Find in conversation |
 | `Ctrl/Cmd+Shift+F` | Search workspace files |
-| `Ctrl/Cmd+Shift+N` | New workspace |
+| `Ctrl/Cmd+Shift+N` | Open another project |
 | `Ctrl/Cmd+O` | Open project |
 
 ## Build it yourself
