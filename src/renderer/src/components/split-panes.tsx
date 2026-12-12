@@ -1,6 +1,6 @@
-import { useEffect, useMemo } from 'react'
-import { clsx } from 'clsx'
-import { SPLIT_PANE_SLOTS } from '../../../shared/split-pane'
+import { Fragment, useEffect, useMemo } from 'react'
+import { SPLIT_PANE_SLOTS, type SplitPaneSlot } from '../../../shared/split-pane'
+import { ResizeHandle } from './resize-handle'
 import { QuickChatApp } from '../quick-chat/quick-chat-app'
 import { useAppStore } from '../store'
 import { ErrorBoundary } from './error-boundary'
@@ -35,6 +35,7 @@ export function SplitPanes({ hidden }: { hidden: boolean }): React.JSX.Element |
   const panes = useAppStore((state) => state.splitPanes)
   const closeSplitPane = useAppStore((state) => state.closeSplitPane)
   const setSplitPaneRuntime = useAppStore((state) => state.setSplitPaneRuntime)
+  const resizeSplitColumns = useAppStore((state) => state.resizeSplitColumns)
   // Stable per slot, so a pane reports its runtime only when it changes.
   const reportRuntime = useMemo(() => Object.fromEntries(SPLIT_PANE_SLOTS.map((slot) => [slot, (runtimeId: string | null) => setSplitPaneRuntime(slot, runtimeId)])), [setSplitPaneRuntime])
 
@@ -45,20 +46,41 @@ export function SplitPanes({ hidden }: { hidden: boolean }): React.JSX.Element |
     }
   }, [])
 
+  // Dragging the bar between two columns moves width between those two only.
+  const resize = (left: 'main' | SplitPaneSlot, right: SplitPaneSlot, delta: number): void => {
+    const width = (column: 'main' | SplitPaneSlot): number =>
+      document.querySelector(`[data-split-column="${column}"]`)?.getBoundingClientRect().width ?? 0
+    const pair = width(left) + width(right)
+    if (pair <= 2 * MIN_COLUMN_WIDTH) return
+    const leftWidth = Math.min(Math.max(width(left) + delta, MIN_COLUMN_WIDTH), pair - MIN_COLUMN_WIDTH)
+    resizeSplitColumns(left, right, leftWidth / pair)
+  }
+
   if (panes.length === 0) return null
   return (
-    // Each pane is as wide as the main chat.
-    <div className={clsx('flex min-w-0', hidden && 'hidden')} style={{ flex: `${panes.length} 1 0%` }}>
-      {panes.map((pane) => (
-        <section key={pane.slot} data-split-slot={pane.slot} className="flex min-w-[320px] flex-1 flex-col overflow-hidden border-l border-border bg-app">
-          <ErrorBoundary>
-            <QuickChatApp
-              api={window.piDesktop.splitPanes[pane.slot]}
-              pane={{ target: pane.target, focus: pane.focus, onClose: () => closeSplitPane(pane.slot), onRuntime: reportRuntime[pane.slot] }}
-            />
-          </ErrorBoundary>
-        </section>
+    // Panes sit in the row beside the main chat, each sized by its share (flex grow).
+    <div className={hidden ? 'hidden' : 'contents'}>
+      {panes.map((pane, index) => (
+        <Fragment key={pane.slot}>
+          <ResizeHandle onResize={(delta) => resize(index === 0 ? 'main' : panes[index - 1].slot, pane.slot, delta)} />
+          <section
+            data-split-slot={pane.slot}
+            data-split-column={pane.slot}
+            className="flex min-w-[320px] flex-col overflow-hidden border-l border-border bg-app"
+            style={{ flex: `${pane.weight} 1 0%` }}
+          >
+            <ErrorBoundary>
+              <QuickChatApp
+                api={window.piDesktop.splitPanes[pane.slot]}
+                pane={{ target: pane.target, focus: pane.focus, onClose: () => closeSplitPane(pane.slot), onRuntime: reportRuntime[pane.slot] }}
+              />
+            </ErrorBoundary>
+          </section>
+        </Fragment>
       ))}
     </div>
   )
 }
+
+/** Matches the panes' `min-w-[320px]`; the main chat keeps the same minimum while panes are open. */
+const MIN_COLUMN_WIDTH = 320

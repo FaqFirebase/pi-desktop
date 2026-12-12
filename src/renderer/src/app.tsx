@@ -42,6 +42,8 @@ export function App(): React.JSX.Element {
   const { isDraggingFolder } = useFolderDrop()
 
   const currentView = useAppStore((state) => state.currentView)
+  const splitOpen = useAppStore((state) => state.splitPanes.length > 0)
+  const mainSplitWeight = useAppStore((state) => state.mainSplitWeight)
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
   const focusMode = useAppStore((state) => state.focusMode)
   const toggleSidebar = useAppStore((state) => state.toggleSidebar)
@@ -174,7 +176,11 @@ export function App(): React.JSX.Element {
           {showChrome && <RepoBar />}
           {showChrome && <GitMissingBanner placement="workspace" />}
           <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-            <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <main
+              data-split-column="main"
+              className="flex min-w-0 flex-1 flex-col overflow-hidden"
+              style={splitOpen ? { flex: `${mainSplitWeight} 1 0%` } : undefined}
+            >
               <div className={globalWorkflowOpen ? 'hidden' : 'contents'}>
                 {currentView === 'home' && <HomeScreen />}
                 {currentView === 'mission-control' && <MissionControl />}
