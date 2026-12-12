@@ -1,6 +1,10 @@
-import { BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { SSH_ARGUMENT, SSH_CONNECT, SSH_DISCONNECTED, isSshTarget, type SshTarget } from '../shared/ssh'
+import {
+  SSH_ALIASES, SSH_ARGUMENT, SSH_CONNECT, SSH_DISCONNECTED, SSH_INSPECT, SSH_INSTALL,
+  isSshHost, isSshTarget, type SshTarget, type SshProblem,
+} from '../shared/ssh'
+import { inspectSsh, installSshHelper, localSshAliases } from './ssh-setup'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
 import { t } from '../shared/i18n'
 import { createEditorGuard } from './editor-guard'
@@ -9,12 +13,45 @@ import { SshClient } from './ssh-client'
 import { remoteCalls } from './ssh-wire'
 
 export function registerSshWindows(getMain: () => BrowserWindow | null, preload: string, renderer: string): void {
-  ipcMain.handle(SSH_CONNECT, async (event, target: unknown) => {
+  function localWindow(event: IpcMainInvokeEvent): BrowserWindow {
     assertTrustedSender(event)
-    if (event.sender !== getMain()?.webContents || event.senderFrame !== event.sender.mainFrame || !isSshTarget(target)) {
+    const window = getMain()
+    if (!window || event.sender !== window.webContents || event.senderFrame !== event.sender.mainFrame) {
       throw new Error('Invalid SSH connection request')
     }
-    await openRemoteWindow(target, preload, renderer)
+    return window
+  }
+  ipcMain.handle(SSH_ALIASES, event => {
+    localWindow(event)
+    return localSshAliases()
+  })
+  ipcMain.handle(SSH_INSPECT, (event, host: unknown) => {
+    localWindow(event)
+    if (!isSshHost(host)) throw new Error('Invalid SSH host')
+    return inspectSsh(host)
+  })
+  ipcMain.handle(SSH_INSTALL, async (event, host: unknown) => {
+    const window = localWindow(event)
+    if (!isSshHost(host)) throw new Error('Invalid SSH host')
+    const { response } = await dialog.showMessageBox(window, {
+      type: 'question', message: t('ssh.installPrompt', { host }),
+      detail: t('ssh.installDetail'), buttons: [t('common.cancel'), t('common.install')],
+      defaultId: 0, cancelId: 0,
+    })
+    if (response !== 1) return 'cancelled'
+    return installSshHelper(host, app.getAppPath())
+  })
+  ipcMain.handle(SSH_CONNECT, async (event, target: unknown): Promise<SshProblem | null> => {
+    localWindow(event)
+    if (!isSshTarget(target)) throw new Error('Invalid SSH connection request')
+    try {
+      await openRemoteWindow(target, preload, renderer)
+      return null
+    } catch (error) {
+      if (error instanceof Error && error.message === 'busy') return 'busy'
+      if (error instanceof Error && /^(ENOENT|ENOTDIR|EACCES):|^Not a directory/.test(error.message)) return 'folder'
+      return 'failed'
+    }
   })
 }
 

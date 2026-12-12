@@ -1802,12 +1802,23 @@
     "selectPrompt": "选择一个技能以查看其 SKILL.md"
   },
   "ssh": {
+    "auth": "SSH 身份验证失败。请检查账户并将密钥加载到 SSH 代理中。",
+    "busy": "此账户已有远程窗口。请在该窗口中打开其他文件夹。",
     "connect": "通过 SSH 连接",
     "disconnected": "SSH 已断开。请先复制未保存的修改，再从本地窗口重新连接。",
-    "failed": "请检查 SSH 主机、密钥、远程文件夹和助手安装情况。每个服务器账户仅允许一个连接。",
+    "failed": "无法启动远程会话。请检查助手和远程 Shell。",
     "folder": "服务器上的绝对路径",
-    "hint": "请使用已安装 Pi Desktop 助手的可信 Linux 主机。智能体、文件、Git 和终端均在该主机上运行。关闭窗口将停止远程工作。",
-    "host": "SSH 别名或用户@主机"
+    "hint": "从 SSH 配置中选择可信主机或输入地址。也可以粘贴 ssh 加别名。",
+    "host": "SSH 别名或用户@主机",
+    "installConnect": "安装并连接",
+    "installDetail": "将使用 npm 在 ~/.local/share/pi-desktop-ssh 中安装助手和 node-pty，不会开放端口。",
+    "installPrompt": "要在 {{host}} 上安装 Pi Desktop 助手吗？",
+    "invalidFolder": "远程文件夹不存在或无法访问。",
+    "network": "无法连接主机。请检查别名、网络和 OpenSSH 安装。",
+    "runtime": "服务器需要 Linux、Node.js 22+ 和 flock。安装还需要 npm 和 tar。",
+    "setup": "安装失败。请检查编译器、npm 访问权限及现有助手目录。",
+    "test": "测试连接",
+    "trust": "SSH 主机密钥未知或已更改。请先在终端中验证指纹。"
   },
   "stats": {
     "heatmap": {

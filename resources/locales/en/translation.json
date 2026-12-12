@@ -1836,12 +1836,23 @@
     "selectPrompt": "Select a skill to view its SKILL.md"
   },
   "ssh": {
+    "auth": "SSH authentication failed. Check the account and load the key in your SSH agent.",
+    "busy": "This account already has a remote window. Open another folder in that window.",
     "connect": "Connect via SSH",
     "disconnected": "SSH disconnected. Copy unsaved edits before reopening from the local window.",
-    "failed": "Check the SSH host, key, remote folder and helper installation. Only one connection per server account can be open.",
+    "failed": "Could not start the remote session. Check the helper and the remote shell.",
     "folder": "Absolute path on the server",
-    "hint": "Use a trusted Linux host with the Pi Desktop helper installed. The agent, files, Git and terminal run there. Closing the window stops remote work.",
-    "host": "SSH alias or user@host"
+    "hint": "Choose a trusted host from your SSH config or enter a destination. You can paste ssh followed by the alias.",
+    "host": "SSH alias or user@host",
+    "installConnect": "Install and connect",
+    "installDetail": "This installs the helper and node-pty under ~/.local/share/pi-desktop-ssh using npm. No port is opened.",
+    "installPrompt": "Install the Pi Desktop helper on {{host}}?",
+    "invalidFolder": "The remote folder does not exist or is not accessible.",
+    "network": "Cannot reach this host. Check the alias, network and OpenSSH installation.",
+    "runtime": "The server needs Linux, Node.js 22+ and flock. Installation also requires npm and tar.",
+    "setup": "Installation failed. Check the compiler, npm access and the existing helper directory.",
+    "test": "Test connection",
+    "trust": "The SSH host key is unknown or changed. Verify its fingerprint in a terminal first."
   },
   "stats": {
     "heatmap": {
