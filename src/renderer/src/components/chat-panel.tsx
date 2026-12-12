@@ -3,6 +3,7 @@ import { agentEngineLabel } from '../../../shared/agent-engine-label'
 import { PI_DESKTOP_PRODUCT_NAME } from '../../../shared/product-name'
 import { ChatComposerDock } from './chat-composer-dock'
 import { ChatProjectPicker } from './chat-project-picker'
+import { EXAMPLE_PROMPTS } from './example-prompts'
 import { CouncilPanels } from './council-panels'
 import { isEmptyChatView } from './chat-empty-view'
 import { MessageBubble, ToolGroupBubble } from './message-bubble'
@@ -487,10 +488,3 @@ export function ChatPanel(): React.JSX.Element {
     </div>
   )
 }
-
-const EXAMPLE_PROMPTS = [
-  'Explain this project structure',
-  'Find all TODO comments',
-  'Run the test suite',
-  'Help me debug an error',
-]

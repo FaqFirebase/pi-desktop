@@ -18,7 +18,7 @@ import { CommandPalette } from './components/command-palette'
 import { ExtensionUiDialog, AppConfirmDialog } from './components/extension-ui-dialog'
 import { ChatToolRail } from './components/chat-tool-rail'
 import { WorkspaceTabs } from './components/workspace-tabs'
-import { SplitPanes } from './components/split-panes'
+import { MainColumnHeader, SplitPanes } from './components/split-panes'
 import { RepoBar } from './components/repo-bar'
 import { GitMissingBanner } from './components/git-missing-banner'
 import { LinkedTaskDialog } from './components/linked-task-dialog'
@@ -181,6 +181,7 @@ export function App(): React.JSX.Element {
                 {/* Kept mounted (just hidden) so chat drafts and scroll state survive
                     navigating to another view or opening global workflows. */}
                 <div className={currentView === 'chat' ? 'flex min-w-0 flex-1 flex-col overflow-hidden' : 'hidden'}>
+                  <MainColumnHeader />
                   <ChatPanel />
                 </div>
                 {currentView === 'settings' && <SettingsPanel />}

@@ -4,6 +4,26 @@ import { SPLIT_PANE_SLOTS } from '../../../shared/split-pane'
 import { QuickChatApp } from '../quick-chat/quick-chat-app'
 import { useAppStore } from '../store'
 import { ErrorBoundary } from './error-boundary'
+import { SplitColumnHeader } from './split-column-header'
+import { useTranslation } from 'react-i18next'
+import { pathsEqual } from '../../../shared/path-compare'
+import { getSessionTitle } from '../utils/session-title'
+
+/** The main chat's column header while panes are open: the active session's name. */
+export function MainColumnHeader(): React.JSX.Element | null {
+  const { t } = useTranslation()
+  const open = useAppStore((state) => state.splitPanes.length > 0)
+  const sessionState = useAppStore((state) => state.sessionState)
+  const session = useAppStore((state) => state.sessionState?.sessionFile
+    ? state.sessionList.find((item) => pathsEqual(item.path, state.sessionState!.sessionFile!))
+    : undefined)
+  const runtimeName = useAppStore((state) => state.activeSessionRuntimeId ? state.sessionRuntimes[state.activeSessionRuntimeId]?.sessionName : null)
+  if (!open) return null
+  // Same rule as the session tabs.
+  const name = sessionState?.sessionName?.trim() || session?.name?.trim() || runtimeName || null
+  const title = session ? getSessionTitle(name, session.sessionId, session.preview) : name || t('workspaceTabs.newSessionFallback')
+  return <SplitColumnHeader title={title} />
+}
 
 /**
  * Chat columns beside the main chat. Each pane runs the Quick Chat view on its
