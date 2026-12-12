@@ -333,7 +333,17 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
           {state.error && <div role="alert" className="flex shrink-0 items-start gap-2 border-b border-error/30 bg-error-bg px-3 py-2 text-xs text-error"><AlertCircle size={14} className="shrink-0" /><span className="min-w-0 flex-1 break-words">{state.error}</span><button className="shrink-0 underline" onClick={() => { void controller.retry() }}>{t('quickChat.retry')}</button></div>}
           <div ref={transcript} className={clsx('min-h-0 flex-1 overflow-y-auto px-4 py-3', pane && 'pt-11')} onScroll={onTranscriptScroll}>
             {state.loading && <div className="flex items-center gap-2 text-xs text-muted"><Loader2 size={14} className="animate-spin" />{t('quickChat.loading')}</div>}
-            {state.mode === 'new' && <div className="flex h-full flex-col items-center justify-center gap-2 py-6 text-center"><MessageSquare size={24} className="text-accent" /><h1 className="font-medium">{t('quickChat.newTask')}</h1><p className="max-w-sm text-xs text-muted">{t('quickChat.newTaskDescription')}</p>{!state.workspaceId && <p className="max-w-sm text-xs text-muted">{t('quickChat.chooseProjectFirst')}</p>}</div>}
+            {state.mode === 'new' && <div className="flex h-full flex-col items-center justify-center gap-2 py-6 text-center"><MessageSquare size={24} className="text-accent" /><h1 className="font-medium">{t('quickChat.newTask')}</h1><p className="max-w-sm text-xs text-muted">{t('quickChat.newTaskDescription')}</p>{!state.workspaceId && <p className="max-w-sm text-xs text-muted">{t('quickChat.chooseProjectFirst')}</p>}
+              {/* Without a header, a pane's project and session pickers live here. */}
+              {pane && <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-xs">
+                <button className="flex min-w-0 items-center gap-1 rounded-md border border-border px-2 py-1 text-secondary hover:bg-surface-hover" disabled={state.sending || state.selecting || state.pickingWorkspace} title={t('quickChat.chooseProject')} aria-haspopup="listbox" aria-expanded={picker === 'projects'} onClick={() => setPicker((value) => value === 'projects' ? null : 'projects')}>
+                  <Folder size={12} /><span className="truncate">{workspace?.name ?? t('quickChat.noProject')}</span><ChevronDown size={12} />
+                </button>
+                <button className="flex min-w-0 items-center gap-1 rounded-md border border-border px-2 py-1 text-secondary hover:bg-surface-hover" disabled={state.sending || state.selecting} title={t('quickChat.chooseSession')} aria-haspopup="listbox" aria-expanded={picker === 'sessions'} onClick={toggleSessions}>
+                  <MessageSquare size={12} /><span className="truncate">{t('quickChat.sessions')}</span><ChevronDown size={12} />
+                </button>
+              </div>}
+            </div>}
             {state.mode === 'session' && !state.binding && !state.loading && <p className="py-6 text-center text-xs text-muted">{t('quickChat.targetUnavailable')}</p>}
             {state.mode === 'session' && state.binding && !state.loading && !state.messages.length && !state.busy && <p className="py-6 text-center text-xs text-muted">{t('quickChat.startConversation')}</p>}
             {renderItems.map((item) => item.kind === 'toolGroup' ? <ToolGroupBubble key={item.id} title={item.title} messages={item.messages} /> : <MessageBubble key={item.message.id} message={item.message} readOnly />)}
