@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runChromiumProbe } from './chromium-probe.test-helper'
 
-const SCENARIO_COUNT = 12
+const SCENARIO_COUNT = 22
 
 test('the shared model picker preserves selection, focus and session isolation in both engines', async (t) => {
   const run = await runChromiumProbe(new URL('./model-selector.test-fixture.tsx', import.meta.url), 'ModelSelectorProbe')
