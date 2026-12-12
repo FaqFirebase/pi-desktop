@@ -35,6 +35,7 @@ import { CLEAN_EXIT_REASON, crashRecoveryAction } from './renderer-crash-recover
 import { RENDERER_LOG_SCOPE } from './renderer-error-log'
 import { PI_DESKTOP_PRODUCT_NAME } from '../shared/product-name'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
+import { registerSshWindows } from './ssh-window'
 import { VOICE_PROTOCOL_SCHEME, handleVoiceProtocolRequest } from './voice-protocol'
 import { getVoiceModelsDir } from './voice-model-store'
 import { applyVoiceGpuSwitches, readVoiceDeviceSync } from './voice-gpu-switches'
@@ -688,6 +689,7 @@ app.whenReady().then(async () => {
   // lazy closure — mainWindow is created later and the notification wiring
   // only dereferences it at event time. showMainWindow recreates the window
   // when a notification is clicked after a full close (macOS).
+  registerSshWindows(() => mainWindow, PRELOAD_PATH, DEV_SERVER_URL || RENDERER_INDEX_URL)
   ipcRegistration = registerIpcHandlers(workspaceManager, {
     getWindow: () => mainWindow,
     showWindow: showMainWindow,

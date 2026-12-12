@@ -44,6 +44,7 @@ import type { SessionListItem } from '../../../shared/ipc-contracts'
 import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape } from '../utils/escape-key'
 import { quickChatEntryTitle } from './sidebar-quick-chat'
+import { SshConnect } from './ssh-connect'
 
 /** Views reachable from the sidebar's Tools group. */
 type ToolView = 'packages' | 'notes' | 'skills' | 'diagnostics' | 'settings'
@@ -463,6 +464,7 @@ export function Sidebar(): React.JSX.Element {
             <FolderOpen size={14} />
           </button>
         </div>
+        <div className="px-3"><SshConnect /></div>
         <WorkspaceSwitcher onOpenProject={() => void openProject()} />
         <div className="px-3">
           <button

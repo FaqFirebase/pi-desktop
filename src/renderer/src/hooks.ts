@@ -649,7 +649,7 @@ export function useInitialize(): void {
       // background matches from the start.
       subscribeAppliedTheme(syncWindowBackground)
       await loadSettings()
-      const openToHome = launchView({
+      const openToHome = !window.piDesktop.ssh?.host && launchView({
         openToHomeOnLaunch: useAppStore.getState().settings?.openToHomeOnLaunch ?? DEFAULT_SETTINGS.openToHomeOnLaunch,
         navigationType: currentNavigationType(),
       }) === 'home'

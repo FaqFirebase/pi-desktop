@@ -238,6 +238,23 @@ Download the **installer** (`…-win-x64-setup.exe`, recommended) or the **porta
 
 Quick Chat opens a compact window for a new task or an existing session, using the same chat controls as the main window. Open it from the command palette, the **Quick Chat** button under **Tools** in the sidebar, or the tray menu. You can also set an optional global shortcut in **Settings > Keyboard shortcuts**.
 
+## Remote Linux projects over SSH
+
+**Connect via SSH** on Home or the sidebar opens a separate local window. The remote account runs Pi or OMP, the terminal, Git, file operations and session storage. No checkout, agent installation or provider credentials are copied from your PC. The UI receives the files, diffs, messages and terminal output it displays. Use a trusted host and a dedicated, unprivileged account.
+
+1. Install Node.js 22+, npm, Python, make, a C++ compiler, `flock`, Git and Pi or OMP on the server. Configure the agent on the server. The non-interactive shell must find Node and the agent (`~/.local/bin` and `~/.bun/bin` are also searched).
+2. Set up OpenSSH on the PC. Verify the server's host key independently and confirm `ssh -T -o BatchMode=yes my-server true` works. Use SSH config aliases for nonstandard ports and jump hosts. No passwords or private keys go into the app.
+3. From this matching source checkout with development dependencies installed, build and install the helper once per server account. Repeat after updating the client, with the remote window closed. Use a binary-safe shell such as Bash for the pipe.
+
+```bash
+node scripts/build-ssh-server.mjs
+tar -C out/ssh -czf - server.cjs package.json package-lock.json resources | ssh -T my-server 'umask 077; mkdir -p ~/.local/share/pi-desktop-ssh && cd ~/.local/share/pi-desktop-ssh && tar xzf - && npm ci --omit=dev --no-audit --no-fund'
+```
+
+4. Enter `my-server` and an absolute directory, for example `/srv/project`. Successful destinations are remembered locally; remove one with its × button. Open more server folders from that window using absolute paths.
+
+The helper runs over SSH stdio, not a listening port. One window per server account owns `~/.config/pi-desktop-ssh`. Closing the connection shuts down its managed terminals and agents, not independently detached jobs. There is no local fallback or automatic command replay. If disconnected, copy unsaved edits before reopening. Desktop-only features such as Quick Chat, native file dialogs, system apps, browser and embedded HTML/PDF previews are not available in remote windows.
+
 ## Several windows
 
 Pi Desktop keeps its settings, workspaces, and notes in one data folder, and normally only one copy runs. To run separate copies side by side, for example one per account, start each one with its own folder in `PI_DESKTOP_USER_DATA_DIR`. `PI_DESKTOP_WINDOW_TITLE` adds a label to its window title and tray tooltip:
