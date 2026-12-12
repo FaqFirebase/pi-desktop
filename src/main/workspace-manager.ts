@@ -33,6 +33,7 @@ import {
   type SessionRuntimeCloseResult,
 } from '../shared/ipc-contracts'
 import { getGuiDataPath } from './app-data-paths'
+import { roleArgs } from './agent-roles'
 import { engineForBoundSession, isWithinSessionRoots } from './pi-paths'
 import { pathsEqual, pathGroupKey } from './session-paths'
 import { isPathWithin, resolveRealPath } from '../../resources/path-within'
@@ -900,6 +901,7 @@ export class WorkspaceManager {
     // here rather than checked on the caller's field.
     const actualEngine = startOptions.engine ?? getConfiguredEngineKind()
     if (actualEngine === 'omp') {
+      startOptions.args = await roleArgs(workspace.id, startOptions.args)
       if (pathsEqual(startOptions.cwd ?? workspace.path, homedir()) &&
         !startOptions.args?.includes('--allow-home')) {
         startOptions.args = [...(startOptions.args ?? []), '--allow-home']

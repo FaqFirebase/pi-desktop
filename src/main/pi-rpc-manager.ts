@@ -16,6 +16,7 @@ import type {
   StreamingTextSnapshot,
 } from '../shared/ipc-contracts'
 import { BLOCKING_UI_METHODS } from '../shared/ipc-contracts'
+import { captureAdvisorOutput } from './agent-advisor'
 import type { CaptureOptions, PiEngine, PiResolution, PiStartFailure, ResolutionDeps } from './pi-binary-resolution'
 import {
   describePiStartFailure,
@@ -1341,6 +1342,7 @@ export class PiRpcManager extends EventEmitter {
       }
     }
 
+    if (event.type === 'command_output' && typeof event.text === 'string' && captureAdvisorOutput(this, event.text)) return
     this.streamingText.observe(event)
     // Emit all events for subscribers
     this.emit('event', event)

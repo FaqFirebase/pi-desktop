@@ -10,6 +10,7 @@ import { WorkspaceManager } from '../workspace-manager'
 import { registerIpcHandlers, loadAppSettings, type IpcRegistration } from '../ipc-handlers'
 import { applyOmpLaunchArgs } from '../ipc/settings'
 import { setPiExecutableOverride } from '../pi-rpc-manager'
+import { setRoleDefaults } from '../agent-roles'
 import { applyLanguageSetting } from '../i18n'
 import { readFrames, remoteCalls, sendFrame } from '../ssh-wire'
 import { app, invoke, peer, setFocused, unavailable } from './host'
@@ -32,6 +33,7 @@ async function start(folder: string): Promise<void> {
   const settings = await loadAppSettings(manager)
   setPiExecutableOverride(settings.piExecutablePath, settings.piEngine)
   applyOmpLaunchArgs(settings.defaultArgs)
+  setRoleDefaults(settings.ompModelRoles)
   applyLanguageSetting(settings.language)
   registration = registerIpcHandlers(manager, { getWindow: () => peer as unknown as BrowserWindow, showWindow: unavailable })
 }

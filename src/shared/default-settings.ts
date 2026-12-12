@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   piExecutablePath: 'pi',
   piEngine: 'auto',
   defaultArgs: [],
+  ompModelRoles: {},
   theme: 'system',
   systemLightTheme: 'light',
   systemDarkTheme: 'dark',

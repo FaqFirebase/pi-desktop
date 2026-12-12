@@ -63,6 +63,18 @@ OMP named profiles work too. The app uses the profile OMP runs under: `--profile
 
 If `~/.pi/.env` exists, its variables (provider API keys, for example) are passed to every Pi or OMP process and to the terminal. A variable already set in the environment wins.
 
+### OMP agent monitor
+
+Open **Subagents** on the right rail of a running OMP chat. The panel shows the main model, the Smol and Slow workloads, the Advisor, and the chat's tasks. Smol and Slow are on-demand model roles, not always-running agents. Matching a model name is not proof that a specific role ran.
+
+- The panel refreshes while open. It shows recorded usage and costs for the current session, individual advisors and tasks, and delivered advisor recommendations. Missing usage is not a zero bill. Calls without explicit role attribution are not assigned to Smol or Slow.
+- Switch the main model just as in the composer. Override an auxiliary model for this project or reset it to OMP's choice. Confirming restarts the idle session; other sessions pick up the project choice on their next start. Overrides stay in the desktop data directory, not in the repository or OMP's own settings.
+- Enable or disable Advisor for the current OMP process when its built-in command is available. An explicit model in a named `WATCHDOG.yml` roster can take precedence over the Advisor role. Running turns and pending work must settle before changing roles.
+
+**Settings > Agent Configuration** sets the Smol, Slow and Advisor models (and thinking level) for every new OMP session; a project's choice in the panel wins over it. An unset role shows what OMP's own `config.yml` assigns.
+
+In SSH windows these operations and usage reads happen on the server. The remote helper must be built from the same version as the client.
+
 ## Linked tasks
 
 A linked task lets the agent change several Git repositories together, for example a library and the app that uses it. Start one from **Linked task** on the Home screen, the tab bar, or `/linked-task`.
