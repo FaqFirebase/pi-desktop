@@ -145,7 +145,7 @@ async function fixture(wm: WorkspaceManager, root: string): Promise<BridgeFixtur
     onFocusChange: (listener) => { focusChange = listener },
   })
   const router = createPiEventRouter({
-    ...bridge.routing,
+    secondaryViews: [bridge.routing],
     getActiveManager: () => wm.getActivePiManager(),
     workspaceIdFor: (manager) => wm.workspaceIdFor(manager),
     broadcastEvent: (event) => broadcasts.push({ channel: IPC_CHANNELS.EVENT_PI, data: event }),
@@ -539,7 +539,7 @@ test('pickWorkspace on a fresh manager creates the first workspace without activ
       onFocusChange: () => {},
     })
     const router = createPiEventRouter({
-      ...bridge.routing,
+      secondaryViews: [bridge.routing],
       getActiveManager: () => fresh.getActivePiManager(),
       workspaceIdFor: (manager) => fresh.workspaceIdFor(manager),
       broadcastEvent: () => {},

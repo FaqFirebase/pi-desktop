@@ -34,6 +34,20 @@ interface QueuedPrompt {
   receivedAt: number
 }
 
+/**
+ * A chat view outside the main window's active session (the Quick Chat popup,
+ * a split pane) bound to one runtime. It owns that runtime's approvals while
+ * main is on another runtime, or while it asks to (`prefersView`).
+ */
+export interface SecondaryView {
+  /** Owner key, passed back to `respond`; never 'main'. */
+  key: string
+  getManager(): PiRpcManager | null
+  prefersView(): boolean
+  sendEvent(manager: PiRpcManager, event: PiRpcEvent): void
+  sendApproval(manager: PiRpcManager, request: PiExtensionUiRequest | null): void
+}
+
 export interface PiEventRouterDeps {
   getActiveManager(): PiRpcManager | null
   workspaceIdFor(manager: PiRpcManager): string | null
@@ -42,17 +56,15 @@ export interface PiEventRouterDeps {
   /** Push a fresh pending-prompt snapshot to the renderer (EVENT_PENDING_PROMPTS). */
   broadcastPendingCounts(counts: PendingPromptCounts): void
   now(): number
-  getSecondaryManager?(): PiRpcManager | null
-  preferSecondaryView?(): boolean
-  sendSecondaryEvent?(manager: PiRpcManager, event: PiRpcEvent): void
-  sendSecondaryApproval?(manager: PiRpcManager, request: PiExtensionUiRequest | null): void
+  /** In priority order: the first view bound to a runtime that may own it wins. */
+  secondaryViews?: readonly SecondaryView[]
 }
 
 export interface PiEventRouter {
   /** Wire a manager's event/status-change/exit emissions into the router. Idempotent. */
   attachManager(manager: PiRpcManager): void
-  /** Answer an extension-UI request, routing to its origin manager. */
-  respond(id: string, response: Record<string, unknown>, owner?: 'main' | 'secondary'): void
+  /** Answer an extension-UI request, routing to its origin manager; `owner` is 'main' or a secondary view key. */
+  respond(id: string, response: Record<string, unknown>, owner?: string): void
   /** (Re-)deliver the workspace's held dialog; no-op unless it is active now. */
   flush(workspaceId: string): void
   /** Snapshot of held prompts; reaps timed-out ones so the figures stay honest. */
@@ -60,7 +72,8 @@ export interface PiEventRouter {
   /** Re-broadcast counts after an active-workspace change; delivers nothing. */
   handleActiveWorkspaceChanged(): void
   refreshOwners(): void
-  getSecondaryRequest(): PiExtensionUiRequest | null
+  /** The approval the secondary view `key` owns now, if any. */
+  getSecondaryRequest(key: string): PiExtensionUiRequest | null
 }
 
 export function createPiEventRouter(deps: PiEventRouterDeps): PiEventRouter {
@@ -73,7 +86,9 @@ export function createPiEventRouter(deps: PiEventRouterDeps): PiEventRouter {
   const delivered = new Map<PiRpcManager, QueuedPrompt>()
   // Every blocking dialog's asking manager, until answered or evicted.
   const origins = new Map<string, PiRpcManager>()
-  const owners = new Map<PiRpcManager, 'main' | 'secondary'>()
+  const owners = new Map<PiRpcManager, string>()
+  const views = deps.secondaryViews ?? []
+  const viewFor = (key: string | undefined): SecondaryView | undefined => views.find((view) => view.key === key)
   // Request ids each process has already raised, so a repeat never shows twice.
   // A stopped or restarted process starts a fresh set: it may reuse old ids.
   const seenBlockingIds = new WeakMap<PiRpcManager, Set<string>>()
@@ -89,14 +104,17 @@ export function createPiEventRouter(deps: PiEventRouterDeps): PiEventRouter {
 
   const track = (event: PiExtensionUiRequest): QueuedPrompt => ({ event, receivedAt: deps.now() })
 
-  const ownerFor = (manager: PiRpcManager): 'main' | 'secondary' | null => {
-    if (manager === deps.getSecondaryManager?.() &&
-      (deps.preferSecondaryView?.() || manager !== deps.getActiveManager())) return 'secondary'
-    return manager === deps.getActiveManager() ? 'main' : null
+  const ownerFor = (manager: PiRpcManager): string | null => {
+    const active = deps.getActiveManager()
+    for (const view of views) {
+      if (manager === view.getManager() && (view.prefersView() || manager !== active)) return view.key
+    }
+    return manager === active ? 'main' : null
   }
   const revoke = (manager: PiRpcManager, entry: QueuedPrompt): void => {
-    if (owners.get(manager) === 'secondary') deps.sendSecondaryApproval?.(manager, null)
-    else if (owners.get(manager) === 'main') deps.broadcastEvent({ type: 'extension_ui_request', method: 'cancel', id: entry.event.id, targetId: entry.event.id })
+    const owner = owners.get(manager)
+    if (owner === 'main') deps.broadcastEvent({ type: 'extension_ui_request', method: 'cancel', id: entry.event.id, targetId: entry.event.id })
+    else viewFor(owner)?.sendApproval(manager, null)
     owners.delete(manager)
   }
   const publish = (manager: PiRpcManager, entry: QueuedPrompt): void => {
@@ -104,8 +122,8 @@ export function createPiEventRouter(deps: PiEventRouterDeps): PiEventRouter {
     if (owners.has(manager) && owners.get(manager) !== owner) revoke(manager, entry)
     if (!owner) return
     owners.set(manager, owner)
-    if (owner === 'secondary') deps.sendSecondaryApproval?.(manager, entry.event)
-    else deps.broadcastEvent(entry.event)
+    if (owner === 'main') deps.broadcastEvent(entry.event)
+    else viewFor(owner)?.sendApproval(manager, entry.event)
   }
 
   /**
@@ -220,7 +238,7 @@ export function createPiEventRouter(deps: PiEventRouterDeps): PiEventRouter {
       handleBlockingDialog(manager, event)
       return
     }
-    deps.sendSecondaryEvent?.(manager, event)
+    for (const view of views) view.sendEvent(manager, event)
     if (manager === deps.getActiveManager()) {
       deps.broadcastEvent(event)
     }
@@ -259,7 +277,7 @@ export function createPiEventRouter(deps: PiEventRouterDeps): PiEventRouter {
     attached.add(manager)
     manager.on('event', (event: PiRpcEvent) => handleManagerEvent(manager, event))
     manager.on('status-change', (status: PiProcessStatus) => {
-      deps.sendSecondaryEvent?.(manager, { type: 'status_change', ...manager.getStatus() })
+      for (const view of views) view.sendEvent(manager, { type: 'status_change', ...manager.getStatus() })
       if (manager === deps.getActiveManager()) {
         deps.broadcastEvent({ type: 'status_change', ...manager.getStatus() })
       }
@@ -269,7 +287,7 @@ export function createPiEventRouter(deps: PiEventRouterDeps): PiEventRouter {
     // routing it through 'status-change' would re-run evictManager and purge
     // extension UI prompts the still-starting engine already sent.
     manager.on('startup-phase', () => {
-      deps.sendSecondaryEvent?.(manager, { type: 'status_change', ...manager.getStatus() })
+      for (const view of views) view.sendEvent(manager, { type: 'status_change', ...manager.getStatus() })
       if (manager === deps.getActiveManager()) {
         deps.broadcastEvent({ type: 'status_change', ...manager.getStatus() })
       }
@@ -277,7 +295,7 @@ export function createPiEventRouter(deps: PiEventRouterDeps): PiEventRouter {
     manager.on('exit', () => evictManager(manager))
   }
 
-  const respond = (id: string, response: Record<string, unknown>, owner: 'main' | 'secondary' = 'main'): void => {
+  const respond = (id: string, response: Record<string, unknown>, owner = 'main'): void => {
     getPendingCounts()
     const origin = origins.get(id)
     const held = origin ? delivered.get(origin) : undefined
@@ -334,9 +352,11 @@ export function createPiEventRouter(deps: PiEventRouterDeps): PiEventRouter {
     getPendingCounts()
     for (const [manager, entry] of delivered) publish(manager, entry)
     const active = deps.getActiveManager()
-    const secondary = deps.getSecondaryManager?.()
     if (active && ownerFor(active)) deliverNext(active)
-    if (secondary && secondary !== active && ownerFor(secondary)) deliverNext(secondary)
+    for (const view of views) {
+      const manager = view.getManager()
+      if (manager && manager !== active && ownerFor(manager)) deliverNext(manager)
+    }
     emitCounts()
   }
   return {
@@ -350,10 +370,10 @@ export function createPiEventRouter(deps: PiEventRouterDeps): PiEventRouter {
       emitCounts()
     },
     refreshOwners,
-    getSecondaryRequest: () => {
+    getSecondaryRequest: (key: string) => {
       getPendingCounts()
-      const manager = deps.getSecondaryManager?.()
-      return manager && owners.get(manager) === 'secondary' ? delivered.get(manager)?.event ?? null : null
+      const manager = viewFor(key)?.getManager()
+      return manager && owners.get(manager) === key ? delivered.get(manager)?.event ?? null : null
     },
   }
 }

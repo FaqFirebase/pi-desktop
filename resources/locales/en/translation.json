@@ -1835,6 +1835,14 @@
     "runButton": "Run",
     "selectPrompt": "Select a skill to view its SKILL.md"
   },
+  "splitPane": {
+    "add": "Split view: open a chat beside this one",
+    "close": "Close pane",
+    "full": "All split panes are in use",
+    "label": "Split pane: {{title}}",
+    "openBeside": "Open beside",
+    "showInMain": "Show in main view"
+  },
   "ssh": {
     "auth": "SSH authentication failed. Check the account and load the key in your SSH agent.",
     "busy": "This account already has a remote window. Open another folder in that window.",

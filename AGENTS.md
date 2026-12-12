@@ -76,6 +76,7 @@ src/
 │   ├── browser-pane.ts           # Browser pane: address-bar URL rule (http/https only), fixed pane keys, zoom steps, saved URLs
 │   ├── chat-import.ts            # Chat import contracts: sources, source labels, imported-message markers
 │   ├── browser-pick.ts           # Element picker: selector, label, caps, pick payload check, capture rect
+│   ├── split-pane.ts             # Split pane slots, their bound-chat channels, the pane update event
 │   ├── repo-set-draft.ts         # Repo set editing: unique names; the first repository is the main one
 │   ├── subagent-task.ts          # Subagent rows for the Subagents panel, rail badge and composer strip: parsers and reducers
 │   ├── extension-status.ts       # Extension statuses (ctx.ui.setStatus) of one runtime: apply one setStatus request; tell a statuses-only snapshot change apart
@@ -184,7 +185,7 @@ src/
 │   ├── get-messages-trim.ts      # Shrink a get_messages response before IPC
 │   ├── map-concurrent.ts         # Bounded-concurrency mapper
 │   ├── extension-ui-ipc.ts       # Extension-UI half of the IPC surface
-│   ├── pi-event-router.ts        # Routes every runtime's Pi events to the renderer
+│   ├── pi-event-router.ts        # Routes every runtime's Pi events to the renderer; secondary views (Quick Chat, split panes) own their runtime's approvals
 │   ├── subagent-transcripts.ts   # Subagent transcripts: OMP RPC, pi-subagents inspect command, foreground session files
 │   ├── git-worktree.ts           # Isolated Git worktrees for New Task; a missing git binary is GitNotInstalledError
 │   ├── git-head-watcher.ts       # Reports a HEAD or local branch change made outside the app; always on for the active workspace
@@ -373,6 +374,7 @@ src/
             ├── repo-bar.tsx       # Linked task repositories under the tab bar; selecting one switches the panels to it
             ├── linked-task-dialog.tsx # Start or edit a linked task across a repo set's repositories
             ├── ship-all-dialog.tsx # Ship all: one commit message and pull request text for every changed repository
+            ├── split-panes.tsx    # Chat columns beside the main chat, one session each (the Quick Chat view in pane mode)
             └── workspace-tabs.tsx # Project tabs (drag to reorder) and the project's session tabs
 resources/
 ├── pi-desktop-permissions.ts     # Pi extension that enforces permission modes and rules
@@ -477,6 +479,14 @@ resources/
 - The Review panel (`review-rail.tsx`) shows the permission mode, pending approvals, changed files, and session status. It is hidden by default
 - Click a workspace file link (chat or file tree) to open it in a side pane: code (CodeMirror), image, PDF, or HTML. HTML runs in a sandboxed `<webview>` (no Node access, isolated partition, `file://` source only). HTML preview runs scripts and network only when the workspace is trusted; an untrusted workspace gets a static preview with a "Trust workspace" banner. A PDF preview gets plugins and scripts only when its URL loads a .pdf file, and for an untrusted workspace its partition loads only PDF files and the built-in viewer's own files (`preview-guest.ts`)
 - The Browser view (rail button) shows any http or https page, one per workspace, and remembers the last page per workspace. Pick highlights an element and adds a text block (page, selector, text, HTML) and a screenshot to the composer; nothing is sent until the user presses Send. A pop-up loads in the pane only right after a click; downloads are refused. Fixed keys while the page has focus: Mod+R, Mod+L, Mod+= / Mod+- / Mod+0, Esc ends picking
+
+### Split panes
+
+- Up to three more chats sit beside the main chat, one session each (`components/split-panes.tsx`). Open one from the split button next to New session (a new task), or with Open beside on a session tab or a session row (sidebar, Sessions view) of an open project
+- Each pane is the Quick Chat view in pane mode on its own slot (`shared/split-pane.ts`): main runs one bound-chat host per slot (`createBoundChatHandlers` in `ipc/quick-chat-handlers.ts`), so a pane streams, takes prompts and stops only its own session. The main window's store still follows only the active session
+- A pane owns its session's approvals while main shows another session; the router keys owners per view (`SecondaryView` in `pi-event-router.ts`), so only the view that shows a dialog can answer it
+- Escape stops only the chat that holds focus: a pane root carries `data-chat-scope="pane"`, and focus outside every pane belongs to the main chat (`useChatKeyboard`)
+- Panes are not saved: closing one (or reloading the window) releases its session, and a session the pane only looked at closes. Pane channels are relayed in SSH windows like the main window's
 
 ### Workflow runs
 

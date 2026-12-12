@@ -18,6 +18,7 @@ import { CommandPalette } from './components/command-palette'
 import { ExtensionUiDialog, AppConfirmDialog } from './components/extension-ui-dialog'
 import { ChatToolRail } from './components/chat-tool-rail'
 import { WorkspaceTabs } from './components/workspace-tabs'
+import { SplitPanes } from './components/split-panes'
 import { RepoBar } from './components/repo-bar'
 import { GitMissingBanner } from './components/git-missing-banner'
 import { LinkedTaskDialog } from './components/linked-task-dialog'
@@ -194,6 +195,7 @@ export function App(): React.JSX.Element {
               {globalWorkflowOpen && <WorkflowNavigator embedded />}
             </main>
             {showNavigation && currentView === 'chat' && !globalWorkflowOpen && <ChatToolRail />}
+            <SplitPanes hidden={currentView !== 'chat' || globalWorkflowOpen} />
           </div>
         </div>
       </div>

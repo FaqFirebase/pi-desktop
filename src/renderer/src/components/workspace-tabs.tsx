@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Boxes, CheckCircle2, FolderOpen, GitBranch, GitBranchPlus, Loader2, MessageSquarePlus, PanelLeft, Pencil, Settings, X, XCircle } from 'lucide-react'
+import { AlertCircle, Boxes, CheckCircle2, Columns2, FolderOpen, GitBranch, GitBranchPlus, Loader2, MessageSquarePlus, PanelLeft, Pencil, Settings, X, XCircle } from 'lucide-react'
+import { SPLIT_PANE_SLOTS } from '../../../shared/split-pane'
 import { OpenProjectButton } from './open-project-button'
 import { clsx } from 'clsx'
 import { useAppStore } from '../store'
@@ -264,6 +265,8 @@ function SessionTabRow(): React.JSX.Element | null {
   const sessionState = useAppStore((state) => state.sessionState)
   const setSessionName = useAppStore((state) => state.setSessionName)
   const sessionLoading = useAppStore((state) => state.sessionLoading)
+  const openSplitPane = useAppStore((state) => state.openSplitPane)
+  const splitPanesFull = useAppStore((state) => state.splitPanes.length >= SPLIT_PANE_SLOTS.length)
   const { show: showMenu, ContextMenuComponent } = useContextMenu()
   // The rename RPC reaches the runtime main has active, so only that tab
   // renames. A rename left open when another tab becomes active ends unsaved.
@@ -333,6 +336,16 @@ function SessionTabRow(): React.JSX.Element | null {
                         action: () => setRenamingRuntimeId(runtime.runtimeId),
                       }]
                     : []),
+                  // The main chat already shows the active tab.
+                  ...(!active
+                    ? [{
+                        id: 'session-tab-split',
+                        label: t('splitPane.openBeside'),
+                        icon: <Columns2 size={14} />,
+                        disabled: splitPanesFull,
+                        action: () => { openSplitPane({ runtimeId: runtime.runtimeId }) },
+                      }]
+                    : []),
                   {
                     id: 'session-tab-close',
                     label: t('workspaceTabs.closeSessionTab'),
@@ -394,6 +407,16 @@ function SessionTabRow(): React.JSX.Element | null {
           aria-label={t('workspaceTabs.newSessionAriaLabel')}
         >
           <MessageSquarePlus size={13} />
+        </button>
+        <button
+          type="button"
+          onClick={() => { openSplitPane() }}
+          disabled={splitPanesFull}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted transition-colors hover:bg-highlight hover:text-primary disabled:opacity-40 disabled:hover:bg-transparent"
+          title={splitPanesFull ? t('splitPane.full') : t('splitPane.add')}
+          aria-label={t('splitPane.add')}
+        >
+          <Columns2 size={13} />
         </button>
       </div>
       {ContextMenuComponent}

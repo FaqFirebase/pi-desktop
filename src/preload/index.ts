@@ -108,7 +108,8 @@ import {
   SSH_ALIASES, SSH_ARGUMENT, SSH_CONNECT, SSH_DISCONNECTED, SSH_INSPECT, SSH_INSTALL,
   type SshTarget, type SshProblem, type SshInspection,
 } from '../shared/ssh'
-import type { QuickChatShortcutStatus } from '../shared/quick-chat'
+import type { QuickChatApi, QuickChatShortcutStatus } from '../shared/quick-chat'
+import { SPLIT_PANE_SLOTS, SPLIT_PANE_UPDATE, splitPaneChannels, type SplitPaneSlot, type SplitPaneUpdate } from '../shared/split-pane'
 import type { BrowserPaneGuestEvent } from '../shared/browser-pane'
 import type { ChatImportListing, ChatImportListRequest, ChatImportProgress, ChatImportRequest, ChatImportResult } from '../shared/chat-import'
 
@@ -466,6 +467,9 @@ interface PiDesktopAPI {
     setPersistAgentSessions(enabled: boolean): Promise<void>
   }
 
+  /** One bound-chat API per split pane slot (the Quick Chat protocol on the pane's own channels). */
+  splitPanes: Record<SplitPaneSlot, QuickChatApi>
+
   // Subagent panel: OMP subagent list and per-subagent transcripts
   subagents: {
     /** Both calls answer only while `runtimeId` is the active session runtime. */
@@ -544,6 +548,40 @@ interface PiDesktopAPI {
 }
 
 // ─── Implementation ──────────────────────────────────────────────────────────
+
+function splitPaneApi(slot: SplitPaneSlot): QuickChatApi {
+  const channel = splitPaneChannels(slot)
+  return {
+    getContext: () => ipcRenderer.invoke(channel.context),
+    selectTarget: (target) => ipcRenderer.invoke(channel.select, target),
+    createSession: (workspaceId) => ipcRenderer.invoke(channel.createSession, workspaceId),
+    newDraft: () => ipcRenderer.invoke(channel.newDraft),
+    pickWorkspace: () => ipcRenderer.invoke(channel.pickWorkspace),
+    stop: (version) => ipcRenderer.invoke(channel.stop, version),
+    getSnapshot: (version) => ipcRenderer.invoke(channel.snapshot, version),
+    submitText: (input) => ipcRenderer.invoke(channel.submit, input),
+    respond: (input) => ipcRenderer.invoke(channel.respond, input),
+    listModels: (target) => ipcRenderer.invoke(channel.listModels, target),
+    searchFiles: (input) => ipcRenderer.invoke(channel.searchFiles, input),
+    listCommands: (target) => ipcRenderer.invoke(channel.listCommands, target),
+    voiceStatus: () => ipcRenderer.invoke(channel.voiceStatus),
+    voiceTranscribe: (audio) => ipcRenderer.invoke(channel.voiceTranscribe, audio),
+    openSettings: () => ipcRenderer.invoke(channel.openSettings),
+    setRuntimeModel: (input) => ipcRenderer.invoke(channel.setRuntimeModel, input),
+    setRuntimeThinking: (input) => ipcRenderer.invoke(channel.setRuntimeThinking, input),
+    hide: () => ipcRenderer.invoke(channel.hide),
+    pickAttachment: () => ipcRenderer.invoke(channel.pickAttachment),
+    openInMain: () => ipcRenderer.invoke(channel.openInMain),
+    onUpdate: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, message: SplitPaneUpdate): void => {
+        if (message.slot === slot) callback(message.update)
+      }
+      ipcRenderer.on(SPLIT_PANE_UPDATE, listener)
+      return () => { ipcRenderer.removeListener(SPLIT_PANE_UPDATE, listener) }
+    },
+    reportRendererError: (record) => ipcRenderer.invoke(IPC_CHANNELS.RENDERER_ERROR_REPORT, record),
+  }
+}
 
 const sshHost = process.argv.find(arg => arg.startsWith(SSH_ARGUMENT))?.slice(SSH_ARGUMENT.length) || null
 let pickRemotePath: (title?: string) => Promise<string | null>
@@ -859,6 +897,8 @@ const api: PiDesktopAPI = {
     control: (workspaceId, runId, action) => ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_CONTROL, workspaceId, runId, action),
     setPersistAgentSessions: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_SET_PERSISTENCE, enabled),
   },
+
+  splitPanes: Object.fromEntries(SPLIT_PANE_SLOTS.map((slot) => [slot, splitPaneApi(slot)])) as Record<SplitPaneSlot, QuickChatApi>,
 
   subagents: {
     list: (runtimeId) => ipcRenderer.invoke(IPC_CHANNELS.SUBAGENT_LIST, runtimeId),

@@ -7,7 +7,7 @@ import { availableLanguages, i18n } from '../../../shared/i18n'
 import { resolveLanguage } from '../../../shared/i18n/resolve'
 import { normalizePiCommands, withGuiCommands, type PiCommand } from '../../../shared/pi-command'
 import { isRuntimeBusy, type ModelInfo } from '../../../shared/ipc-contracts'
-import type { QuickChatApi, QuickChatQueryTarget } from '../../../shared/quick-chat'
+import type { QuickChatApi, QuickChatQueryTarget, QuickChatTarget } from '../../../shared/quick-chat'
 import { ChatSessionContext, type ChatSessionBindings } from '../chat-session-context'
 import { ChatInput } from '../components/chat-input'
 import { ExtensionUiDialog } from '../components/extension-ui-dialog'
@@ -26,7 +26,15 @@ import './quick-chat.css'
 // Within this distance of the end, the transcript keeps following new output.
 const FOLLOW_TAIL_THRESHOLD_PX = 60
 
-export function QuickChatApp({ api = window.piQuickChat }: { api?: QuickChatApi }): React.JSX.Element {
+/** A split pane of the main window instead of the popup window. */
+export interface QuickChatPane {
+  /** The session to bind on mount; null opens a new task. */
+  target: QuickChatTarget | null
+  focus: boolean
+  onClose(): void
+}
+
+export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickChatApi; pane?: QuickChatPane }): React.JSX.Element {
   const { t } = useTranslation()
   const controller = useMemo(() => new QuickChatController(api), [api])
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
@@ -39,7 +47,9 @@ export function QuickChatApp({ api = window.piQuickChat }: { api?: QuickChatApi 
   const [filter, setFilter] = useState('')
   const [highlight, setHighlight] = useState(0)
   const [modelPickerOpen, setModelPickerOpen] = useState(false)
-  const [focusRequested, setFocusRequested] = useState(true)
+  const [focusRequested, setFocusRequested] = useState(pane ? pane.focus : true)
+  const initialTarget = useRef(pane?.target ?? null)
+  const isPane = pane !== undefined
   const [commands, setCommands] = useState<PiCommand[]>([])
   const [atBottom, setAtBottom] = useState(true)
   const dropZone = useRef<HTMLElement>(null)
@@ -51,7 +61,8 @@ export function QuickChatApp({ api = window.piQuickChat }: { api?: QuickChatApi 
   const options = useMemo(() => context ? targetOptions(context, t) : [], [context, t])
   const selected = selectedTarget(options, state.binding)
   const matching = options.filter((item) => `${item.title} ${item.workspace} ${item.path}`.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))
-  const activeTasks = context?.runtimes.filter((item) => !item.closed && isRuntimeBusy(item.activity)) ?? []
+  // The main window shows every session's activity itself.
+  const activeTasks = pane ? [] : context?.runtimes.filter((item) => !item.closed && isRuntimeBusy(item.activity)) ?? []
   const target = useMemo<QuickChatQueryTarget | null>(() => version !== undefined
     ? { kind: 'runtime', version }
     : state.mode === 'new' && state.workspaceId ? { kind: 'draft', workspaceId: state.workspaceId } : null,
@@ -137,7 +148,7 @@ export function QuickChatApp({ api = window.piQuickChat }: { api?: QuickChatApi 
       cancel: async () => {
         if (!await controller.cancelRequest()) throw new Error(controller.getState().error ?? t('quickChat.errors.staleApproval'))
       },
-      dismissNotify: controller.dismissNotify, hideSurface: () => { void controller.hide() },
+      dismissNotify: controller.dismissNotify, hideSurface: pane ? undefined : () => { void controller.hide() },
     },
     composer: {
       scopeKey, active: state.visible, loading: state.loading || state.selecting,
@@ -147,7 +158,7 @@ export function QuickChatApp({ api = window.piQuickChat }: { api?: QuickChatApi 
       ...owner, draftVersion: state.draftVersion,
       history: state.history, historyBlocked: picker !== null,
       recordPrompt: (text) => controller.recordPrompt(text),
-      stop: () => controller.stop(), escape: 'hide', hide: () => controller.hide(),
+      stop: () => controller.stop(), escape: pane ? 'abort' : 'hide', hide: () => controller.hide(),
       searchFiles: query.searchFiles, commands: allCommands, guiCommands,
     },
     voice,
@@ -158,7 +169,13 @@ export function QuickChatApp({ api = window.piQuickChat }: { api?: QuickChatApi 
   }), [settings.showThinking, settings.singleDollarMath, state.model?.provider])
   const renderItems = useMemo(() => groupToolMessages(prepareChatMessages(transcriptMessages(state.messages, state.tools)), t, state.busy), [state.messages, state.tools, state.busy, t])
 
-  useEffect(() => { controller.start(); return () => controller.dispose() }, [controller])
+  useEffect(() => {
+    controller.start()
+    const target = initialTarget.current
+    initialTarget.current = null
+    if (target) void controller.select(target)
+    return () => controller.dispose()
+  }, [controller])
   useEffect(() => {
     let current = true
     setCommands([])
@@ -173,12 +190,14 @@ export function QuickChatApp({ api = window.piQuickChat }: { api?: QuickChatApi 
     followTail.current = true
     setAtBottom(true)
   }, [scopeKey, requestFocus])
-  useEffect(() => { if (state.visible) requestFocus() }, [state.visible, requestFocus])
+  useEffect(() => { if (state.visible && !isPane) requestFocus() }, [state.visible, isPane, requestFocus])
   useEffect(() => {
+    // A pane shares the main window: window focus belongs to the main chat.
+    if (isPane) return
     const focus = (): void => { if (!state.request && !picker && !modelPickerOpen) requestFocus() }
     window.addEventListener('focus', focus)
     return () => window.removeEventListener('focus', focus)
-  }, [state.request, picker, modelPickerOpen, requestFocus])
+  }, [isPane, state.request, picker, modelPickerOpen, requestFocus])
   useEffect(() => { if (picker === 'sessions') sessionSearch.current?.focus() }, [picker])
   useEffect(() => {
     if (settings.autoScroll && followTail.current && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight
@@ -186,8 +205,9 @@ export function QuickChatApp({ api = window.piQuickChat }: { api?: QuickChatApi 
   const themes = context?.themes
   const { theme, systemLightTheme, systemDarkTheme, uiFontFamily, fontSize, language } = settings
   const environment = context?.i18nEnvironment
+  // Theme, font and language belong to the main window's own settings flow.
   useEffect(() => {
-    if (!themes) return
+    if (!themes || isPane) return
     setUserThemes(themes)
     const themeSettings = { theme, systemLightTheme, systemDarkTheme }
     applyThemeSettings(themeSettings)
@@ -195,17 +215,18 @@ export function QuickChatApp({ api = window.piQuickChat }: { api?: QuickChatApi 
     const applySystem = (): void => { if (theme === 'system') applyThemeSettings(themeSettings) }
     media.addEventListener('change', applySystem)
     return () => media.removeEventListener('change', applySystem)
-  }, [themes, theme, systemLightTheme, systemDarkTheme])
+  }, [themes, isPane, theme, systemLightTheme, systemDarkTheme])
   useEffect(() => {
+    if (isPane) return
     applyUiFont(uiFontFamily)
     document.documentElement.style.fontSize = `${fontSize}px`
-  }, [uiFontFamily, fontSize])
+  }, [isPane, uiFontFamily, fontSize])
   useEffect(() => {
-    if (!environment) return
+    if (!environment || isPane) return
     const resolved = resolveLanguage(language, environment.systemLanguages, availableLanguages(environment.pseudoLanguageEnabled))
     void i18n.changeLanguage(resolved)
     document.documentElement.lang = resolved
-  }, [environment, language])
+  }, [environment, isPane, language])
 
   const toggleSessions = (): void => {
     setFilter(''); setHighlight(0)
@@ -221,7 +242,7 @@ export function QuickChatApp({ api = window.piQuickChat }: { api?: QuickChatApi 
     if (event.defaultPrevented || isImeComposing(event.nativeEvent)) return
     if (event.key === 'Escape' && picker) { event.preventDefault(); setPicker(null); requestFocus(); return }
     const action = quickChatKeyAction(event, settings.shortcuts, platform)
-    if (action === 'hide') { event.preventDefault(); void controller.hide() }
+    if (action === 'hide') { if (!pane) { event.preventDefault(); void controller.hide() } }
     else if (action === 'newTask') { event.preventDefault(); newTask() }
     else if (action === 'models' && !bindings.models.locked) { event.preventDefault(); setModelPickerOpen((open) => !open) }
   }
@@ -253,9 +274,15 @@ export function QuickChatApp({ api = window.piQuickChat }: { api?: QuickChatApi 
   return (
     <ChatSessionContext.Provider value={bindings}>
       <ReadOnlyChatContext.Provider value={renderView}>
-        <main ref={dropZone} className="quick-chat" onKeyDown={onKeyDown}>
-          <header className="qc-drag-region flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 text-xs">
-            <span className="shrink-0 font-semibold">{t('quickChat.title')}</span>
+        <main
+          ref={dropZone}
+          className={pane ? 'relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sm' : 'quick-chat'}
+          data-chat-scope={pane ? 'pane' : undefined}
+          aria-label={pane ? t('splitPane.label', { title: state.mode === 'new' ? t('quickChat.newTask') : selected?.title ?? t('quickChat.untitledSession') }) : undefined}
+          onKeyDown={onKeyDown}
+        >
+          <header className={clsx('flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 text-xs', !pane && 'qc-drag-region')}>
+            {!pane && <span className="shrink-0 font-semibold">{t('quickChat.title')}</span>}
             {state.mode === 'new' && <button className="qc-no-drag flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-secondary hover:bg-surface-hover" disabled={state.sending || state.selecting || state.pickingWorkspace} aria-haspopup="listbox" aria-expanded={picker === 'projects'} onClick={() => setPicker((value) => value === 'projects' ? null : 'projects')}>
               <Folder size={12} /><span className="truncate">{workspace?.name ?? t('quickChat.noProject')}</span><ChevronDown size={12} />
             </button>}
@@ -264,8 +291,13 @@ export function QuickChatApp({ api = window.piQuickChat }: { api?: QuickChatApi 
             </button>
             <div className="ml-auto flex shrink-0 items-center gap-1">
               {state.mode === 'session' && <button className="qc-no-drag rounded p-1 text-muted hover:bg-surface-hover" title={t('quickChat.newTask')} aria-label={t('quickChat.newTask')} disabled={state.sending || state.selecting} onClick={newTask}><Plus size={14} /></button>}
-              <button className="qc-no-drag rounded p-1 text-muted hover:bg-surface-hover" title={t('quickChat.openInMain')} aria-label={t('quickChat.open')} onClick={() => { void controller.openInMain() }}><ExternalLink size={14} /></button>
-              <button className="qc-no-drag rounded p-1 text-muted hover:bg-surface-hover" title={t('quickChat.hide')} aria-label={t('quickChat.hide')} onClick={() => { void controller.hide() }}><X size={14} /></button>
+              {pane ? <>
+                {state.mode === 'session' && state.binding && <button className="rounded p-1 text-muted hover:bg-surface-hover" title={t('splitPane.showInMain')} aria-label={t('splitPane.showInMain')} onClick={() => { void controller.openInMain() }}><ExternalLink size={14} /></button>}
+                <button className="rounded p-1 text-muted hover:bg-surface-hover" title={t('splitPane.close')} aria-label={t('splitPane.close')} onClick={pane.onClose}><X size={14} /></button>
+              </> : <>
+                <button className="qc-no-drag rounded p-1 text-muted hover:bg-surface-hover" title={t('quickChat.openInMain')} aria-label={t('quickChat.open')} onClick={() => { void controller.openInMain() }}><ExternalLink size={14} /></button>
+                <button className="qc-no-drag rounded p-1 text-muted hover:bg-surface-hover" title={t('quickChat.hide')} aria-label={t('quickChat.hide')} onClick={() => { void controller.hide() }}><X size={14} /></button>
+              </>}
             </div>
           </header>
           {picker && <>

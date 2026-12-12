@@ -29,7 +29,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState, useRef } from 'react'
 import { StatusPopover } from './status-popover'
-import { useContextMenu, buildOpenPathMenuItems, buildSessionContextMenu, useSessionPinActions } from './context-menu'
+import { useContextMenu, buildOpenPathMenuItems, buildSessionContextMenu, useSessionOpenBeside, useSessionPinActions } from './context-menu'
 import { SessionRowIcon, SessionUnreadDot } from './session-row-markers'
 import { SessionNameInput } from './session-name-input'
 import { orderSessionsPinnedFirst } from '../utils/session-pin-order'
@@ -137,6 +137,7 @@ export function Sidebar(): React.JSX.Element {
   const pinnedSessions = useAppStore((state) => state.pinnedSessions)
   const unreadSessions = useAppStore((state) => state.unreadSessions)
   const sessionPinActions = useSessionPinActions()
+  const sessionOpenBeside = useSessionOpenBeside()
   const archiveSession = useAppStore((state) => state.archiveSession)
   const unarchiveSession = useAppStore((state) => state.unarchiveSession)
   const deleteSession = useAppStore((state) => state.deleteSession)
@@ -306,6 +307,8 @@ export function Sidebar(): React.JSX.Element {
         onRename: isActive ? () => startSessionRename('recent') : undefined,
         onRuns: (s) => openWorkflowRunsForSession(resolveRunSessionId(s.piSessionId, s.sessionId) ?? s.sessionId),
         pin: sessionPinActions(session.sessionId),
+        // The main chat already shows the active session.
+        openBeside: isActive ? undefined : sessionOpenBeside(session),
       })
     )
   }

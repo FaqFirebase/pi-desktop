@@ -1835,6 +1835,14 @@
     "runButton": "Çalıştır",
     "selectPrompt": "SKILL.md dosyasını görmek için bir skill seçin"
   },
+  "splitPane": {
+    "add": "Bölünmüş görünüm: yanına bir sohbet aç",
+    "close": "Bölmeyi kapat",
+    "full": "Tüm bölmeler kullanımda",
+    "label": "Bölme: {{title}}",
+    "openBeside": "Yanında aç",
+    "showInMain": "Ana görünümde göster"
+  },
   "ssh": {
     "auth": "SSH kimlik doğrulaması başarısız. Hesabı kontrol edin ve anahtarı SSH aracısına yükleyin.",
     "busy": "Bu hesap için bir pencere zaten açık. Diğer klasörü o pencerede açın.",

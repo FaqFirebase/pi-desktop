@@ -1,8 +1,9 @@
 import type { Readable, Writable } from 'node:stream'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
+import { SPLIT_PANE_CALL_CHANNELS, SPLIT_PANE_UPDATE } from '../shared/split-pane'
 
 const MAX_FRAME = 64 * 1024 * 1024
-const channels = Object.values(IPC_CHANNELS)
+const channels = [...Object.values(IPC_CHANNELS), ...SPLIT_PANE_CALL_CHANNELS, SPLIT_PANE_UPDATE]
 export const remoteEvents = new Set<string>(channels.filter(name => name.startsWith('event:')))
 export const remoteCalls = new Set<string>(channels.filter(name => !remoteEvents.has(name) && name !== IPC_CHANNELS.UI_EDITOR_DIRTY_SET))
 

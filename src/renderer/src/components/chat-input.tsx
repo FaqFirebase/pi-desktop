@@ -672,6 +672,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     streaming: isStreaming,
     escape: composer.escape,
     onEscape: composer.escape === 'hide' ? () => { void composer.hide?.() } : handleAbort,
+    scope: dropZoneRef,
   })
 
   return (
