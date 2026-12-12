@@ -1801,6 +1801,14 @@
     "runButton": "运行",
     "selectPrompt": "选择一个技能以查看其 SKILL.md"
   },
+  "ssh": {
+    "connect": "通过 SSH 连接",
+    "disconnected": "SSH 已断开。请先复制未保存的修改，再从本地窗口重新连接。",
+    "failed": "请检查 SSH 主机、密钥、远程文件夹和助手安装情况。每个服务器账户仅允许一个连接。",
+    "folder": "服务器上的绝对路径",
+    "hint": "请使用已安装 Pi Desktop 助手的可信 Linux 主机。智能体、文件、Git 和终端均在该主机上运行。关闭窗口将停止远程工作。",
+    "host": "SSH 别名或用户@主机"
+  },
   "stats": {
     "heatmap": {
       "dayTooltip_other": "{{date}} — {{count}} 条消息"

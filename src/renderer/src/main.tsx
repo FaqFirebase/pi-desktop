@@ -5,6 +5,7 @@ import { i18n } from '../../shared/i18n'
 import { applyBootLanguage } from './i18n'
 import { ErrorBoundary } from './components/error-boundary'
 import { AppCrashScreen } from './components/app-crash-screen'
+import { SshSession } from './components/ssh-connect'
 import { installRendererErrorForwarding, reportRendererError, setRendererErrorSender } from './utils/renderer-error-report'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/jetbrains-mono'
@@ -41,6 +42,7 @@ void loadApp.then((Application) => {
       <I18nextProvider i18n={i18n}>
         <ErrorBoundary unhandled fallback={(error, componentStack) => <AppCrashScreen error={error} componentStack={componentStack} />}>
           <Application />
+          {!isQuickChat && window.piDesktop.ssh.host && <SshSession />}
         </ErrorBoundary>
       </I18nextProvider>
     </React.StrictMode>
