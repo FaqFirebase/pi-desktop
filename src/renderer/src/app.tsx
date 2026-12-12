@@ -194,8 +194,9 @@ export function App(): React.JSX.Element {
               </div>
               {globalWorkflowOpen && <WorkflowNavigator embedded />}
             </main>
-            {showNavigation && currentView === 'chat' && !globalWorkflowOpen && <ChatToolRail />}
             <SplitPanes hidden={currentView !== 'chat' || globalWorkflowOpen} />
+            {/* The rail stays at the window's right edge, after any split panes. */}
+            {showNavigation && currentView === 'chat' && !globalWorkflowOpen && <ChatToolRail />}
           </div>
         </div>
       </div>
