@@ -125,6 +125,18 @@ export async function run(): Promise<Array<{ name: string; error?: string }>> {
       await until(() => !p.host.querySelector('input'))
       check(p.calls.join() === 'model,model,high,focus', 'Retry must preserve the chosen effort')
     })
+    await scenario('keyboard selection follows provider groups across interleaved catalogs', async (p) => {
+      p.change({
+        list: async () => [candidate, { ...candidate, provider: 'other' }, { ...candidate, id: 'second' }],
+        select: async (model) => { p.calls.push(`${model.provider}/${model.id}`) },
+      })
+      await p.ready()
+      const rows = Array.from(p.host.querySelectorAll('[data-model-index]'))
+      check(rows.map((row) => row.getAttribute('title')).join() === 'probe/candidate,probe/second,other/candidate', 'Rows must stay together by provider')
+      p.key('ArrowDown'); await tick(); p.key('Enter')
+      await until(() => !p.host.querySelector('input'))
+      check(p.calls[0] === 'probe/second', 'Enter must choose the next visible row')
+    })
     await scenario('Escape closes the picker and returns focus without selecting a model', async (p) => {
       await p.ready()
       p.key('Escape')

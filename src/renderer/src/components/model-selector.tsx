@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import { Fragment, useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useChatSession } from '../chat-session-context'
 import { DEFAULT_AGENT_ENGINE_LABEL, agentEngineLabel } from '../../../shared/agent-engine-label'
@@ -113,10 +113,17 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
     return () => document.removeEventListener('mousedown', handleClick)
   }, [isOpen, close])
 
-  const filteredModels = useMemo(
-    () => filterModels(sortModelsByRecency(models, recency), query),
-    [models, recency, query],
-  )
+  // First hit orders each provider; arrow keys follow the same order as the rows.
+  const { filteredModels, groups } = useMemo(() => {
+    const matches = sortModelsByRecency(filterModels(models, query), recency)
+    const groups = new Map<string, ModelInfo[]>()
+    for (const model of matches) {
+      const group = groups.get(model.provider)
+      if (group) group.push(model)
+      else groups.set(model.provider, [model])
+    }
+    return { filteredModels: Array.from(groups.values()).flat(), groups }
+  }, [models, recency, query])
 
   // The first match is preselected, so Enter picks it right after typing.
   useEffect(() => setHighlighted(0), [query, models])
@@ -125,7 +132,8 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
     listRef.current
       ?.querySelector<HTMLElement>(`[data-model-index="${highlighted}"]`)
       ?.scrollIntoView({ block: 'nearest' })
-  }, [highlighted])
+    if (highlighted === 0 && listRef.current) listRef.current.scrollTop = 0
+  }, [highlighted, filteredModels])
 
   const highlightedModel = filteredModels[highlighted]
   const draftFor = (model: ModelInfo | undefined): string | undefined =>
@@ -221,19 +229,18 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
       </button>
 
       {isOpen && (
-        <div className="absolute bottom-full right-0 z-50 mb-1 w-72 rounded-lg border border-border-strong bg-surface py-1 shadow-xl shadow-black/40 animate-fade-in">
+        <div className="absolute bottom-full right-0 z-50 mb-2 flex max-h-[65vh] w-[min(22rem,70vw)] flex-col overflow-hidden rounded-xl border border-border-strong bg-surface shadow-xl shadow-black/40 animate-fade-in">
           {selectedId && (
-            <div className="border-b border-border px-3 py-2">
-              <div className="text-xs text-muted">{t('models.selector.current')}</div>
-              <div className="text-sm font-medium text-primary">{fallbackLabel}</div>
-              <div className="mt-0.5 text-xs text-dim">
-                {selectedProvider} · {selectedId}
-              </div>
+            <div className="flex items-center gap-2 bg-card px-3 py-2 text-xs" title={fallbackLabel}>
+              <Check size={14} className="shrink-0 text-success" />
+              <span className="sr-only">{t('models.selector.current')}</span>
+              <span className="min-w-0 flex-1 truncate font-medium text-primary">{fallbackLabel}</span>
+              <span className="max-w-[40%] truncate text-muted">{selectedProvider}</span>
             </div>
           )}
 
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-            <Search size={12} className="shrink-0 text-dim" />
+            <Search size={15} className="shrink-0 text-muted" />
             <input
               ref={searchRef}
               type="text"
@@ -245,7 +252,7 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
             />
           </div>
           {highlightedModel && (
-            <div className="flex items-center gap-1 border-b border-border px-3 py-2 text-xs text-muted" aria-live="polite">
+            <div className="order-last flex items-center gap-1 border-t border-border bg-card px-3 py-2 text-xs text-muted" aria-live="polite">
               <span className="min-w-0 flex-1 truncate">
                 {t('thinking.effortWithLevel', { level: displayedEffort })}
               </span>
@@ -253,7 +260,7 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
               <ArrowRight size={12} aria-hidden="true" />
             </div>
           )}
-          <div ref={listRef} className="max-h-56 overflow-y-auto py-1">
+          <div ref={listRef} className="min-h-0 max-h-80 overflow-y-auto overscroll-contain p-1">
             {actionError && (
               <div role="alert" className="px-3 py-2 text-xs text-error">{t('store.messages.error', { detail: actionError })}</div>
             )}
@@ -273,26 +280,35 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
               const selected =
                 selectedId === model.id && selectedProvider === model.provider
               return (
-                <button
-                  key={`${model.provider}/${model.id}`}
-                  type="button"
-                  data-model-index={index}
-                  onMouseEnter={() => setHighlighted(index)}
-                  onClick={() => void handleSelect(model)}
-                  disabled={loading || selecting || binding.locked}
-                  className={clsx(
-                    'flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-surface-hover transition-colors',
-                    index === highlighted ? 'bg-surface-hover' : selected && 'bg-card'
-                  )}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-primary">{model.name}</div>
-                    <div className="truncate text-xs text-dim">
-                      {model.provider} · {model.id}
+                <Fragment key={`${model.provider}/${model.id}`}>
+                  {filteredModels[index - 1]?.provider !== model.provider && (
+                    <div className="flex items-center gap-2 px-2 pb-1 pt-2 text-xs font-medium text-muted">
+                      <span className="truncate">{model.provider}</span>
+                      <span className="text-dim tabular-nums">{groups.get(model.provider)?.length}</span>
+                      <span className="h-px flex-1 bg-border" />
                     </div>
-                  </div>
-                  {selected && <Check size={12} className="shrink-0 text-success" />}
-                </button>
+                  )}
+                  <button
+                    type="button"
+                    data-model-index={index}
+                    title={`${model.provider}/${model.id}`}
+                    aria-label={`${model.provider} · ${model.name} · ${model.id}`}
+                    aria-pressed={selected}
+                    onMouseMove={() => setHighlighted(index)}
+                    onClick={() => void handleSelect(model)}
+                    disabled={loading || selecting || binding.locked}
+                    className={clsx(
+                      'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors',
+                      index === highlighted ? 'bg-surface-hover' : selected && 'bg-card'
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 truncate text-primary">{model.name}</span>
+                    {model.name !== model.id && (
+                      <span className="max-w-[45%] truncate font-mono text-[11px] text-dim">{model.id}</span>
+                    )}
+                    {selected && <Check size={14} className="shrink-0 text-success" />}
+                  </button>
+                </Fragment>
               )
             })}
           </div>
