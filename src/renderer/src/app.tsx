@@ -42,6 +42,7 @@ export function App(): React.JSX.Element {
 
   const currentView = useAppStore((state) => state.currentView)
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+  const focusMode = useAppStore((state) => state.focusMode)
   const toggleSidebar = useAppStore((state) => state.toggleSidebar)
   const updateInfo = useAppStore((state) => state.updateInfo)
   const updateDismissed = useAppStore((state) => state.updateDismissed)
@@ -101,6 +102,7 @@ export function App(): React.JSX.Element {
   // empty-chat center prompt is the "minimal" launch surface when not opening Home.
   const isHome = currentView === 'home'
   const showChrome = !isHome
+  const showNavigation = showChrome && !focusMode
   const showUpdateBanner = !!updateInfo?.updateAvailable && !updateDismissed
   const globalWorkflowOpen =
     showChrome && workflowPanelOpen && !workflowPanelFilter && workflowPanelWorkspaceId === null
@@ -164,7 +166,7 @@ export function App(): React.JSX.Element {
         </button>
       )}
       <div className="flex flex-1 overflow-hidden">
-        {sidebarOpen && showChrome && <Sidebar />}
+        {sidebarOpen && showNavigation && <Sidebar />}
 
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           {showChrome && <WorkspaceTabs />}
@@ -191,7 +193,7 @@ export function App(): React.JSX.Element {
               </div>
               {globalWorkflowOpen && <WorkflowNavigator embedded />}
             </main>
-            {currentView === 'chat' && !globalWorkflowOpen && <ChatToolRail />}
+            {showNavigation && currentView === 'chat' && !globalWorkflowOpen && <ChatToolRail />}
           </div>
         </div>
       </div>
