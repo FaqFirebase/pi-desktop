@@ -104,7 +104,10 @@ import type {
 import type { ThemeFile } from '../shared/theme/theme-file'
 import type { SubagentListResult, SubagentTranscriptRef, SubagentTranscriptResult } from '../shared/subagent-task'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
-import { SSH_ARGUMENT, SSH_CONNECT, SSH_DISCONNECTED, type SshTarget } from '../shared/ssh'
+import {
+  SSH_ALIASES, SSH_ARGUMENT, SSH_CONNECT, SSH_DISCONNECTED, SSH_INSPECT, SSH_INSTALL,
+  type SshTarget, type SshProblem, type SshInspection,
+} from '../shared/ssh'
 import type { QuickChatShortcutStatus } from '../shared/quick-chat'
 import type { BrowserPaneGuestEvent } from '../shared/browser-pane'
 import type { ChatImportListing, ChatImportListRequest, ChatImportProgress, ChatImportRequest, ChatImportResult } from '../shared/chat-import'
@@ -121,7 +124,10 @@ ipcRenderer.on('menu:settings', () => {
 interface PiDesktopAPI {
   ssh: {
     host: string | null
-    connect(target: SshTarget): Promise<void>
+    aliases(): Promise<string[]>
+    inspect(host: string): Promise<SshInspection>
+    install(host: string): Promise<SshProblem | 'cancelled' | null>
+    connect(target: SshTarget): Promise<SshProblem | null>
     onDisconnect(callback: () => void): () => void
     setPathPicker(picker: (title?: string) => Promise<string | null>): void
   }
@@ -547,6 +553,9 @@ if (sshHost) ipcRenderer.on(SSH_DISCONNECTED, () => { disconnected = true })
 const api: PiDesktopAPI = {
   ssh: {
     host: sshHost,
+    aliases: () => ipcRenderer.invoke(SSH_ALIASES),
+    inspect: host => ipcRenderer.invoke(SSH_INSPECT, host),
+    install: host => ipcRenderer.invoke(SSH_INSTALL, host),
     connect: target => ipcRenderer.invoke(SSH_CONNECT, target),
     onDisconnect(callback) {
       if (disconnected) callback()

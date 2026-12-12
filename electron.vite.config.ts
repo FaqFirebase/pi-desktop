@@ -1,4 +1,5 @@
 import { resolve, basename } from 'path'
+import { execFileSync } from 'node:child_process'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -89,7 +90,12 @@ function voiceWasmPlugin(): Plugin {
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()],
+    plugins: [externalizeDepsPlugin(), {
+      name: 'pi-ssh-helper',
+      buildStart() {
+        execFileSync(process.execPath, ['scripts/build-ssh-server.mjs'], { cwd: __dirname, stdio: 'inherit' })
+      },
+    }],
     build: {
       rollupOptions: {
         input: {

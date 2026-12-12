@@ -1,10 +1,36 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
-import { isSshTarget } from '../shared/ssh'
+import { isSshTarget, normalizeSshHost } from '../shared/ssh'
+import { sshAliases, sshProblem } from './ssh-setup'
 import { IPC_CHANNELS as C, type Workspace } from '../shared/ipc-contracts'
 import { readFrames, remoteCalls, remoteEvents } from './ssh-wire'
 import { sshArgs, SshClient } from './ssh-client'
+
+test('the host picker lists literal aliases, not connection details or wildcard rules', () => {
+  const names = sshAliases(`
+    Host * !internal
+    HostName real.example.test
+    Host test-server test-lan # comment
+      User dev
+    host = "test-linux" TEST-LAN
+    Host *.test test-?
+    Match host other
+  `)
+  assert.deepEqual(names, ['test-lan', 'test-linux', 'test-server'])
+  assert.equal(normalizeSshHost(' ssh test-server '), 'test-server')
+  assert.equal(normalizeSshHost('SSH.EXE dev@my-server'), 'dev@my-server')
+  assert.equal(normalizeSshHost('ssh-host'), 'ssh-host')
+  assert.throws(() => sshArgs({ host: normalizeSshHost('ssh my-server uptime'), folder: '/' }))
+})
+
+test('the setup dialog distinguishes trust, authentication, network and runtime failures', () => {
+  assert.equal(sshProblem('Host key verification failed.', 255, false), 'trust')
+  assert.equal(sshProblem('Permission denied (publickey).', 255, false), 'auth')
+  assert.equal(sshProblem('Could not resolve hostname', 255, false), 'network')
+  assert.equal(sshProblem('', 70, false), 'runtime')
+  assert.equal(sshProblem('Permission denied', 1, true), 'setup')
+})
 
 test('SSH passes the host as one argument and never a workspace path to the shell', () => {
   const target = { host: 'dev@server-1', folder: '/home/dev/project with $ and quotes\'' }

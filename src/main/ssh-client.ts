@@ -1,14 +1,20 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { isSshTarget, SSH_PROTOCOL, type SshTarget } from '../shared/ssh'
+import { isSshHost, isSshTarget, SSH_PROTOCOL, type SshTarget } from '../shared/ssh'
 import { readFrames, remoteEvents, sendFrame } from './ssh-wire'
 
 // No shell interpolation of user input. The folder travels only inside the protocol.
-export const SSH_COMMAND = 'export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"; cd "$HOME/.local/share/pi-desktop-ssh" && exec flock -n -F .session.lock node server.cjs'
+export const SSH_PATH = 'export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"; '
+export const SSH_COMMAND = SSH_PATH + 'cd "$HOME/.local/share/pi-desktop-ssh" && exec flock -n -E 73 -F .session.lock node server.cjs'
 
 export function sshArgs(target: SshTarget): string[] {
   if (!isSshTarget(target)) throw new Error('Invalid SSH host or directory')
+  return sshCommandArgs(target.host, SSH_COMMAND)
+}
+
+export function sshCommandArgs(host: string, command: string): string[] {
+  if (!isSshHost(host)) throw new Error('Invalid SSH host')
   return ['-T', '-a', '-x', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ClearAllForwardings=yes',
-    '-o', 'ConnectTimeout=12', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '--', target.host, SSH_COMMAND]
+    '-o', 'ConnectTimeout=12', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '--', host, command]
 }
 
 interface Pending {
@@ -28,7 +34,7 @@ export class SshClient {
     child.stderr.resume()
     child.once('error', error => this.close(error))
     child.stdin.once('error', error => this.close(error))
-    child.once('exit', code => this.close(new Error(`SSH exited (${code})`)))
+    child.once('close', code => this.close(new Error(code === 73 ? 'busy' : `SSH exited (${code})`)))
     void readFrames(child.stdout, frame => {
       if (typeof frame.event === 'string' && remoteEvents.has(frame.event)) {
         onEvent(frame.event, frame.data)
@@ -40,7 +46,7 @@ export class SshClient {
       this.pending.delete(id)
       if (typeof frame.error === 'string') request.reject(new Error(frame.error))
       else request.resolve(frame.result)
-    }).then(() => this.close(), () => this.close(new Error('Invalid SSH stream')))
+    }).catch(() => this.close(new Error('Invalid SSH stream')))
   }
 
   async start(folder: string): Promise<void> {

@@ -36,6 +36,7 @@ import { RENDERER_LOG_SCOPE } from './renderer-error-log'
 import { PI_DESKTOP_PRODUCT_NAME } from '../shared/product-name'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
 import { registerSshWindows } from './ssh-window'
+import { registerWindowZoom } from './window-zoom'
 import { VOICE_PROTOCOL_SCHEME, handleVoiceProtocolRequest } from './voice-protocol'
 import { getVoiceModelsDir } from './voice-model-store'
 import { applyVoiceGpuSwitches, readVoiceDeviceSync } from './voice-gpu-switches'
@@ -343,6 +344,7 @@ function createMainWindow(): BrowserWindow {
   // only the visible bar is hidden. autoHideMenuBar is left off so Alt won't
   // reveal it.
   window.setMenuBarVisibility(false)
+  registerWindowZoom(window.webContents)
 
   // The renderer's <title> replaces the window title; keep the instance label.
   if (windowHints.titleLabel) {

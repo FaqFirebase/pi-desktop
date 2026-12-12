@@ -2,6 +2,7 @@ import { BrowserWindow, screen } from 'electron'
 import { join } from 'path'
 import { isTrustedRendererUrl, RENDERER_INDEX_PATH, RENDERER_INDEX_URL } from './renderer-origin'
 import { WINDOW_BACKGROUND_COLOR } from './window-appearance'
+import { registerWindowZoom } from './window-zoom'
 import {
   adaptiveQuickChatSize,
   clampQuickChatBounds,
@@ -167,6 +168,7 @@ function createQuickChatWindow(): void {
   })
   quickChatWindow = window
   window.setMenuBarVisibility(false)
+  registerWindowZoom(window.webContents)
 
   let reportedVisible = false
   window.on('show', () => {

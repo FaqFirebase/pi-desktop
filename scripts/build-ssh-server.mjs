@@ -1,5 +1,6 @@
 // Run on the development PC. Only node-pty must be installed for the server's ABI.
 import { build } from 'esbuild'
+import { execFileSync } from 'node:child_process'
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
@@ -18,12 +19,17 @@ await writeFile(`${dir}/package.json`, JSON.stringify(manifest))
 const locked = { '': manifest }
 for (const key of ['node_modules/node-pty', 'node_modules/node-addon-api']) locked[key] = packages[key]
 await writeFile(`${dir}/package-lock.json`, JSON.stringify({ name: manifest.name, version, lockfileVersion: 3, packages: locked }))
+const files = ['server.cjs', 'package.json', 'package-lock.json']
 await mkdir(`${dir}/resources`, { recursive: true })
 for (const file of await readdir('resources')) {
-  if (file.endsWith('.ts') && !file.endsWith('.test.ts')) await copyFile(`resources/${file}`, `${dir}/resources/${file}`)
+  if (!file.endsWith('.ts') || file.endsWith('.test.ts')) continue
+  files.push(`resources/${file}`)
+  await copyFile(`resources/${file}`, `${dir}/resources/${file}`)
 }
 for (const locale of await readdir('resources/locales')) {
   const folder = `resources/locales/${locale}`
   await mkdir(`${dir}/${folder}`, { recursive: true })
+  files.push(`${folder}/translation.json`)
   await copyFile(`${folder}/translation.json`, `${dir}/${folder}/translation.json`)
 }
+execFileSync('tar', ['-czf', 'helper.tar.gz', ...files], { cwd: dir })

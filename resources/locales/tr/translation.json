@@ -1836,12 +1836,23 @@
     "selectPrompt": "SKILL.md dosyasını görmek için bir skill seçin"
   },
   "ssh": {
+    "auth": "SSH kimlik doğrulaması başarısız. Hesabı kontrol edin ve anahtarı SSH aracısına yükleyin.",
+    "busy": "Bu hesap için bir pencere zaten açık. Diğer klasörü o pencerede açın.",
     "connect": "SSH ile bağlan",
     "disconnected": "SSH bağlantısı kesildi. Yerel pencereden yeniden bağlanmadan önce kaydedilmemiş değişiklikleri kopyalayın.",
-    "failed": "SSH sunucusunu, anahtarı, uzak klasörü ve yardımcı programı kontrol edin. Sunucu hesabı başına yalnızca bir bağlantı açılabilir.",
+    "failed": "Uzak oturum başlatılamadı. Yardımcı programı ve uzak kabuğu kontrol edin.",
     "folder": "Sunucudaki mutlak yol",
-    "hint": "Pi Desktop yardımcısı kurulu güvenilir bir Linux sunucusu kullanın. Ajan, dosyalar, Git ve terminal orada çalışır. Pencereyi kapatmak uzak çalışmayı durdurur.",
-    "host": "SSH takma adı veya kullanıcı@sunucu"
+    "hint": "SSH yapılandırmasından güvenilir bir sunucu seçin veya adres girin. ssh ve ardından takma adı yapıştırabilirsiniz.",
+    "host": "SSH takma adı veya kullanıcı@sunucu",
+    "installConnect": "Kur ve bağlan",
+    "installDetail": "npm, yardımcı programı ve node-pty paketini ~/.local/share/pi-desktop-ssh altına kurar. Bağlantı noktası açılmaz.",
+    "installPrompt": "Pi Desktop yardımcısı {{host}} üzerine kurulsun mu?",
+    "invalidFolder": "Uzak klasör yok veya erişilemiyor.",
+    "network": "Sunucuya ulaşılamıyor. Takma adı, ağı ve OpenSSH kurulumunu kontrol edin.",
+    "runtime": "Sunucuda Linux, Node.js 22+ ve flock gerekir. Kurulum için npm ve tar da gerekir.",
+    "setup": "Kurulum başarısız. Derleyiciyi, npm erişimini ve yardımcı program dizinini kontrol edin.",
+    "test": "Bağlantıyı sına",
+    "trust": "SSH sunucu anahtarı bilinmiyor veya değişmiş. Önce terminalde parmak izini doğrulayın."
   },
   "stats": {
     "heatmap": {
