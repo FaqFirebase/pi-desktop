@@ -1835,6 +1835,14 @@
     "runButton": "Çalıştır",
     "selectPrompt": "SKILL.md dosyasını görmek için bir skill seçin"
   },
+  "ssh": {
+    "connect": "SSH ile bağlan",
+    "disconnected": "SSH bağlantısı kesildi. Yerel pencereden yeniden bağlanmadan önce kaydedilmemiş değişiklikleri kopyalayın.",
+    "failed": "SSH sunucusunu, anahtarı, uzak klasörü ve yardımcı programı kontrol edin. Sunucu hesabı başına yalnızca bir bağlantı açılabilir.",
+    "folder": "Sunucudaki mutlak yol",
+    "hint": "Pi Desktop yardımcısı kurulu güvenilir bir Linux sunucusu kullanın. Ajan, dosyalar, Git ve terminal orada çalışır. Pencereyi kapatmak uzak çalışmayı durdurur.",
+    "host": "SSH takma adı veya kullanıcı@sunucu"
+  },
   "stats": {
     "heatmap": {
       "dayTooltip_one": "{{date}} — {{count}} mesaj",
@@ -2407,6 +2415,13 @@
       "stepResultLabel": "Adım sonucu",
       "subtitle": "{{phase}} · {{source}}"
     }
+  },
+  "workspaceLayout": {
+    "exitFocusMode": "Odak modundan çık",
+    "focusMode": "Odak modu",
+    "layout": "Düzen",
+    "projectTabs": "Proje sekmeleri",
+    "sessionTabs": "Oturum sekmeleri"
   },
   "workspaceTabs": {
     "closeSessionTab": "Oturum sekmesini kapat",

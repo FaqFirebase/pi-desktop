@@ -51,6 +51,9 @@ export async function runAppShortcut(action: CommandShortcutAction): Promise<voi
     case 'sidebar':
       state.toggleSidebar()
       return
+    case 'focusMode':
+      if (state.currentView !== 'home') state.toggleLayout('focusMode')
+      return
     case 'terminal':
     case 'review': {
       const toggle = action === 'terminal' ? state.toggleTerminal : state.toggleReview

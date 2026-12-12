@@ -104,6 +104,7 @@ import type {
 import type { ThemeFile } from '../shared/theme/theme-file'
 import type { SubagentListResult, SubagentTranscriptRef, SubagentTranscriptResult } from '../shared/subagent-task'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
+import { SSH_ARGUMENT, SSH_CONNECT, SSH_DISCONNECTED, type SshTarget } from '../shared/ssh'
 import type { QuickChatShortcutStatus } from '../shared/quick-chat'
 import type { BrowserPaneGuestEvent } from '../shared/browser-pane'
 import type { ChatImportListing, ChatImportListRequest, ChatImportProgress, ChatImportRequest, ChatImportResult } from '../shared/chat-import'
@@ -118,6 +119,12 @@ ipcRenderer.on('menu:settings', () => {
 // ─── Type Definitions for the Exposed API ────────────────────────────────────
 
 interface PiDesktopAPI {
+  ssh: {
+    host: string | null
+    connect(target: SshTarget): Promise<void>
+    onDisconnect(callback: () => void): () => void
+    setPathPicker(picker: (title?: string) => Promise<string | null>): void
+  }
   // Pi process lifecycle
   pi: {
     start(options?: PiStartOptions): Promise<PiStatus>
@@ -532,7 +539,23 @@ interface PiDesktopAPI {
 
 // ─── Implementation ──────────────────────────────────────────────────────────
 
+const sshHost = process.argv.find(arg => arg.startsWith(SSH_ARGUMENT))?.slice(SSH_ARGUMENT.length) || null
+let pickRemotePath: (title?: string) => Promise<string | null>
+let disconnected = false
+if (sshHost) ipcRenderer.on(SSH_DISCONNECTED, () => { disconnected = true })
+
 const api: PiDesktopAPI = {
+  ssh: {
+    host: sshHost,
+    connect: target => ipcRenderer.invoke(SSH_CONNECT, target),
+    onDisconnect(callback) {
+      if (disconnected) callback()
+      const notify = (): void => callback()
+      ipcRenderer.on(SSH_DISCONNECTED, notify)
+      return () => ipcRenderer.removeListener(SSH_DISCONNECTED, notify)
+    },
+    setPathPicker: picker => { pickRemotePath = picker },
+  },
   pi: {
     start: (options?: PiStartOptions) => ipcRenderer.invoke(IPC_CHANNELS.PI_START, options),
     stop: () => ipcRenderer.invoke(IPC_CHANNELS.PI_STOP),
@@ -797,10 +820,14 @@ const api: PiDesktopAPI = {
   },
 
   system: {
-    openDialog: (options) => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_DIALOG, options),
-    openAttachmentDialog: (options) => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_ATTACHMENT_DIALOG, options),
+    openDialog: (options) => sshHost ? pickRemotePath(options?.title) : ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_DIALOG, options),
+    openAttachmentDialog: async (options) => {
+      if (!sshHost) return ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_ATTACHMENT_DIALOG, options)
+      const path = await pickRemotePath(options?.title)
+      return path ? [path] : []
+    },
     getPath: (name) => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_GET_PATH, name),
-    getPathForFile: (file) => webUtils.getPathForFile(file),
+    getPathForFile: (file) => sshHost ? '' : webUtils.getPathForFile(file),
     pathKind: (path) => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_PATH_KIND, path),
     // Sandboxed preload still has a process polyfill with platform.
     platform: process.platform,
