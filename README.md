@@ -250,6 +250,8 @@ Launching again with the same folder brings that window to the front. Only one w
 
 ## Keyboard shortcuts
 
+Use the layout menu in the status bar to hide the sidebar, project tabs or session tabs independently. These choices survive a restart. **Focus mode** (`Ctrl/Cmd+Shift+B` by default) hides navigation temporarily. Use the same shortcut or the status bar to restore your layout without closing projects or stopping sessions.
+
 You can change the app shortcuts in **Settings > Keyboard shortcuts**, or turn any of them off. `Mod` is `Cmd` on macOS and `Ctrl` elsewhere. A shortcut is `Cmd` or `Ctrl` with a letter, number, punctuation key, `Space`, or `F1`–`F12`. Your system may keep some of them for itself, such as `Cmd+Space` (Spotlight) on macOS or `Ctrl+Space` (input language switch) on some desktops; the app never sees those. The defaults:
 
 | Shortcut | What it does |

@@ -2408,6 +2408,13 @@
       "subtitle": "{{phase}} · {{source}}"
     }
   },
+  "workspaceLayout": {
+    "exitFocusMode": "Exit focus mode",
+    "focusMode": "Focus mode",
+    "layout": "Layout",
+    "projectTabs": "Project tabs",
+    "sessionTabs": "Session tabs"
+  },
   "workspaceTabs": {
     "closeSessionTab": "Close session tab",
     "closeTabAriaLabel": "Close {{name}}",

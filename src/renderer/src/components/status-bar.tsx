@@ -9,6 +9,7 @@ import {
 import { agentEngineLabel } from '../../../shared/agent-engine-label'
 import { clsx } from 'clsx'
 import { ProjectBranchSelector } from './project-branch-selector'
+import { FocusModeControls } from './focus-mode-controls'
 import { statusBarStatuses } from '../utils/extension-status-line'
 import {
   PanelLeft,
@@ -55,7 +56,7 @@ export function StatusBar(): React.JSX.Element {
   const isStreaming = useAppStore((state) => state.isStreaming)
   const pendingSteering = useAppStore((state) => state.pendingSteering)
   const pendingFollowUp = useAppStore((state) => state.pendingFollowUp)
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+  const sidebarOpen = useAppStore((state) => !state.focusMode && state.sidebarOpen)
   const toggleSidebar = useAppStore((state) => state.toggleSidebar)
   const toggleTerminal = useAppStore((state) => state.toggleTerminal)
   const terminalOpen = useAppStore((state) => state.terminalOpen)
@@ -80,7 +81,19 @@ export function StatusBar(): React.JSX.Element {
   )
 
   return (
-    <div className="flex h-7 items-center justify-between border-t border-border bg-app px-3 text-xs">
+    <div className="flex h-7 shrink-0 items-center justify-between border-t border-border bg-app px-3 text-xs">
+      <FocusModeControls />
+      {!sidebarOpen && (
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          className="me-2 flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted transition-colors hover:bg-surface-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-focus"
+          title={t('common.showSidebar')}
+          aria-label={t('common.showSidebar')}
+        >
+          <PanelLeft size={14} aria-hidden="true" />
+        </button>
+      )}
       {/* Left section */}
       <div className="flex items-center gap-3">
         {/* Pi Status */}
@@ -212,17 +225,6 @@ export function StatusBar(): React.JSX.Element {
             <DollarSign size={10} />
             <span>${sessionStats.cost.toFixed(2)}</span>
           </div>
-        )}
-
-        {!sidebarOpen && (
-          <button
-            onClick={toggleSidebar}
-            className="rounded p-0.5 text-dim hover:text-secondary transition-colors"
-            title={t('common.showSidebar')}
-            aria-label={t('common.showSidebar')}
-          >
-            <PanelLeft size={12} />
-          </button>
         )}
 
         {/* Toggle terminal */}

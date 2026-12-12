@@ -2337,6 +2337,13 @@
       "subtitle": "{{phase}} · {{source}}"
     }
   },
+  "workspaceLayout": {
+    "exitFocusMode": "退出专注模式",
+    "focusMode": "专注模式",
+    "layout": "布局",
+    "projectTabs": "项目标签页",
+    "sessionTabs": "会话标签页"
+  },
   "workspaceTabs": {
     "closeSessionTab": "关闭会话标签页",
     "closeTabAriaLabel": "关闭 {{name}}",

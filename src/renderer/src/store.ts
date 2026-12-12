@@ -12,6 +12,7 @@ import { withEditorTerminal, withoutEditorTerminal } from './editor-terminal-sta
 import type { TerminalSlot } from '../../shared/terminal-slot'
 import type { ExtensionStatuses } from '../../shared/extension-status'
 import { hiddenTabsAfterActivation, moveProjectTab, projectTabs, readHiddenProjectTabs, readProjectTabOrder, rememberHiddenProjectTabs, rememberProjectTabOrder } from './utils/tab-navigation'
+import { readWorkspaceLayout, toggleWorkspaceLayout, type WorkspaceLayout } from './utils/focus-mode'
 import type { DisplayAttachment, DisplayMessage } from './message-parsing'
 import { appendPromptHistory, applyChatStreamUpdate, applyChatToolExecution, chatEventNotice, parseChatMessage, retainChatMessageIdentity, turnErrorText, type ChatToolCall } from './chat-session-state'
 import { isStoppedAnswer } from '../../shared/stopped-answer'
@@ -349,7 +350,7 @@ function sessionNamePatch(
  */
 export type LinkedTaskDialogView = { view: 'start'; setId?: string } | { view: 'edit'; setId: string | null }
 
-interface AppState {
+interface AppState extends WorkspaceLayout {
   // Pi process
   piStatus: PiProcessStatus
   /** Non-null only while piStatus is 'starting'. */
@@ -411,7 +412,6 @@ interface AppState {
   // in the chat workspace. Lifted into the store so it survives navigating
   // away from chat (e.g. into Settings) and back.
   chatSidePanel: ChatSidePanel | null
-  sidebarOpen: boolean
   terminalOpen: boolean
   // Workspaces with a terminal editor in their editor slot, and the slot each
   // workspace's terminal panel shows (see editor-terminal-state.ts).
@@ -691,6 +691,7 @@ interface AppActions {
   // that hides the preview asks).
   setChatSidePanel: (panel: ChatSidePanel | null) => Promise<boolean>
   toggleSidebar: () => void
+  toggleLayout: (item: keyof WorkspaceLayout) => void
   toggleTerminal: () => void
   // Show the editor slot of a workspace's terminal panel in the chat view.
   showEditorTerminal: (workspaceId: string) => void
@@ -1575,7 +1576,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   workflowPanelWorkspaceId: null,
   chatScrollBottomNonce: 0,
   chatSidePanel: null,
-  sidebarOpen: true,
+  ...readWorkspaceLayout(),
   terminalOpen: false,
   editorTerminalWorkspaces: [],
   shownTerminalSlot: {},
@@ -2840,7 +2841,8 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     return true
   },
 
-  toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
+  toggleSidebar: () => get().toggleLayout('sidebarOpen'),
+  toggleLayout: (item) => set((state) => toggleWorkspaceLayout(state, item)),
 
   toggleTerminal: () => set((state) => ({ terminalOpen: !state.terminalOpen })),
 

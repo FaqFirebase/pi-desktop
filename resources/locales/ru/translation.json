@@ -2550,6 +2550,13 @@
       "subtitle": "{{phase}} · {{source}}"
     }
   },
+  "workspaceLayout": {
+    "exitFocusMode": "Выйти из режима фокусировки",
+    "focusMode": "Режим фокусировки",
+    "layout": "Вид",
+    "projectTabs": "Вкладки проектов",
+    "sessionTabs": "Вкладки сессий"
+  },
   "workspaceTabs": {
     "closeSessionTab": "Закрыть вкладку сессии",
     "closeTabAriaLabel": "Закрыть {{name}}",

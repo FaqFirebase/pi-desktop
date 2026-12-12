@@ -2408,6 +2408,13 @@
       "subtitle": "{{phase}} · {{source}}"
     }
   },
+  "workspaceLayout": {
+    "exitFocusMode": "Odak modundan çık",
+    "focusMode": "Odak modu",
+    "layout": "Düzen",
+    "projectTabs": "Proje sekmeleri",
+    "sessionTabs": "Oturum sekmeleri"
+  },
   "workspaceTabs": {
     "closeSessionTab": "Oturum sekmesini kapat",
     "closeTabAriaLabel": "Kapat: {{name}}",
