@@ -40,6 +40,7 @@ import { VOICE_PROTOCOL_SCHEME, handleVoiceProtocolRequest } from './voice-proto
 import { getVoiceModelsDir } from './voice-model-store'
 import { applyVoiceGpuSwitches, readVoiceDeviceSync } from './voice-gpu-switches'
 import { applyOmpLaunchArgs, getSettingsPath, onUnreadableSettings } from './ipc/settings'
+import { setRoleDefaults } from './agent-roles'
 import { isAppWindowSender, restrictIpcToAppWindows } from './ipc-sender-guard'
 import { disableCwdExecutableSearch } from './windows-exe-search'
 import { WINDOW_BACKGROUND_COLOR } from './window-appearance'
@@ -673,6 +674,7 @@ app.whenReady().then(async () => {
   // The agent runs under the profile OMP_PROFILE or a `--profile` in the
   // default args selects, and the app reads that profile's files.
   applyOmpLaunchArgs(settings.defaultArgs)
+  setRoleDefaults(settings.ompModelRoles)
 
   // Before the menu, window, and tray exist, so they are built in the saved language.
   applyLanguageSetting(settings.language)

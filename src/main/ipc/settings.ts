@@ -14,6 +14,7 @@ import { normalizeStoredSettings } from '../../shared/app-settings'
 import { applyLanguageSetting, getI18nEnvironment, isPseudoLanguageEnabled } from '../i18n'
 import { applyRunOnStartup, runOnStartupAvailable } from '../startup-launch'
 import { setOmpLaunchArgs } from '../omp-paths'
+import { setRoleDefaults } from '../agent-roles'
 import { setTrayEnabled } from '../tray-manager'
 import { applyKeepAwakeMode } from '../keep-awake-service'
 import { readFile } from 'fs/promises'
@@ -171,6 +172,7 @@ export function registerSettingsHandlers(ctx: IpcContext): void {
     if ('defaultArgs' in settings) {
       applyOmpLaunchArgs(updated.defaultArgs)
     }
+    if ('ompModelRoles' in settings) setRoleDefaults(updated.ompModelRoles)
     if ('language' in settings) {
       applyLanguageSetting(updated.language)
     }

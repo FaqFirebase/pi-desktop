@@ -100,9 +100,12 @@ import type {
   GitConveyorPullRequestOptions,
   GitConveyorPullRequestResult,
   I18nEnvironment,
+  ModelInfo,
 } from '../shared/ipc-contracts'
 import type { ThemeFile } from '../shared/theme/theme-file'
 import type { SubagentListResult, SubagentTranscriptRef, SubagentTranscriptResult } from '../shared/subagent-task'
+import type { AgentMonitor, AgentChange } from '../shared/agent-monitor'
+import type { RoleSelectors } from '../shared/agent-roles'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
 import { SSH_ARGUMENT, SSH_CONNECT, SSH_DISCONNECTED, type SshTarget } from '../shared/ssh'
 import type { QuickChatShortcutStatus } from '../shared/quick-chat'
@@ -462,7 +465,13 @@ interface PiDesktopAPI {
 
   // Subagent panel: OMP subagent list and per-subagent transcripts
   subagents: {
-    /** Both calls answer only while `runtimeId` is the active session runtime. */
+    /** These calls are scoped to the active session runtime. */
+    monitor(runtimeId: string, refresh: boolean): Promise<AgentMonitor | null>
+    changeRole(runtimeId: string, change: AgentChange): Promise<boolean>
+    /** Smol/Slow/Advisor as OMP's own config.yml assigns them; read only. */
+    roleDefaults(): Promise<RoleSelectors>
+    /** OMP's model catalog, even with no chat or project open. */
+    roleModels(): Promise<ModelInfo[]>
     list(runtimeId: string): Promise<SubagentListResult>
     getTranscript(runtimeId: string, ref: SubagentTranscriptRef, cursor: number): Promise<SubagentTranscriptResult>
   }
@@ -852,6 +861,10 @@ const api: PiDesktopAPI = {
   },
 
   subagents: {
+    monitor: (runtimeId, refresh) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_MONITOR_READ, runtimeId, refresh),
+    changeRole: (runtimeId, change) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_MONITOR_CHANGE, runtimeId, change),
+    roleDefaults: () => ipcRenderer.invoke(IPC_CHANNELS.AGENT_ROLE_DEFAULTS),
+    roleModels: () => ipcRenderer.invoke(IPC_CHANNELS.AGENT_ROLE_MODELS),
     list: (runtimeId) => ipcRenderer.invoke(IPC_CHANNELS.SUBAGENT_LIST, runtimeId),
     getTranscript: (runtimeId, ref, cursor) => ipcRenderer.invoke(IPC_CHANNELS.SUBAGENT_GET_TRANSCRIPT, runtimeId, ref, cursor),
   },

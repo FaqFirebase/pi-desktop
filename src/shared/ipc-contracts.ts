@@ -9,6 +9,7 @@ import type { LinkedTaskMode, RepoRole } from '../../resources/repo-set-map'
 import type { TokenUsage } from './token-usage'
 import type { TerminalSlot } from './terminal-slot'
 import type { ExtensionStatuses } from './extension-status'
+import type { RoleSelectors } from './agent-roles'
 
 // ─── IPC Channel Names ──────────────────────────────────────────────────────
 
@@ -119,6 +120,10 @@ export const IPC_CHANNELS = {
   // Subagent panel
   SUBAGENT_LIST: 'subagent:list',
   SUBAGENT_GET_TRANSCRIPT: 'subagent:get-transcript',
+  AGENT_MONITOR_READ: 'subagent:monitor',
+  AGENT_MONITOR_CHANGE: 'subagent:change-role',
+  AGENT_ROLE_DEFAULTS: 'subagent:role-defaults',
+  AGENT_ROLE_MODELS: 'subagent:role-models',
 
   // Diagnostics
   DIAGNOSTICS_GET: 'diagnostics:get',
@@ -1505,6 +1510,8 @@ export interface AppSettings {
   /** Explicit engine identity; auto preserves legacy Pi/OMP detection. */
   piEngine: AgentEngine
   defaultArgs: string[]
+  /** Smol/Slow/Advisor selectors (`provider/id[:thinking]`) for every OMP session; a project's own choice wins. */
+  ompModelRoles: RoleSelectors
   theme: string // 'system' or a theme id (built-in or user theme)
   // Themes 'system' switches between when the OS prefers light or dark. Each
   // must be a theme of the matching kind; otherwise the built-in default for

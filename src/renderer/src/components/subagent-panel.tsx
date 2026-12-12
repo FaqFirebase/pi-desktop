@@ -2,12 +2,15 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
 import { ArrowLeft, ChevronDown, Loader2, X } from 'lucide-react'
+import { agentEngineLabel } from '../../../shared/agent-engine-label'
 import type { SubagentInspectLine, SubagentTask } from '../../../shared/subagent-task'
 import { useAppStore } from '../store'
 import { groupToolMessages, prepareChatMessages } from '../message-grouping'
 import { NowContext } from '../utils/relative-time'
 import { useSubagentTranscript } from '../hooks/use-subagent-transcript'
 import type { TranscriptView } from '../subagent-transcript-view'
+import { AgentMonitorSection } from './agent-monitor'
+import { activeMonitorRuntime, useAgentMonitor } from './agent-monitor-session'
 import { MessageBubble, ToolGroupBubble } from './message-bubble'
 import { SubagentStatusIcon, SubagentTaskRow } from './subagent-task-row'
 
@@ -18,16 +21,29 @@ const STICK_TO_BOTTOM_PX = 24
 export function SubagentPanel({ onClose }: { onClose: () => void }): React.JSX.Element {
   const tasks = useAppStore((state) => state.subagentTasks)
   const selectedId = useAppStore((state) => state.selectedSubagentTaskId)
+  const runtimeId = useAppStore(activeMonitorRuntime)
+  const sessionId = useAppStore((state) => state.sessionState?.sessionId)
   const selected = selectedId ? tasks.find((task) => task.id === selectedId) ?? null : null
-  return selected ? <SubagentTranscript task={selected} /> : <SubagentTaskList tasks={tasks} onClose={onClose} />
+  if (selected) return <SubagentTranscript task={selected} />
+  const scope = runtimeId ? JSON.stringify([runtimeId, sessionId]) : undefined
+  return <SubagentTaskList key={scope} runtimeId={runtimeId} tasks={tasks} onClose={onClose} />
 }
 
-function SubagentTaskList({ tasks, onClose }: { tasks: SubagentTask[]; onClose: () => void }): React.JSX.Element {
+function SubagentTaskList({ runtimeId, tasks, onClose }: {
+  runtimeId: string | null
+  tasks: SubagentTask[]
+  onClose: () => void
+}): React.JSX.Element {
   const { t } = useTranslation()
+  const monitor = useAgentMonitor(runtimeId)
+  const piSession = useAppStore((state) => state.piEngine === 'pi' && !!state.activeSessionRuntimeId)
   const [finishedOpen, setFinishedOpen] = useState(false)
   const running = tasks.filter((task) => task.status === 'running')
   const finished = tasks.filter((task) => task.status !== 'running')
   const select = (id: string): void => useAppStore.getState().selectSubagentTask(id)
+  const row = (task: SubagentTask): React.JSX.Element => (
+    <SubagentTaskRow key={task.id} task={task} usage={monitor.data?.tasks[task.id]} onSelect={select} />
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -44,6 +60,12 @@ function SubagentTaskList({ tasks, onClose }: { tasks: SubagentTask[]; onClose: 
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-2">
+        {runtimeId && <AgentMonitorSection monitor={monitor} />}
+        {piSession && (
+          <p className="mb-2 px-3 text-[11px] leading-normal text-muted">
+            {t('chat.subagentPanel.monitor.piHint', { agent: agentEngineLabel('omp') })}
+          </p>
+        )}
         {tasks.length === 0 ? (
           <p className="px-3 py-6 text-center text-xs text-dim">{t('chat.subagentPanel.empty')}</p>
         ) : (
@@ -51,7 +73,7 @@ function SubagentTaskList({ tasks, onClose }: { tasks: SubagentTask[]; onClose: 
             {running.length > 0 && (
               <section>
                 <h3 className="px-3 pb-1 text-[11px] font-medium text-dim">{t('chat.subagentPanel.running')}</h3>
-                {running.map((task) => <SubagentTaskRow key={task.id} task={task} onSelect={select} />)}
+                {running.map(row)}
               </section>
             )}
             {finished.length > 0 && (
@@ -66,7 +88,7 @@ function SubagentTaskList({ tasks, onClose }: { tasks: SubagentTask[]; onClose: 
                   <span className="tabular-nums">{finished.length}</span>
                   <ChevronDown size={11} className={clsx('transition-transform duration-150', finishedOpen ? 'rotate-0' : '-rotate-90')} />
                 </button>
-                {finishedOpen && finished.map((task) => <SubagentTaskRow key={task.id} task={task} onSelect={select} />)}
+                {finishedOpen && finished.map(row)}
               </section>
             )}
           </>
