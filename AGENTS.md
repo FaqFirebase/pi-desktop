@@ -484,7 +484,7 @@ resources/
 
 - Up to three more chats sit beside the main chat, one session each (`components/split-panes.tsx`). Open one from the split button next to New session (a new task), or with Open beside on a session tab or a session row (sidebar, Sessions view) of an open project
 - Each pane is the Quick Chat view in pane mode on its own slot (`shared/split-pane.ts`): main runs one bound-chat host per slot (`createBoundChatHandlers` in `ipc/quick-chat-handlers.ts`), so a pane streams, takes prompts and stops only its own session. The main window's store still follows only the active session
-- A pane owns its session's approvals while main shows another session; the router keys owners per view (`SecondaryView` in `pi-event-router.ts`), so only the view that shows a dialog can answer it
+- A pane owns its session's approvals while main shows another session; the router keys owners per view (`SecondaryView` in `pi-event-router.ts`), so only the view that shows a dialog can answer it. A focused Quick Chat popup comes first, then main, then panes ahead of the popup
 - Escape stops only the chat that holds focus: a pane root carries `data-chat-scope="pane"`, and focus outside every pane belongs to the main chat (`useChatKeyboard`)
 - Panes are not saved: closing one (or reloading the window) releases its session, and a session the pane only looked at closes. Pane channels are relayed in SSH windows like the main window's
 

@@ -605,3 +605,33 @@ test('two split panes each stream and answer only their own runtime while main s
   assert.deepEqual(responses, [request.id])
   assert.deepEqual(seen.get('pane:1')?.at(-1), { approval: null })
 })
+
+test('a pane, not a hidden popup bound to the same runtime, takes its approval; a focused popup takes it back', () => {
+  const [shared, main] = [new PiRpcManager(), new PiRpcManager()]
+  let popupFocused = false
+  const approvals: Array<[string, string | null]> = []
+  const view = (key: string, prefers: () => boolean) => ({
+    key,
+    getManager: () => shared,
+    prefersView: prefers,
+    sendEvent: () => {},
+    sendApproval: (_manager: PiRpcManager, request: PiExtensionUiRequest | null) => { approvals.push([key, request?.id ?? null]) },
+  })
+  const router = createPiEventRouter({
+    getActiveManager: () => main,
+    workspaceIdFor: () => WS_A,
+    secondaryViews: [view('pane:1', () => false), view('quick-chat', () => popupFocused)],
+    broadcastEvent: () => {},
+    broadcastPendingCounts: () => {},
+    now: () => 0,
+  })
+  router.attachManager(shared)
+  const request = dialogRequest('shared-runtime')
+  shared.emit('event', request)
+  assert.deepEqual(approvals, [['pane:1', request.id]])
+  popupFocused = true
+  router.refreshOwners()
+  assert.deepEqual(approvals.slice(1), [['pane:1', null], ['quick-chat', request.id]])
+  assert.equal(router.getSecondaryRequest('pane:1'), null)
+  assert.equal(router.getSecondaryRequest('quick-chat')?.id, request.id)
+})

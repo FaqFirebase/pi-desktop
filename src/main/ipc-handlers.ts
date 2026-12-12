@@ -120,7 +120,8 @@ export function registerIpcHandlers(
     workspace: workspaceManager,
     broadcast: ctx.broadcast,
     onPendingCounts: (counts) => workspaceActivity.handlePendingCounts(counts),
-    secondaryViews: [quickChat.routing, ...splitPanes.map((pane) => pane.routing)],
+    // Panes first: they are on screen, a popup that does not ask for a runtime is hidden or behind.
+    secondaryViews: [...splitPanes.map((pane) => pane.routing), quickChat.routing],
   })
   quickChat.register(router)
   for (const pane of splitPanes) pane.register(router)

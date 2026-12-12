@@ -56,7 +56,7 @@ export interface PiEventRouterDeps {
   /** Push a fresh pending-prompt snapshot to the renderer (EVENT_PENDING_PROMPTS). */
   broadcastPendingCounts(counts: PendingPromptCounts): void
   now(): number
-  /** In priority order: the first view bound to a runtime that may own it wins. */
+  /** In priority order: among views bound to a runtime main does not show, the first owns its approvals. */
   secondaryViews?: readonly SecondaryView[]
 }
 
@@ -104,12 +104,13 @@ export function createPiEventRouter(deps: PiEventRouterDeps): PiEventRouter {
 
   const track = (event: PiExtensionUiRequest): QueuedPrompt => ({ event, receivedAt: deps.now() })
 
+  // A view that asks for its runtime wins; then main; then the first view bound to it.
   const ownerFor = (manager: PiRpcManager): string | null => {
-    const active = deps.getActiveManager()
-    for (const view of views) {
-      if (manager === view.getManager() && (view.prefersView() || manager !== active)) return view.key
-    }
-    return manager === active ? 'main' : null
+    const bound = views.filter((view) => view.getManager() === manager)
+    const preferred = bound.find((view) => view.prefersView())
+    if (preferred) return preferred.key
+    if (manager === deps.getActiveManager()) return 'main'
+    return bound[0]?.key ?? null
   }
   const revoke = (manager: PiRpcManager, entry: QueuedPrompt): void => {
     const owner = owners.get(manager)
