@@ -38,12 +38,14 @@ import { ResizeHandle } from './resize-handle'
 import { formatRelativeTime } from '../utils/format-relative-time'
 import { SessionRuntimeIndicator } from './session-runtime-indicator'
 import { resolveRunSessionId } from '../utils/workflow-runs'
-import { useGlobalWorkflowOpen } from '../hooks'
+import { openProject, useGlobalWorkflowOpen } from '../hooks'
+import { OpenProjectButton } from './open-project-button'
 import { clampSidebarWidth, resolveSidebarWidth } from '../../../shared/sidebar-width'
 import type { SessionListItem } from '../../../shared/ipc-contracts'
 import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape } from '../utils/escape-key'
 import { quickChatEntryTitle } from './sidebar-quick-chat'
+import { SshConnect } from './ssh-connect'
 
 /** Views reachable from the sidebar's Tools group. */
 type ToolView = 'packages' | 'notes' | 'skills' | 'diagnostics' | 'settings'
@@ -63,6 +65,53 @@ interface RecentSessionGroup {
 // Group path of sessions whose project folder is not known.
 const UNKNOWN_PROJECT_PATH = 'unknown'
 
+function SidebarSection({ section, label, action, children }: {
+  section: 'workspace' | 'activity' | 'recent' | 'archived' | 'tools'
+  label: string
+  action?: React.ReactNode
+  children: React.ReactNode
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const key = `pi-desktop.sidebar.${section}.collapsed`
+  const [open, setOpen] = useState(() => {
+    const defaultOpen = section !== 'archived'
+    try {
+      const saved = localStorage.getItem(key)
+      return saved === null ? defaultOpen : saved !== 'true'
+    } catch { return defaultOpen }
+  })
+  const toggle = (): void => {
+    const nextOpen = !open
+    setOpen(nextOpen)
+    try { localStorage.setItem(key, String(!nextOpen)) } catch { /* Storage is optional. */ }
+  }
+  return (
+    <section className={clsx(
+      'flex flex-col border-b border-border px-2 py-1',
+      !open && 'order-last',
+      section === 'recent' && open ? 'min-h-24 flex-1' : 'shrink-0',
+    )}>
+      <div className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          aria-expanded={open}
+          title={section === 'archived'
+            ? open ? t('sidebar.archived.collapseTitle') : t('sidebar.archived.expandTitle')
+            : label}
+          onClick={toggle}
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-2 text-left text-[10px] font-semibold uppercase tracking-[0.14em] text-muted hover:bg-surface-hover hover:text-primary focus-visible:ring-1 focus-visible:ring-focus"
+        >
+          <ChevronDown size={12} aria-hidden="true" className={clsx('shrink-0 transition-transform', !open && '-rotate-90')} />
+          {section === 'archived' && <Archive size={12} aria-hidden="true" className="shrink-0" />}
+          <span className="truncate">{label}</span>
+        </button>
+        {action}
+      </div>
+      {open && <div className="min-h-0 overflow-y-auto">{children}</div>}
+    </section>
+  )
+}
+
 export function Sidebar(): React.JSX.Element {
   const { t } = useTranslation()
   const activeEngineLabel = useAppStore((state) => agentEngineLabel(state.piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL)
@@ -75,7 +124,6 @@ export function Sidebar(): React.JSX.Element {
   const activeSessionRuntimeId = useAppStore((state) => state.activeSessionRuntimeId)
   const createNewSession = useAppStore((state) => state.createNewSession)
   const setTaskLauncherOpen = useAppStore((state) => state.setTaskLauncherOpen)
-  const openFolderAsWorkspace = useAppStore((state) => state.openFolderAsWorkspace)
   const openWorkflowRunsForSession = useAppStore((state) => state.openWorkflowRunsForSession)
   const openWorkflowRunsForWorkspace = useAppStore((state) => state.openWorkflowRunsForWorkspace)
   const setWorkflowPanelOpen = useAppStore((state) => state.setWorkflowPanelOpen)
@@ -99,7 +147,6 @@ export function Sidebar(): React.JSX.Element {
 
   const { show: showMenu, ContextMenuComponent: SessionMenu } = useContextMenu()
 
-  const [archivedOpen, setArchivedOpen] = useState(false)
 
   // The live width during a drag. Kept local so dragging never writes
   // settings.json; the draft outlives the drag so the row does not jump while the
@@ -222,11 +269,6 @@ export function Sidebar(): React.JSX.Element {
     }
     setCurrentView('chat')
     await createNewSession()
-  }
-
-  const openProject = async (): Promise<void> => {
-    const path = await window.piDesktop.system.openDialog({ title: t('dialogs.openProject.title') })
-    if (path) await openFolderAsWorkspace(path)
   }
 
   // A tool view is only "showing" when nothing covers it — the global workflow
@@ -453,16 +495,9 @@ export function Sidebar(): React.JSX.Element {
       <div className="border-b border-border pb-3">
         <div className="flex items-center justify-between px-3 pt-3">
           <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">{t('common.project')}</div>
-          <button
-            type="button"
-            onClick={() => void openProject()}
-            className="rounded p-1 text-muted transition-colors hover:bg-highlight hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-            title={t('sidebar.openProjectFolder.titleWithShortcut')}
-            aria-label={t('sidebar.openProjectFolder.ariaLabel')}
-          >
-            <FolderOpen size={14} />
-          </button>
+          <OpenProjectButton />
         </div>
+        <div className="px-3"><SshConnect /></div>
         <WorkspaceSwitcher onOpenProject={() => void openProject()} />
         <div className="px-3">
           <button
@@ -488,10 +523,8 @@ export function Sidebar(): React.JSX.Element {
         </div>
       </div>
 
-      {/* Navigation */}
-      <nav className="space-y-3 border-b border-border px-2 py-3">
-        <div>
-          <div className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">{t('sidebar.nav.workspaceSection')}</div>
+      <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <SidebarSection section="workspace" label={t('sidebar.nav.workspaceSection')}>
           <div className="space-y-0.5">
             <SidebarItem
               icon={<MessageSquare size={14} />}
@@ -517,14 +550,11 @@ export function Sidebar(): React.JSX.Element {
               title={t('sidebar.nav.newTaskTitle', { agent: activeEngineLabel })}
             />
           </div>
-        </div>
-        <div>
-          <div className="mb-1 flex items-center gap-1 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
-            <span>{t('sidebar.nav.activitySection')}</span>
-            {activeWorkspace && (
-              <span className="min-w-0 truncate normal-case">· {activeWorkspace.name}</span>
-            )}
-          </div>
+        </SidebarSection>
+        <SidebarSection
+          section="activity"
+          label={activeWorkspace ? `${t('sidebar.nav.activitySection')} · ${activeWorkspace.name}` : t('sidebar.nav.activitySection')}
+        >
           <div className="space-y-0.5">
             <SidebarItem
               icon={<LayoutDashboard size={14} />}
@@ -568,28 +598,27 @@ export function Sidebar(): React.JSX.Element {
               }
             />
           </div>
-        </div>
-      </nav>
+        </SidebarSection>
 
       {/* Recent sessions for the active project. Cross-project history stays in Sessions. */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
-        <div className="mb-1 flex items-center justify-between px-2">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
-            {activeWorkspace
-              ? t('sidebar.recentSessions.headingWithProject', { project: activeWorkspace.name })
-              : t('sidebar.recentSessions.headingNoProject')}
-          </div>
+      <SidebarSection
+        section="recent"
+        label={activeWorkspace
+          ? t('sidebar.recentSessions.headingWithProject', { project: activeWorkspace.name })
+          : t('sidebar.recentSessions.headingNoProject')}
+        action={(
           <button
             type="button"
             onClick={() => {
               setSessionsScope('all')
               setCurrentView('sessions')
             }}
-            className="text-[11px] text-muted transition-colors hover:text-accent-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            className="shrink-0 px-2 py-1 text-[11px] text-muted transition-colors hover:text-accent-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
           >
             {t('sidebar.recentSessions.viewAll')}
           </button>
-        </div>
+        )}
+      >
         {activeWorkspace ? (
           recentSessionsForWorkspace.length === 0 ? (
             <div className="mx-2 mt-2 rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-faint">
@@ -614,34 +643,18 @@ export function Sidebar(): React.JSX.Element {
         ) : (
           recentGroups.map(renderRecentGroup)
         )}
-      </div>
+      </SidebarSection>
 
-      {/* Archived sessions (collapsible) */}
       {archivedList.length > 0 && (
-        <div className="shrink-0 border-t border-border px-2 py-1">
-          <button
-            onClick={() => setArchivedOpen((open) => !open)}
-            className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-xs font-medium uppercase tracking-wider text-dim hover:text-secondary transition-colors"
-            title={archivedOpen ? t('sidebar.archived.collapseTitle') : t('sidebar.archived.expandTitle')}
-          >
-            <ChevronDown
-              size={12}
-              className={clsx('shrink-0 transition-transform', !archivedOpen && '-rotate-90')}
-            />
-            <Archive size={12} className="shrink-0" />
-            <span>{t('sidebar.archived.heading', { count: archivedList.length })}</span>
-          </button>
-          {archivedOpen && (
-            <div className="max-h-48 overflow-y-auto pb-1">
-              {archivedList.map((session) => renderSessionRow(session))}
-            </div>
-          )}
-        </div>
+        <SidebarSection section="archived" label={t('sidebar.archived.heading', { count: archivedList.length })}>
+          <div className="max-h-48 overflow-y-auto pb-1">
+            {archivedList.map((session) => renderSessionRow(session))}
+          </div>
+        </SidebarSection>
       )}
 
       {/* Secondary tools stay available without competing with project/session work. */}
-      <div className="shrink-0 border-t border-border px-2 py-2">
-        <div className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">{t('sidebar.tools.sectionLabel')}</div>
+      <SidebarSection section="tools" label={t('sidebar.tools.sectionLabel')}>
         <div className="grid grid-cols-2 gap-0.5">
           <SidebarItem
             compact
@@ -699,7 +712,10 @@ export function Sidebar(): React.JSX.Element {
             onClick={() => openToolView('settings')}
           />
         </div>
-      </div>
+      </SidebarSection>
+      {/* Auto margin takes only unused space; Recent keeps its full scroll area when open. */}
+      <div aria-hidden="true" className="mt-auto" />
+      </nav>
       {SessionMenu}
     </aside>
     <ResizeHandle

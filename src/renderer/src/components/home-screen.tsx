@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { getSessionTitle } from '../utils/session-title'
 import { DEFAULT_AGENT_ENGINE_LABEL, agentEngineLabel } from '../../../shared/agent-engine-label'
 import { PI_DESKTOP_PRODUCT_NAME } from '../../../shared/product-name'
+import { SshConnect } from './ssh-connect'
 import { clsx } from 'clsx'
 import {
   FolderOpen,
@@ -352,6 +353,7 @@ function HomeScreenInfo(): React.JSX.Element {
           <img src={piLogo} alt={PI_DESKTOP_PRODUCT_NAME} className="h-16 w-16" />
           <h1 className="mt-4 text-2xl font-semibold text-primary">{PI_DESKTOP_PRODUCT_NAME}</h1>
           <p className="mt-1 text-sm text-dim">{t('home.subtitle')}</p>
+          <SshConnect />
         </div>
 
         <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -78,6 +78,8 @@ src/
 │   ├── browser-pick.ts           # Element picker: selector, label, caps, pick payload check, capture rect
 │   ├── repo-set-draft.ts         # Repo set editing: unique names; the first repository is the main one
 │   ├── subagent-task.ts          # Subagent rows for the Subagents panel, rail badge and composer strip: parsers and reducers
+│   ├── agent-monitor.ts          # OMP role monitor contracts: Main/Smol/Slow/Advisor usage, models, Advisor state
+│   ├── agent-roles.ts            # Smol/Slow/Advisor selectors (`provider/id[:thinking]`): parse, build, normalize
 │   ├── extension-status.ts       # Extension statuses (ctx.ui.setStatus) of one runtime: apply one setStatus request; tell a statuses-only snapshot change apart
 │   ├── untrusted-data.ts         # Wrap file/agent text as a labeled untrusted-data block
 │   ├── agent-engine-label.ts     # Display names for the Pi/OMP engines (every surface reads this one map)
@@ -186,6 +188,10 @@ src/
 │   ├── extension-ui-ipc.ts       # Extension-UI half of the IPC surface
 │   ├── pi-event-router.ts        # Routes every runtime's Pi events to the renderer
 │   ├── subagent-transcripts.ts   # Subagent transcripts: OMP RPC, pi-subagents inspect command, foreground session files
+│   ├── agent-monitor.ts          # Per-process OMP role monitor: picker roles, Advisor on/off, project role change + restart
+│   ├── agent-advisor.ts          # `/advisor` built-in calls and their output capture
+│   ├── agent-ledger.ts           # Role, advisor and subagent usage read from OMP session journals
+│   ├── agent-roles.ts            # Role overrides: Settings defaults + project choice merged into one `--config` overlay; OMP config.yml read only
 │   ├── git-worktree.ts           # Isolated Git worktrees for New Task; a missing git binary is GitNotInstalledError
 │   ├── git-head-watcher.ts       # Reports a HEAD or local branch change made outside the app; always on for the active workspace
 │   ├── folder-tree-watcher.ts    # Linux disk watcher: one fs.watch per folder, none per file; follows folders made or removed later
@@ -301,6 +307,8 @@ src/
             ├── model-selector.tsx # Composer model picker (searchable, keyboard-driven)
             ├── subagent-progress.tsx # Compact live subagent strip on the composer
             ├── subagent-panel.tsx # Right-side Subagents panel: the chat's subagents and one live transcript
+            ├── agent-monitor.tsx  # Subagents panel: role models, usage, Advisor toggle, project model change
+            ├── agent-role-settings.tsx # Settings > Agent Configuration: Smol/Slow/Advisor models for every OMP session
             ├── subagent-task-row.tsx # One subagent row with its status icon
             ├── voice-mic-button.tsx # Composer mic button for voice dictation
             ├── chat-code-highlight.ts # Fenced-code syntax highlighting -> HTML
@@ -567,7 +575,7 @@ Click the status icon in the sidebar header to see:
 
 ### Settings
 
-- Agent Configuration: engine (auto-detect / Pi / OMP) and executable path
+- Agent Configuration: engine (auto-detect / Pi / OMP) and executable path; Smol, Slow and Advisor models (and thinking level) for every new OMP session (`ompModelRoles`), saved at once. Next to an unset role it shows what OMP's own `config.yml` assigns; the desktop never writes that file. A project's choice in the Subagents panel wins; both reach OMP as one `--config` overlay under `<GUI data dir>/agent-roles/launch/`
 - Theme: Dark, Light, System, Nord, Gruvbox, Breeze Dark, Breeze Light, Breeze Claudius (Breeze Dark base with a deep chat surface, contributed by @sumit-m). It applies immediately. **The default is `system`**, which maps light mode to `light` and dark mode to `dark`; Breeze Claudius is opt-in only
 - UI font (a font list; empty uses the bundled defaults) and independent UI / Terminal / Code Editor font size sliders
 - Chat width: Normal (readable middle column) or Full width (messages and composer fill the chat area)
@@ -633,6 +641,7 @@ Instances on different data dirs can read one session store, and two agents on o
 | `<GUI data dir>/session-auto-tags.json` | Machine-derived session tags |
 | `<GUI data dir>/permission-rules.json` | Global permission rules |
 | `<canonical data dir>/session-claims/` | One claim file per session an instance runs an agent on (shared by every instance, whatever its data dir) |
+| `<GUI data dir>/agent-roles/` | Per-project OMP role overrides (`<hash>.yml`) and the merged overlay passed to OMP (`launch/<hash>.yml`) |
 | `<GUI data dir>/repo-sets.json` | Saved repo sets for linked tasks |
 | `<GUI data dir>/repo-maps/` | One repo map per running linked task, read by the agent extensions |
 | `<GUI data dir>/themes/` | User theme files |

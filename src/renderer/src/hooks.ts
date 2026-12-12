@@ -124,6 +124,14 @@ export function usePiEvents(): void {
   }, [handlePiEvent, handlePendingPromptCounts, handleWorkspaceActivity, handleUnreadSessions, handleSessionRuntime, recoverPendingPrompts])
 }
 
+/** Open alongside the current project, keeping its agent and terminal alive. */
+export async function openProject(): Promise<void> {
+  const path = await window.piDesktop.system.openDialog({ title: t('dialogs.openProject.title') })
+  if (path && await useAppStore.getState().openFolderAsWorkspace(path)) {
+    useAppStore.getState().setWorkflowPanelOpen(false)
+  }
+}
+
 /**
  * Subscribes to menu actions from the application menu.
  */
@@ -147,14 +155,9 @@ export function useMenuActions(): void {
           setCurrentView('settings')
           break
         case 'menu:new-workspace':
-          setCurrentView('settings') // Open settings where workspace creation lives
+        case 'menu:open-project':
+          void openProject()
           break
-        case 'menu:open-project': {
-          void window.piDesktop.system.openDialog({ title: t('dialogs.openProject.title') }).then((path) => {
-            if (path) void useAppStore.getState().openFolderAsWorkspace(path)
-          })
-          break
-        }
       }
     })
 
@@ -649,7 +652,7 @@ export function useInitialize(): void {
       // background matches from the start.
       subscribeAppliedTheme(syncWindowBackground)
       await loadSettings()
-      const openToHome = launchView({
+      const openToHome = !window.piDesktop.ssh?.host && launchView({
         openToHomeOnLaunch: useAppStore.getState().settings?.openToHomeOnLaunch ?? DEFAULT_SETTINGS.openToHomeOnLaunch,
         navigationType: currentNavigationType(),
       }) === 'home'

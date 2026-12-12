@@ -173,6 +173,34 @@
       "finished": "Finished",
       "liveViewUnavailable": "Live view not available for this run.",
       "loading": "Loading…",
+      "monitor": {
+        "advisor": "Advisor",
+        "advisorToggle": "Enable Advisor for this session",
+        "advisorUnavailable": "You can’t turn Advisor on or off in this session.",
+        "allProjects": "Set models for all projects",
+        "busy": "You can make changes when this session is idle.",
+        "changeFailed": "Could not apply the change. Refresh and try again.",
+        "chooseModel": "Choose a model for {{role}}",
+        "confirmModel": "Use {{model}} for {{role}} in this workspace?",
+        "confirmReset": "Remove the {{role}} model override for this workspace? It goes back to the default for all projects.",
+        "lastUsed": "Last used: {{value}}",
+        "main": "Main",
+        "noModels": "No models available.",
+        "off": "Off",
+        "onDemand": "On demand",
+        "partial": "Some session usage is missing.",
+        "piHint": "Choose {{agent}} in Settings and start a new session to manage Smol, Slow and Advisor.",
+        "recommendations": "Recommendations",
+        "reset": "Reset",
+        "resetModel": "Reset the {{role}} model for this workspace",
+        "restart": "This restarts {{agent}} now for the current idle chat. Other chats in this workspace use the change the next time they start.",
+        "reviewing": "Reviewing",
+        "sessionUsage": "Session usage",
+        "slow": "Slow",
+        "smol": "Smol",
+        "unavailable": "Could not load agent details. Try refreshing.",
+        "unknownModel": "Model unavailable"
+      },
       "progressOnly": "The full transcript shows when this run finishes.",
       "refreshFailed": "Could not refresh.",
       "running": "Running",
@@ -1408,6 +1436,18 @@
       "scanningStatus": "Scanning common install locations and PATH…",
       "selectDialogTitle": "Select Agent Executable or Directory"
     },
+    "agentRoles": {
+      "advisorDescription": "Reviews the main agent's work while Advisor is on.",
+      "change": "Change…",
+      "intro": "Models every new {{agent}} session uses for each role. A project choice in the Subagents panel wins over this one.",
+      "modelThinking": "Model default",
+      "ompDefaultModel": "{{agent}} default: {{model}}",
+      "ompDefaultUnset": "{{agent}} default (not set)",
+      "saveFailed": "Could not save the model. Try again.",
+      "slowDescription": "Thorough work: deep reviews, planning and hard problems.",
+      "smolDescription": "Fast, cheap work: titles, summaries and quick lookups.",
+      "useOmpDefault": "Use {{agent}} default"
+    },
     "autoScroll": {
       "description": "Automatically scroll to new messages",
       "label": "Auto Scroll"
@@ -1834,6 +1874,14 @@
     "refreshAriaLabel": "Refresh skills",
     "runButton": "Run",
     "selectPrompt": "Select a skill to view its SKILL.md"
+  },
+  "ssh": {
+    "connect": "Connect via SSH",
+    "disconnected": "SSH disconnected. Copy unsaved edits before reopening from the local window.",
+    "failed": "Check the SSH host, key, remote folder and helper installation. Only one connection per server account can be open.",
+    "folder": "Absolute path on the server",
+    "hint": "Use a trusted Linux host with the Pi Desktop helper installed. The agent, files, Git and terminal run there. Closing the window stops remote work.",
+    "host": "SSH alias or user@host"
   },
   "stats": {
     "heatmap": {
@@ -2407,6 +2455,13 @@
       "stepResultLabel": "Step result",
       "subtitle": "{{phase}} · {{source}}"
     }
+  },
+  "workspaceLayout": {
+    "exitFocusMode": "Exit focus mode",
+    "focusMode": "Focus mode",
+    "layout": "Layout",
+    "projectTabs": "Project tabs",
+    "sessionTabs": "Session tabs"
   },
   "workspaceTabs": {
     "closeSessionTab": "Close session tab",

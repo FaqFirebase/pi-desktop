@@ -72,8 +72,20 @@ function mount(engine: AgentEngineKind) {
     check(input, 'The model search must be visible')
     return input
   }
+  const rows = (): HTMLButtonElement[] => Array.from(host.querySelectorAll<HTMLButtonElement>('[data-model-index]'))
   return {
-    host, calls, search,
+    host, calls, search, rows,
+    type: (text: string) => {
+      const input = search()
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    },
+    provider: (name: string) => host.querySelector<HTMLButtonElement>(`button[aria-expanded][title="${name}"]`),
+    star: (index: number) => {
+      const button = rows()[index]?.nextElementSibling
+      check(button instanceof HTMLButtonElement, 'Each model must have a separate favorite button')
+      return button
+    },
     key: (key: string) => search().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })),
     ready: () => until(() => host.querySelector('[data-model-index]') !== null),
     change: (patch: Partial<ChatSessionBindings['models']>) => {
@@ -124,6 +136,115 @@ export async function run(): Promise<Array<{ name: string; error?: string }>> {
       p.key('Enter')
       await until(() => !p.host.querySelector('input'))
       check(p.calls.join() === 'model,model,high,focus', 'Retry must preserve the chosen effort')
+    })
+    await scenario('keyboard selection follows provider groups across interleaved catalogs', async (p) => {
+      p.change({
+        list: async () => [candidate, { ...candidate, provider: 'other' }, { ...candidate, id: 'second' }],
+        select: async (model) => { p.calls.push(`${model.provider}/${model.id}`) },
+      })
+      await p.ready()
+      const rows = Array.from(p.host.querySelectorAll('[data-model-index]'))
+      check(rows.map((row) => row.getAttribute('title')).join() === 'probe/candidate,probe/second,other/candidate', 'Rows must stay together by provider')
+      p.key('ArrowDown'); await tick(); p.key('Enter')
+      await until(() => !p.host.querySelector('input'))
+      check(p.calls[0] === 'probe/second', 'Enter must choose the next visible row')
+    })
+    await scenario('a favorite is pinned once, survives a remount and selects the right provider', async (p) => {
+      p.change({
+        list: async () => [candidate, { ...candidate, provider: 'other' }],
+        select: async (model) => { p.calls.push(`${model.provider}/${model.id}`) },
+      })
+      await p.ready()
+      p.star(1).click()
+      await until(() => p.rows()[0]?.title === 'other/candidate')
+      check(!p.calls.length, 'Starring a model must not select it or close the picker')
+      check(document.activeElement === p.search(), 'Moving a row must not lose keyboard focus')
+      p.change({ scopeKey: 'B' })
+      await p.ready()
+      check(p.rows().map((row) => row.title).join() === 'other/candidate,probe/candidate', 'A favorite must appear just once at the top')
+      check(p.rows()[0].textContent?.includes('other'), 'The pinned row must still identify its provider')
+      check(p.star(0).getAttribute('aria-pressed') === 'true', 'The pin must survive changing sessions')
+      check(p.star(1).getAttribute('aria-pressed') === 'false', 'The same ID on another provider must remain unpinned')
+      p.key('Enter')
+      await until(() => !p.host.querySelector('input'))
+      check(p.calls.join() === 'other/candidate,focus', 'Enter must select the pinned provider')
+    })
+    await scenario('favorites can be removed from search without selecting or conflating custom model paths', async (p) => {
+      p.change({
+        list: async () => [
+          { ...candidate, provider: 'local', id: 'lab/large', name: 'Large' },
+          { ...candidate, provider: 'local/lab', id: 'large', name: 'Large' },
+        ],
+      })
+      await p.ready()
+      p.star(1).click()
+      await until(() => p.star(0).getAttribute('aria-pressed') === 'true')
+      check(p.star(1).getAttribute('aria-pressed') === 'false', 'Slashes in IDs and providers must not collide')
+      p.type('large')
+      await tick()
+      p.star(0).click()
+      await until(() => p.provider('local/lab') !== null)
+      check(!p.calls.length && p.search().value === 'large', 'Unpinning must preserve the search and the active model')
+      p.change({ scopeKey: 'B' })
+      await p.ready()
+      check(p.rows().every((_, i) => p.star(i).getAttribute('aria-pressed') === 'false'), 'Unpin must persist')
+      p.star(0).focus()
+      p.star(0).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      await until(() => !p.host.querySelector('input'))
+      check(p.calls.join() === 'focus', 'Escape must also work from a favorite control')
+    })
+    await scenario('navigation skips collapsed providers and keeps effort attached to the visible model', async (p) => {
+      p.change({
+        list: async () => [candidate, { ...candidate, provider: 'middle' }, { ...candidate, provider: 'last' }],
+        select: async (model) => { p.calls.push(model.provider) },
+      })
+      await p.ready()
+      p.provider('middle')!.click()
+      await until(() => p.provider('middle')?.getAttribute('aria-expanded') === 'false')
+      check(p.rows().map((row) => row.title).join() === 'probe/candidate,last/candidate', 'Collapsed rows must not be reachable')
+      p.key('ArrowDown'); await tick(); p.key('ArrowRight'); await tick(); p.key('Enter')
+      await until(() => !p.host.querySelector('input'))
+      check(p.calls.join() === 'last,high,focus', 'Arrow navigation and effort must skip the collapsed provider')
+    })
+    await scenario('search reveals folded providers temporarily, even when all providers are folded', async (p) => {
+      await p.ready()
+      p.provider('probe')!.click()
+      await until(() => !p.rows().length)
+      check(!p.host.textContent?.includes('No models match'), 'Folded models are not an empty catalog')
+      p.key('ArrowUp'); p.key('Enter')
+      await tick()
+      check(!p.calls.length, 'Enter must not select a hidden model')
+      p.change({ scopeKey: 'B' })
+      await until(() => p.provider('probe')?.getAttribute('aria-expanded') === 'false')
+      p.type('probe cand')
+      await p.ready()
+      check(p.rows()[0].title === 'probe/candidate', 'Search must reveal a match by provider and name')
+      p.type('')
+      await until(() => !p.rows().length)
+      check(p.provider('probe')?.getAttribute('aria-expanded') === 'false', 'Clearing the query must restore the fold')
+      p.type('candidate')
+      await p.ready()
+      p.key('Enter')
+      await until(() => !p.host.querySelector('input'))
+      check(p.calls.join() === 'model,focus', 'Enter must select the revealed match')
+    })
+    await scenario('only redundant IDs disappear; aliases stay distinct when filtered', async (p) => {
+      p.change({
+        list: async () => [
+          { ...candidate, provider: 'openai', name: 'GPT-4o', id: 'gpt-4o' },
+          { ...candidate, provider: 'my-cloud', name: 'Swift 3', id: 'swift-3' },
+          { ...candidate, provider: 'my-cloud', name: 'Swift 3', id: 'swift_3' },
+          { ...candidate, provider: 'my-cloud', name: 'Swift 4', id: 'swift-4:beta' },
+        ],
+      })
+      await p.ready()
+      const rows = p.rows()
+      check(rows[0].textContent === 'GPT-4o' && rows[0].title === 'openai/gpt-4o', 'Keep the full ID available without echoing it')
+      check(p.provider('my-cloud')?.textContent?.includes('MC'), 'Custom provider headers need a monogram')
+      check(rows[1].textContent?.includes('swift-3') && rows[2].textContent?.includes('swift_3'), 'Identical labels need exact IDs')
+      p.type('beta')
+      await until(() => p.rows().length === 1)
+      check(p.rows()[0].textContent?.includes('swift-4:beta'), 'An ID-only suffix must be visible and searchable')
     })
     await scenario('Escape closes the picker and returns focus without selecting a model', async (p) => {
       await p.ready()

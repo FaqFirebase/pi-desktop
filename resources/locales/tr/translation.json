@@ -173,6 +173,34 @@
       "finished": "Tamamlandı",
       "liveViewUnavailable": "Bu çalıştırma için canlı görünüm yok.",
       "loading": "Yükleniyor…",
+      "monitor": {
+        "advisor": "Advisor",
+        "advisorToggle": "Bu oturum için Advisor’ı etkinleştir",
+        "advisorUnavailable": "Bu oturumda Advisor’ı açıp kapatamazsınız.",
+        "allProjects": "Tüm projeler için modelleri seç",
+        "busy": "Oturum boştayken değişiklik yapabilirsiniz.",
+        "changeFailed": "Değişiklik uygulanamadı. Yenileyip tekrar deneyin.",
+        "chooseModel": "{{role}} için model seç",
+        "confirmModel": "Bu çalışma alanında {{role}} için {{model}} kullanılsın mı?",
+        "confirmReset": "Bu çalışma alanındaki {{role}} modeli varsayılana döndürülsün mü?",
+        "lastUsed": "Son kullanım: {{value}}",
+        "main": "Ana",
+        "noModels": "Kullanılabilir model yok.",
+        "off": "Kapalı",
+        "onDemand": "İstek üzerine",
+        "partial": "Oturuma ait bazı kullanım verileri eksik.",
+        "piHint": "Smol, Slow ve Advisor’ı yönetmek için Ayarlar’da {{agent}} seçip yeni bir oturum başlatın.",
+        "recommendations": "Öneriler",
+        "reset": "Sıfırla",
+        "resetModel": "Bu çalışma alanındaki {{role}} modelini sıfırla",
+        "restart": "Şu an boşta olan bu sohbet için {{agent}} hemen yeniden başlatılacak. Bu çalışma alanındaki diğer sohbetler değişikliği bir sonraki başlatmada kullanacak.",
+        "reviewing": "İnceliyor",
+        "sessionUsage": "Oturum kullanımı",
+        "slow": "Slow",
+        "smol": "Smol",
+        "unavailable": "Ajan bilgileri yüklenemedi. Yenilemeyi deneyin.",
+        "unknownModel": "Model bilinmiyor"
+      },
       "progressOnly": "Tam döküm bu çalıştırma bitince görünür.",
       "refreshFailed": "Yenilenemedi.",
       "running": "Çalışıyor",
@@ -1408,6 +1436,18 @@
       "scanningStatus": "Yaygın kurulum konumları ve PATH taranıyor…",
       "selectDialogTitle": "Ajan çalıştırılabilir dosyasını veya dizinini seç"
     },
+    "agentRoles": {
+      "advisorDescription": "Advisor açıkken ana ajanın işini inceler.",
+      "change": "Değiştir…",
+      "intro": "Her yeni {{agent}} oturumunun her rol için kullandığı modeller. Subagents panelindeki proje seçimi bundan önce gelir.",
+      "modelThinking": "Model varsayılanı",
+      "ompDefaultModel": "{{agent}} varsayılanı: {{model}}",
+      "ompDefaultUnset": "{{agent}} varsayılanı (ayarlanmadı)",
+      "saveFailed": "Model kaydedilemedi. Tekrar deneyin.",
+      "slowDescription": "Titiz işler: derin incelemeler, planlama ve zor problemler.",
+      "smolDescription": "Hızlı ve ucuz işler: başlıklar, özetler ve kısa aramalar.",
+      "useOmpDefault": "{{agent}} varsayılanını kullan"
+    },
     "autoScroll": {
       "description": "Yeni mesajlara otomatik kaydır",
       "label": "Otomatik kaydırma"
@@ -1834,6 +1874,14 @@
     "refreshAriaLabel": "Skill'leri yenile",
     "runButton": "Çalıştır",
     "selectPrompt": "SKILL.md dosyasını görmek için bir skill seçin"
+  },
+  "ssh": {
+    "connect": "SSH ile bağlan",
+    "disconnected": "SSH bağlantısı kesildi. Yerel pencereden yeniden bağlanmadan önce kaydedilmemiş değişiklikleri kopyalayın.",
+    "failed": "SSH sunucusunu, anahtarı, uzak klasörü ve yardımcı programı kontrol edin. Sunucu hesabı başına yalnızca bir bağlantı açılabilir.",
+    "folder": "Sunucudaki mutlak yol",
+    "hint": "Pi Desktop yardımcısı kurulu güvenilir bir Linux sunucusu kullanın. Ajan, dosyalar, Git ve terminal orada çalışır. Pencereyi kapatmak uzak çalışmayı durdurur.",
+    "host": "SSH takma adı veya kullanıcı@sunucu"
   },
   "stats": {
     "heatmap": {
@@ -2407,6 +2455,13 @@
       "stepResultLabel": "Adım sonucu",
       "subtitle": "{{phase}} · {{source}}"
     }
+  },
+  "workspaceLayout": {
+    "exitFocusMode": "Odak modundan çık",
+    "focusMode": "Odak modu",
+    "layout": "Düzen",
+    "projectTabs": "Proje sekmeleri",
+    "sessionTabs": "Oturum sekmeleri"
   },
   "workspaceTabs": {
     "closeSessionTab": "Oturum sekmesini kapat",
