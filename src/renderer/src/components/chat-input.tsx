@@ -795,6 +795,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
 
         <textarea
           ref={textareaRef}
+          dir="auto"
           placeholder={
             isDisabled
               ? t('chat.composer.placeholderNotRunning', { agent: engineLabel })

@@ -83,6 +83,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
 
       return (
         <pre
+          dir="ltr"
           className="relative"
           onContextMenu={(e) => {
             if (codeText && !view) {
@@ -95,6 +96,21 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
         </pre>
       )
     },
+
+    // Prose blocks — auto-detect direction per block for RTL/BiDi languages
+    p: ({ children, ...props }) => <p dir="auto" {...props}>{children}</p>,
+    h1: ({ children, ...props }) => <h1 dir="auto" {...props}>{children}</h1>,
+    h2: ({ children, ...props }) => <h2 dir="auto" {...props}>{children}</h2>,
+    h3: ({ children, ...props }) => <h3 dir="auto" {...props}>{children}</h3>,
+    h4: ({ children, ...props }) => <h4 dir="auto" {...props}>{children}</h4>,
+    h5: ({ children, ...props }) => <h5 dir="auto" {...props}>{children}</h5>,
+    h6: ({ children, ...props }) => <h6 dir="auto" {...props}>{children}</h6>,
+    li: ({ children, ...props }) => <li dir="auto" {...props}>{children}</li>,
+    ul: ({ children, ...props }) => <ul dir="auto" {...props}>{children}</ul>,
+    ol: ({ children, ...props }) => <ol dir="auto" {...props}>{children}</ol>,
+    blockquote: ({ children, ...props }) => <blockquote dir="auto" {...props}>{children}</blockquote>,
+    td: ({ children, ...props }) => <td dir="auto" {...props}>{children}</td>,
+    th: ({ children, ...props }) => <th dir="auto" {...props}>{children}</th>,
 
     // Inline code — right-click to copy
     code: (props) => {
