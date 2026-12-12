@@ -32,6 +32,8 @@ export interface QuickChatPane {
   target: QuickChatTarget | null
   focus: boolean
   onClose(): void
+  /** The runtime the pane shows now, so its session tab can say so. */
+  onRuntime(runtimeId: string | null): void
 }
 
 export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickChatApi; pane?: QuickChatPane }): React.JSX.Element {
@@ -191,6 +193,9 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
     setAtBottom(true)
   }, [scopeKey, requestFocus])
   useEffect(() => { if (state.visible && !isPane) requestFocus() }, [state.visible, isPane, requestFocus])
+  const onRuntime = pane?.onRuntime
+  const runtimeId = runtime?.runtimeId ?? null
+  useEffect(() => { onRuntime?.(runtimeId) }, [onRuntime, runtimeId])
   useEffect(() => {
     // A pane shares the main window: window focus belongs to the main chat.
     if (isPane) return
@@ -281,8 +286,13 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
           aria-label={pane ? t('splitPane.label', { title: state.mode === 'new' ? t('quickChat.newTask') : selected?.title ?? t('quickChat.untitledSession') }) : undefined}
           onKeyDown={onKeyDown}
         >
-          <header className={clsx('flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 text-xs', !pane && 'qc-drag-region')}>
-            {!pane && <span className="shrink-0 font-semibold">{t('quickChat.title')}</span>}
+          {/* A pane has no header: its session shows as a tab, and its controls sit in the corner. */}
+          {pane && <div className="absolute right-2 top-2 z-10 flex items-center gap-0.5 rounded-md border border-border bg-app/90 p-0.5 shadow-sm">
+            {state.mode === 'session' && state.binding && <button className="rounded p-1 text-muted hover:bg-surface-hover hover:text-primary" title={t('splitPane.showInMain')} aria-label={t('splitPane.showInMain')} onClick={() => { void controller.openInMain() }}><ExternalLink size={13} /></button>}
+            <button className="rounded p-1 text-muted hover:bg-surface-hover hover:text-primary" title={t('splitPane.close')} aria-label={t('splitPane.close')} onClick={pane.onClose}><X size={13} /></button>
+          </div>}
+          {!pane && <header className="qc-drag-region flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 text-xs">
+            <span className="shrink-0 font-semibold">{t('quickChat.title')}</span>
             {state.mode === 'new' && <button className="qc-no-drag flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-secondary hover:bg-surface-hover" disabled={state.sending || state.selecting || state.pickingWorkspace} aria-haspopup="listbox" aria-expanded={picker === 'projects'} onClick={() => setPicker((value) => value === 'projects' ? null : 'projects')}>
               <Folder size={12} /><span className="truncate">{workspace?.name ?? t('quickChat.noProject')}</span><ChevronDown size={12} />
             </button>}
@@ -291,18 +301,13 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
             </button>
             <div className="ml-auto flex shrink-0 items-center gap-1">
               {state.mode === 'session' && <button className="qc-no-drag rounded p-1 text-muted hover:bg-surface-hover" title={t('quickChat.newTask')} aria-label={t('quickChat.newTask')} disabled={state.sending || state.selecting} onClick={newTask}><Plus size={14} /></button>}
-              {pane ? <>
-                {state.mode === 'session' && state.binding && <button className="rounded p-1 text-muted hover:bg-surface-hover" title={t('splitPane.showInMain')} aria-label={t('splitPane.showInMain')} onClick={() => { void controller.openInMain() }}><ExternalLink size={14} /></button>}
-                <button className="rounded p-1 text-muted hover:bg-surface-hover" title={t('splitPane.close')} aria-label={t('splitPane.close')} onClick={pane.onClose}><X size={14} /></button>
-              </> : <>
-                <button className="qc-no-drag rounded p-1 text-muted hover:bg-surface-hover" title={t('quickChat.openInMain')} aria-label={t('quickChat.open')} onClick={() => { void controller.openInMain() }}><ExternalLink size={14} /></button>
-                <button className="qc-no-drag rounded p-1 text-muted hover:bg-surface-hover" title={t('quickChat.hide')} aria-label={t('quickChat.hide')} onClick={() => { void controller.hide() }}><X size={14} /></button>
-              </>}
+              <button className="qc-no-drag rounded p-1 text-muted hover:bg-surface-hover" title={t('quickChat.openInMain')} aria-label={t('quickChat.open')} onClick={() => { void controller.openInMain() }}><ExternalLink size={14} /></button>
+              <button className="qc-no-drag rounded p-1 text-muted hover:bg-surface-hover" title={t('quickChat.hide')} aria-label={t('quickChat.hide')} onClick={() => { void controller.hide() }}><X size={14} /></button>
             </div>
-          </header>
+          </header>}
           {picker && <>
-            <div className="absolute inset-0 top-10 z-20" onMouseDown={() => { setPicker(null); requestFocus() }} />
-            <section className="absolute left-3 right-3 top-11 z-30 rounded-xl border border-border-strong bg-surface p-2 shadow-xl">
+            <div className={clsx('absolute inset-0 z-20', pane ? 'top-0' : 'top-10')} onMouseDown={() => { setPicker(null); requestFocus() }} />
+            <section className={clsx('absolute left-3 right-3 z-30 rounded-xl border border-border-strong bg-surface p-2 shadow-xl', pane ? 'top-2' : 'top-11')}>
               {picker === 'sessions' ? <>
                 <button className="mb-2 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-accent hover:bg-surface-hover" onClick={newTask}><Plus size={14} />{t('quickChat.newTask')}</button>
                 <div className="mb-2 flex items-center gap-2 rounded-lg border border-border px-2"><Search size={13} className="text-muted" />
@@ -324,9 +329,9 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
             </section>
           </>}
           {activeTasks.length > 0 && <button className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1 text-left text-xs text-accent hover:bg-surface-hover" onClick={openActiveTask}><ShieldAlert size={12} />{t('quickChat.activeTasksCount', { count: activeTasks.length })}</button>}
-          {(state.status || state.mode === 'session') && <div role="status" className="shrink-0 px-3 py-1 text-[11px] text-muted">{state.status || status}</div>}
+          {(state.status || (state.mode === 'session' && !pane)) && <div role="status" className={clsx('shrink-0 px-3 py-1 text-[11px] text-muted', pane && 'pr-20')}>{state.status || status}</div>}
           {state.error && <div role="alert" className="flex shrink-0 items-start gap-2 border-b border-error/30 bg-error-bg px-3 py-2 text-xs text-error"><AlertCircle size={14} className="shrink-0" /><span className="min-w-0 flex-1 break-words">{state.error}</span><button className="shrink-0 underline" onClick={() => { void controller.retry() }}>{t('quickChat.retry')}</button></div>}
-          <div ref={transcript} className="min-h-0 flex-1 overflow-y-auto px-4 py-3" onScroll={onTranscriptScroll}>
+          <div ref={transcript} className={clsx('min-h-0 flex-1 overflow-y-auto px-4 py-3', pane && 'pt-11')} onScroll={onTranscriptScroll}>
             {state.loading && <div className="flex items-center gap-2 text-xs text-muted"><Loader2 size={14} className="animate-spin" />{t('quickChat.loading')}</div>}
             {state.mode === 'new' && <div className="flex h-full flex-col items-center justify-center gap-2 py-6 text-center"><MessageSquare size={24} className="text-accent" /><h1 className="font-medium">{t('quickChat.newTask')}</h1><p className="max-w-sm text-xs text-muted">{t('quickChat.newTaskDescription')}</p>{!state.workspaceId && <p className="max-w-sm text-xs text-muted">{t('quickChat.chooseProjectFirst')}</p>}</div>}
             {state.mode === 'session' && !state.binding && !state.loading && <p className="py-6 text-center text-xs text-muted">{t('quickChat.targetUnavailable')}</p>}

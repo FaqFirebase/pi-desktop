@@ -357,6 +357,8 @@ export interface SplitPaneEntry {
   slot: SplitPaneSlot
   target: QuickChatTarget | null
   focus: boolean
+  /** The runtime the pane shows now; its session tab is marked as shown beside. */
+  runtimeId: string | null
 }
 
 interface AppState extends WorkspaceLayout {
@@ -705,6 +707,7 @@ interface AppActions {
   openSplitPane: (target?: QuickChatTarget) => boolean
   /** Close a pane. Its session keeps running; one the pane only looked at closes. */
   closeSplitPane: (slot: SplitPaneSlot) => void
+  setSplitPaneRuntime: (slot: SplitPaneSlot, runtimeId: string | null) => void
   toggleSidebar: () => void
   toggleLayout: (item: keyof WorkspaceLayout) => void
   toggleTerminal: () => void
@@ -2861,7 +2864,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     const used = new Set(get().splitPanes.map((pane) => pane.slot))
     const slot = SPLIT_PANE_SLOTS.find((candidate) => !used.has(candidate))
     if (slot === undefined) return false
-    set((state) => ({ splitPanes: [...state.splitPanes, { slot, target: target ?? null, focus: true }] }))
+    set((state) => ({ splitPanes: [...state.splitPanes, { slot, target: target ?? null, focus: true, runtimeId: null }] }))
     get().setCurrentView('chat')
     return true
   },
@@ -2870,6 +2873,10 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     // Unbinding releases the session; main closes it only if the pane merely looked at it.
     window.piDesktop.splitPanes[slot].newDraft().catch((error: unknown) => console.error('[split-pane] Failed to release a pane:', error))
   },
+  setSplitPaneRuntime: (slot, runtimeId) => set((state) => {
+    if (!state.splitPanes.some((pane) => pane.slot === slot && pane.runtimeId !== runtimeId)) return state
+    return { splitPanes: state.splitPanes.map((pane) => pane.slot === slot ? { ...pane, runtimeId } : pane) }
+  }),
 
   toggleSidebar: () => get().toggleLayout('sidebarOpen'),
   toggleLayout: (item) => set((state) => toggleWorkspaceLayout(state, item)),

@@ -1841,7 +1841,8 @@
     "full": "Tüm bölmeler kullanımda",
     "label": "Bölme: {{title}}",
     "openBeside": "Yanında aç",
-    "showInMain": "Ana görünümde göster"
+    "showInMain": "Ana görünümde göster",
+    "shownBeside": "Yanında açık. Bölmesine gitmek için tıklayın"
   },
   "ssh": {
     "auth": "SSH kimlik doğrulaması başarısız. Hesabı kontrol edin ve anahtarı SSH aracısına yükleyin.",

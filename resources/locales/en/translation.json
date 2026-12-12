@@ -1841,7 +1841,8 @@
     "full": "All split panes are in use",
     "label": "Split pane: {{title}}",
     "openBeside": "Open beside",
-    "showInMain": "Show in main view"
+    "showInMain": "Show in main view",
+    "shownBeside": "Shown beside. Click to go to its pane"
   },
   "ssh": {
     "auth": "SSH authentication failed. Check the account and load the key in your SSH agent.",

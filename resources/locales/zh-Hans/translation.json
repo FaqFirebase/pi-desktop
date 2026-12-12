@@ -1807,7 +1807,8 @@
     "full": "所有分屏窗格都已占用",
     "label": "分屏窗格：{{title}}",
     "openBeside": "在旁边打开",
-    "showInMain": "在主视图中显示"
+    "showInMain": "在主视图中显示",
+    "shownBeside": "已在旁边打开。点击转到该窗格"
   },
   "ssh": {
     "auth": "SSH 身份验证失败。请检查账户并将密钥加载到 SSH 代理中。",
