@@ -23,13 +23,14 @@ const manager = new WorkspaceManager()
 let registration: IpcRegistration | undefined
 let closing = false
 
-async function start(folder: string): Promise<void> {
-  if (!isAbsolute(folder)) throw new Error('Expected an absolute remote directory')
-  const path = await realpath(folder)
-  if (!(await stat(path)).isDirectory()) throw new Error('Not a directory')
+/** A folder opens as the active project; null keeps the projects and the active one from last time. */
+async function start(folder: string | null): Promise<void> {
+  const path = folder === null ? null : await openableFolder(folder)
   await manager.initialize()
-  const workspace = await manager.createWorkspace(basename(path) || path, path, { activate: false })
-  await manager.setActiveWorkspace(workspace.id)
+  if (path) {
+    const workspace = await manager.createWorkspace(basename(path) || path, path, { activate: false })
+    await manager.setActiveWorkspace(workspace.id)
+  }
   const settings = await loadAppSettings(manager)
   setPiExecutableOverride(settings.piExecutablePath, settings.piEngine)
   applyOmpLaunchArgs(settings.defaultArgs)
@@ -39,13 +40,20 @@ async function start(folder: string): Promise<void> {
   registration = registerIpcHandlers(manager, { getWindow: () => peer as unknown as BrowserWindow, showWindow: () => {} })
 }
 
+async function openableFolder(folder: string): Promise<string> {
+  if (!isAbsolute(folder)) throw new Error('Expected an absolute remote directory')
+  const path = await realpath(folder)
+  if (!(await stat(path)).isDirectory()) throw new Error('Not a directory')
+  return path
+}
+
 async function dispatch(frame: Record<string, unknown>): Promise<void> {
   const { id, method, args } = frame
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || typeof method !== 'string' || !Array.isArray(args)) throw new Error('Invalid SSH request')
   try {
     let result: unknown
     if (!registration) {
-      if (id !== 1 || method !== 'init' || args[0] !== SSH_PROTOCOL || typeof args[1] !== 'string') throw new Error('Incompatible SSH helper')
+      if (id !== 1 || method !== 'init' || args[0] !== SSH_PROTOCOL || (typeof args[1] !== 'string' && args[1] !== null)) throw new Error('Incompatible SSH helper')
       await start(args[1])
       result = SSH_PROTOCOL
     } else if (method === 'focus') {

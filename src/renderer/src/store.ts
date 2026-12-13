@@ -734,6 +734,8 @@ interface AppActions {
   // Remember the last Browser pane page of a workspace (http/https only).
   saveBrowserPaneUrl: (workspacePath: string, url: string) => Promise<void>
   updateSkillGroups: (change: (groups: SkillGroup[]) => SkillGroup[]) => Promise<void>
+  /** Pins or unpins SSH servers shown on Home and in the sidebar; saved at once. */
+  updateSshHosts: (change: (hosts: string[]) => string[]) => Promise<void>
   saveSidebarWidth: (width: number) => Promise<void>
   loadCommands: () => Promise<void>
 
@@ -3003,6 +3005,19 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     try {
       const updated = await window.piDesktop.settings.save({ skillGroups })
       if (get().settings?.skillGroups === skillGroups) set({ settings: updated })
+    } catch {
+      await get().loadSettings()
+    }
+  },
+
+  updateSshHosts: async (change) => {
+    const current = get().settings
+    if (!current) return
+    const sshHosts = change(current.sshHosts)
+    set({ settings: { ...current, sshHosts } })
+    try {
+      const updated = await window.piDesktop.settings.save({ sshHosts })
+      if (get().settings?.sshHosts === sshHosts) set({ settings: updated })
     } catch {
       await get().loadSettings()
     }

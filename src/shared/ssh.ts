@@ -20,43 +20,38 @@ export function isSshHost(host: unknown): host is string {
     /^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(host)
 }
 export const SSH_DISCONNECTED = 'ssh:disconnected'
-export const SSH_PROTOCOL = 1
+/** 2: `init` takes the folder or null; null keeps the server's own projects as they were. */
+export const SSH_PROTOCOL = 2
 export const SSH_ARGUMENT = '--pi-ssh='
 
+/** Without a folder, the server reopens the projects it had open last time. */
 export interface SshTarget {
   host: string
-  folder: string
+  folder?: string
 }
 
-/** A server the connect list offers, with the folder last opened there (null: none yet). */
-export interface SshServer {
-  host: string
-  folder: string | null
+/** Hosts compared without case, as OpenSSH does; the first spelling stays. */
+export function uniqueSshHosts(hosts: readonly unknown[]): string[] {
+  const seen = new Set<string>()
+  return hosts.filter((host): host is string => {
+    if (!isSshHost(host) || seen.has(host.toLowerCase())) return false
+    seen.add(host.toLowerCase())
+    return true
+  })
 }
 
 /**
- * Servers to offer: hosts connected before, newest first, each with its latest
- * folder; then the SSH config's other hosts. A host appears once, compared
- * without case as OpenSSH does.
+ * The servers Home and the sidebar offer: the ones the user chose to show, or,
+ * until they choose some, the ones connected before, newest first.
  */
-export function sshServers(recent: SshTarget[], aliases: string[]): SshServer[] {
-  const servers: SshServer[] = []
-  const seen = new Set<string>()
-  const add = (host: string, folder: string | null): void => {
-    const key = host.toLowerCase()
-    if (seen.has(key)) return
-    seen.add(key)
-    servers.push({ host, folder })
-  }
-  for (const target of recent) add(target.host, target.folder)
-  for (const alias of aliases) add(alias, null)
-  return servers
+export function shownSshHosts(chosen: readonly string[], recent: readonly SshTarget[]): string[] {
+  return uniqueSshHosts(chosen.length > 0 ? chosen : recent.map((target) => target.host))
 }
 
 /** Port, identity and jump hosts belong in OpenSSH config, never in the command line field. */
 export function isSshTarget(value: unknown): value is SshTarget {
   if (!value || typeof value !== 'object') return false
   const { host, folder } = value as Partial<SshTarget>
-  return isSshHost(host) && typeof folder === 'string' && folder.startsWith('/') &&
-    folder.length <= 4096 && !/[\0\r\n]/.test(folder)
+  return isSshHost(host) && (folder === undefined || (typeof folder === 'string' && folder.startsWith('/') &&
+    folder.length <= 4096 && !/[\0\r\n]/.test(folder)))
 }

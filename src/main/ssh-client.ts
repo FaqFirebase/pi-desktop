@@ -49,10 +49,11 @@ export class SshClient {
     }).catch(() => this.close(new Error('Invalid SSH stream')))
   }
 
-  async start(folder: string): Promise<void> {
+  /** Without a folder, the server keeps the projects it had open last time. */
+  async start(folder?: string): Promise<void> {
     const timeout = setTimeout(() => this.close(new Error('SSH startup timed out')), 30000)
     try {
-      if (await this.call('init', [SSH_PROTOCOL, folder]) !== SSH_PROTOCOL) throw new Error('Incompatible SSH helper')
+      if (await this.call('init', [SSH_PROTOCOL, folder ?? null]) !== SSH_PROTOCOL) throw new Error('Incompatible SSH helper')
     } catch (error) {
       this.close()
       throw error

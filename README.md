@@ -255,7 +255,7 @@ Quick Chat opens a compact window for a new task or an existing session, using t
 
 1. Install Node.js 22+, npm, Python, make, a C++ compiler, `flock`, Git and Pi or OMP on the server. Configure the agent on the server. The non-interactive shell must find Node and the agent (`~/.local/bin` and `~/.bun/bin` are also searched).
 2. Set up OpenSSH on the PC. Verify the server's host key independently and confirm `ssh -T -o BatchMode=yes my-server true` works. Use SSH config aliases for nonstandard ports and jump hosts. No passwords or private keys go into the app.
-3. In **Connect via SSH**, choose a literal `Host` from `~/.ssh/config`, enter `user@host`, or paste `ssh my-server` and choose **Test connection**. OpenSSH resolves the actual settings. Choose a folder under the remote home or enter an absolute path. Recent destinations are remembered locally; remove one with ×.
+3. In **Connect via SSH**, choose a literal `Host` from `~/.ssh/config`, enter `user@host`, or paste `ssh my-server` and choose **Test connection**. OpenSSH resolves the actual settings. By default the server reopens the projects it had open last time; to open another folder as well, choose one under the remote home or enter an absolute path. Recent destinations are remembered locally; remove one with ×.
 4. If the helper is missing, choose **Install and connect** and confirm the destination. If it is from another Pi Desktop build (its `build-id` differs from the client's), choose **Update and connect**; an outdated helper does not know newer actions, such as split panes. The client sends its bundled helper over SSH and runs `npm ci` in a private staging directory. The server needs `tar` and access to npm. An existing installation is replaced only after you confirm, and only while no remote window uses it.
 
 For manual installation, close the remote window and run the following in a matching source checkout with development dependencies installed. Use a binary-safe shell such as Bash for the pipe.
@@ -265,7 +265,9 @@ node scripts/build-ssh-server.mjs
 tar -C out/ssh -czf - server.cjs package.json package-lock.json resources build-id | ssh -T my-server 'umask 077; mkdir -p ~/.local/share/pi-desktop-ssh && cd ~/.local/share/pi-desktop-ssh && tar xzf - && npm ci --omit=dev --no-audit --no-fund'
 ```
 
-Open more server folders from that window using absolute paths.
+Open more server folders from that window using absolute paths. Each server keeps its own window layout, so project tabs you closed stay closed on the next connection.
+
+Home and the sidebar list servers under **Connect via SSH**: the ones you pin with the pin button in the dialog, or, until you pin any, the ones you connected to before. A click connects and reopens the server's projects from last time; the dialog opens only when the helper needs installing or updating.
 
 The helper runs over SSH stdio, not a listening port. One window per server account owns `~/.config/pi-desktop-ssh`. Closing the connection shuts down its managed terminals and agents, not independently detached jobs. There is no local fallback or automatic command replay. If disconnected, copy unsaved edits before reopening. Desktop-only features such as Quick Chat, native file dialogs, system apps, browser and embedded HTML/PDF previews are not available in remote windows.
 

@@ -52,6 +52,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   collapsedSessionGroups: [],
   skillGroups: [],
   browserPaneUrls: {},
+  sshHosts: [],
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   openToHomeOnLaunch: true,
   runOnStartup: false,

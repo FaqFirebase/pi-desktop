@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import {
   SSH_ALIASES, SSH_ARGUMENT, SSH_CONNECT, SSH_DISCONNECTED, SSH_INSPECT, SSH_INSTALL,
   isSshHost, isSshTarget, type SshTarget, type SshProblem,
@@ -56,13 +56,20 @@ export function registerSshWindows(getMain: () => BrowserWindow | null, preload:
   })
 }
 
+/** The window storage of one server, the same on every connection to it. */
+function sshPartition(host: string): string {
+  return `persist:ssh-${createHash('sha256').update(host.toLowerCase()).digest('hex').slice(0, 16)}`
+}
+
 async function openRemoteWindow(target: SshTarget, preload: string, renderer: string): Promise<void> {
   const title = `SSH · ${target.host} — Pi Desktop`
   const win = new BrowserWindow({
     title, width: 1240, height: 840, show: false,
     webPreferences: {
       preload, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false,
-      partition: `ssh-${randomUUID()}`, additionalArguments: [SSH_ARGUMENT + target.host],
+      // One window per server account at a time (the helper's lock), so a
+      // partition per host keeps its tab order, closed project tabs and layout.
+      partition: sshPartition(target.host), additionalArguments: [SSH_ARGUMENT + target.host],
     },
   })
   win.setMenu(null)

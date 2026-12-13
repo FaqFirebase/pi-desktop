@@ -1562,6 +1562,11 @@ export interface AppSettings {
   skillGroups: import('./skill-groups').SkillGroup[]
   /** Last Browser pane page per workspace path. Not exposed in the Settings UI. */
   browserPaneUrls: Record<string, string>
+  /**
+   * SSH servers shown on Home and in the sidebar, in order; pinned from the
+   * connect dialog. Empty: the servers connected before are shown.
+   */
+  sshHosts: string[]
   /** Sidebar width in pixels; clamped by `clampSidebarWidth` on read. */
   sidebarWidth: number
   // Show the Home/launcher screen on launch (Pi starts lazily on first action)
