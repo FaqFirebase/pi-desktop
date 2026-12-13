@@ -498,7 +498,7 @@ export function Sidebar(): React.JSX.Element {
       {/* Project + primary action */}
       <div className="border-b border-border pb-3">
         <SidebarSection section="project" label={t('common.project')} action={<OpenProjectButton />}>
-          <div className="px-1"><SshConnect /></div>
+          <div className="px-1"><SshConnect variant="sidebar" /></div>
           <WorkspaceSwitcher />
         </SidebarSection>
         <div className="px-3">

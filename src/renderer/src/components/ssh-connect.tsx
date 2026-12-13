@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Check, Folder, Server, X } from 'lucide-react'
-import { isSshHost, isSshTarget, normalizeSshHost, type SshInspection, type SshProblem, type SshTarget } from '../../../shared/ssh'
+import { clsx } from 'clsx'
+import { ArrowLeft, Check, Folder, Loader2, Server, X } from 'lucide-react'
+import { isSshHost, isSshTarget, normalizeSshHost, sshServers, type SshInspection, type SshProblem, type SshServer, type SshTarget } from '../../../shared/ssh'
 
 const HISTORY = 'pi-desktop.ssh-targets'
+// Fired on window when the history changes, so every server list shows it.
+const HISTORY_CHANGED = 'pi-desktop.ssh-targets-changed'
 const inputClass = 'mt-1 w-full rounded-md border border-border-strong bg-card px-3 py-2 text-sm text-primary focus:outline-focus'
 const panel = 'fixed inset-0 m-auto w-[min(26rem,90vw)] rounded-xl border border-border-strong bg-surface p-5 text-left text-primary shadow-xl backdrop:bg-black/50'
 const action = 'rounded-md bg-accent-bg px-3 py-2 text-sm font-medium text-accent-fg disabled:opacity-50'
@@ -16,20 +19,100 @@ function recentTargets(): SshTarget[] {
   return []
 }
 
-export function SshConnect(): React.JSX.Element {
+function storeTargets(items: SshTarget[]): void {
+  try { localStorage.setItem(HISTORY, JSON.stringify(items)) } catch { /* Private storage unavailable. */ }
+  window.dispatchEvent(new Event(HISTORY_CHANGED))
+}
+
+/** The connection history, newest first; moves `target` to the front. */
+function rememberTarget(target: SshTarget): void {
+  storeTargets([target, ...recentTargets().filter(item => item.host !== target.host || item.folder !== target.folder)].slice(0, 8))
+}
+
+function useRecentTargets(): SshTarget[] {
+  const [recent, setRecent] = useState(recentTargets)
+  useEffect(() => {
+    const refresh = (): void => setRecent(recentTargets())
+    window.addEventListener(HISTORY_CHANGED, refresh)
+    return () => window.removeEventListener(HISTORY_CHANGED, refresh)
+  }, [])
+  return recent
+}
+
+type ReadyServer = Extract<SshInspection, { ok: true }>
+/** Where the dialog starts: a server already chosen, and its inspection when one ran. */
+interface DialogStart { host: string; folder?: string; server?: ReadyServer }
+
+/**
+ * "Connect via SSH" and the servers to connect to: hosts connected before,
+ * then the other hosts of the SSH config. A host opened before connects in one
+ * click to its last folder; the dialog opens only to pick a folder, install or
+ * update the helper.
+ */
+export function SshConnect({ variant }: { variant: 'sidebar' | 'home' }): React.JSX.Element {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+  const [dialog, setDialog] = useState<DialogStart | null | false>(false)
+  const [aliases, setAliases] = useState<string[]>([])
+  const recent = useRecentTargets()
+  const [pending, setPending] = useState<string | null>(null)
+  const [problem, setProblem] = useState<SshProblem | null>(null)
   const host = window.piDesktop?.ssh?.host
-  return host ? (
-    <div className="flex items-center gap-2 py-2 text-xs text-accent-fg"><Server size={14} /><span className="truncate">{host}</span></div>
-  ) : (
+  useEffect(() => {
+    if (!host) void window.piDesktop.ssh.aliases().then(setAliases, () => setAliases([]))
+  }, [host])
+  const servers = useMemo(() => sshServers(recent, aliases), [recent, aliases])
+  if (host) return <div className="flex items-center gap-2 py-2 text-xs text-accent-fg"><Server size={14} /><span className="truncate">{host}</span></div>
+
+  const open = async (server: SshServer): Promise<void> => {
+    setProblem(null)
+    if (!server.folder) { setDialog({ host: server.host }); return }
+    const target = { host: server.host, folder: server.folder }
+    setPending(server.host)
+    try {
+      const inspection = await window.piDesktop.ssh.inspect(server.host)
+      if (!inspection.ok) { setProblem(inspection.problem); return }
+      // Installing or updating the helper asks first, in the dialog.
+      if (inspection.helper !== 'current') { setDialog({ ...target, server: inspection }); return }
+      const error = await window.piDesktop.ssh.connect(target)
+      if (error) { setProblem(error); return }
+      rememberTarget(target)
+    } catch { setProblem('failed') } finally { setPending(null) }
+  }
+
+  return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="flex items-center gap-2 rounded-md px-2 py-2 text-xs text-muted hover:bg-surface-hover hover:text-primary">
+      <button type="button" onClick={() => setDialog(null)} className="flex items-center gap-2 rounded-md px-2 py-2 text-xs text-muted hover:bg-surface-hover hover:text-primary">
         <Server size={14} />{t('ssh.connect')}
       </button>
-      {open && <ConnectDialog close={() => setOpen(false)} />}
+      {servers.length > 0 && (
+        <div className={variant === 'home' ? 'mt-1 flex max-w-2xl flex-wrap justify-center gap-2' : 'max-h-40 overflow-y-auto pl-2'}>
+          {servers.map(server => (
+            <button
+              key={server.host}
+              type="button"
+              disabled={pending !== null}
+              onClick={() => void open(server)}
+              title={server.folder ? t('ssh.openServer', { host: server.host, folder: server.folder }) : t('ssh.chooseFolder', { host: server.host })}
+              className={clsx(
+                'flex min-w-0 items-center gap-2 text-xs text-muted hover:bg-surface-hover hover:text-primary disabled:opacity-60',
+                variant === 'home' ? 'rounded-full border border-border px-3 py-1' : 'w-full rounded-md px-2 py-1.5 text-left',
+              )}
+            >
+              {pending === server.host ? <Loader2 size={13} className="shrink-0 animate-spin" /> : <Server size={13} className="shrink-0" />}
+              <span className="truncate text-primary">{server.host}</span>
+              {server.folder && <span className={clsx('truncate text-faint', variant === 'sidebar' && 'ml-auto')}>{folderName(server.folder)}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {problem && <p role="alert" className="px-2 pt-1 text-[11px] text-error">{t(problemKeys[problem])}</p>}
+      {dialog !== false && <ConnectDialog start={dialog} close={() => setDialog(false)} />}
     </>
   )
+}
+
+function folderName(folder: string): string {
+  return folder.replace(/\/+$/, '').split('/').pop() || '/'
 }
 
 const problemKeys = {
@@ -37,14 +120,14 @@ const problemKeys = {
   setup: 'ssh.setup', busy: 'ssh.busy', folder: 'ssh.invalidFolder', failed: 'ssh.failed',
 } as const
 
-function ConnectDialog({ close }: { close(): void }): React.JSX.Element {
+function ConnectDialog({ start, close }: { start: DialogStart | null; close(): void }): React.JSX.Element {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
-  const [input, setInput] = useState('')
-  const [folder, setFolder] = useState('')
+  const [input, setInput] = useState(start?.host ?? '')
+  const [folder, setFolder] = useState(start?.server ? start.folder ?? start.server.home : '')
   const [aliases, setAliases] = useState<string[]>([])
-  const [server, setServer] = useState<Extract<SshInspection, { ok: true }> | null>(null)
-  const [recent, setRecent] = useState(recentTargets)
+  const [server, setServer] = useState<ReadyServer | null>(start?.server ?? null)
+  const recent = useRecentTargets()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SshProblem | null>(null)
   const host = normalizeSshHost(input)
@@ -53,11 +136,10 @@ function ConnectDialog({ close }: { close(): void }): React.JSX.Element {
   useEffect(() => {
     ref.current?.showModal()
     void window.piDesktop.ssh.aliases().then(setAliases, () => setAliases([]))
+    // A server chosen from the list goes straight to its folders.
+    if (start && !start.server) void inspect(start.host, start.folder)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
   }, [])
-  const save = (items: SshTarget[]): void => {
-    setRecent(items)
-    try { localStorage.setItem(HISTORY, JSON.stringify(items)) } catch { /* Private storage unavailable. */ }
-  }
   const inspect = async (name: string, previousFolder?: string): Promise<void> => {
     if (busy || !isSshHost(name)) return
     setInput(name)
@@ -86,7 +168,7 @@ function ConnectDialog({ close }: { close(): void }): React.JSX.Element {
       }
       const error = await window.piDesktop.ssh.connect(target)
       if (error) { setProblem(error); return }
-      save([target, ...recent.filter(item => item.host !== host || item.folder !== folder)].slice(0, 8))
+      rememberTarget(target)
       close()
     } catch { setProblem(needsInstall ? 'setup' : 'failed') } finally { setBusy(false) }
   }
@@ -107,7 +189,7 @@ function ConnectDialog({ close }: { close(): void }): React.JSX.Element {
                 <button type="button" disabled={busy} className={row} onClick={() => void inspect(item.host, item.folder)}>
                   <Folder size={14} /><span className="truncate">{item.host} · {item.folder}</span>
                 </button>
-                <button type="button" disabled={busy} className="p-2 text-muted hover:text-primary" aria-label={t('common.remove')} onClick={() => save(recent.filter(entry => entry !== item))}><X size={14} /></button>
+                <button type="button" disabled={busy} className="p-2 text-muted hover:text-primary" aria-label={t('common.remove')} onClick={() => storeTargets(recent.filter(entry => entry !== item))}><X size={14} /></button>
               </div>
             ))}</div>}
             {matches.length > 0 && <div className="max-h-48 overflow-auto border-t border-border pt-1">

@@ -1842,6 +1842,7 @@
   "ssh": {
     "auth": "SSH authentication failed. Check the account and load the key in your SSH agent.",
     "busy": "This account already has a remote window. Open another folder in that window.",
+    "chooseFolder": "Choose a folder on {{host}}",
     "connect": "Connect via SSH",
     "disconnected": "SSH disconnected. Copy unsaved edits before reopening from the local window.",
     "failed": "Could not start the remote session. Check the helper and the remote shell.",
@@ -1853,6 +1854,7 @@
     "installPrompt": "Install the Pi Desktop helper on {{host}}?",
     "invalidFolder": "The remote folder does not exist or is not accessible.",
     "network": "Cannot reach this host. Check the alias, network and OpenSSH installation.",
+    "openServer": "Open {{folder}} on {{host}}",
     "runtime": "The server needs Linux, Node.js 22+ and flock. Installation also requires npm and tar.",
     "setup": "Installation failed. Check the compiler, npm access and the existing helper directory.",
     "test": "Test connection",

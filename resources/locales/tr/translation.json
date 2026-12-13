@@ -1842,6 +1842,7 @@
   "ssh": {
     "auth": "SSH kimlik doğrulaması başarısız. Hesabı kontrol edin ve anahtarı SSH aracısına yükleyin.",
     "busy": "Bu hesap için bir pencere zaten açık. Diğer klasörü o pencerede açın.",
+    "chooseFolder": "{{host}} üzerinde bir klasör seçin",
     "connect": "SSH ile bağlan",
     "disconnected": "SSH bağlantısı kesildi. Yerel pencereden yeniden bağlanmadan önce kaydedilmemiş değişiklikleri kopyalayın.",
     "failed": "Uzak oturum başlatılamadı. Yardımcı programı ve uzak kabuğu kontrol edin.",
@@ -1853,6 +1854,7 @@
     "installPrompt": "Pi Desktop yardımcısı {{host}} üzerine kurulsun mu?",
     "invalidFolder": "Uzak klasör yok veya erişilemiyor.",
     "network": "Sunucuya ulaşılamıyor. Takma adı, ağı ve OpenSSH kurulumunu kontrol edin.",
+    "openServer": "{{host}} üzerinde {{folder}} klasörünü aç",
     "runtime": "Sunucuda Linux, Node.js 22+ ve flock gerekir. Kurulum için npm ve tar da gerekir.",
     "setup": "Kurulum başarısız. Derleyiciyi, npm erişimini ve yardımcı program dizinini kontrol edin.",
     "test": "Bağlantıyı sına",

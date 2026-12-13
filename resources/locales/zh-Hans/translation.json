@@ -1809,6 +1809,7 @@
   "ssh": {
     "auth": "SSH 身份验证失败。请检查账户并将密钥加载到 SSH 代理中。",
     "busy": "此账户已有远程窗口。请在该窗口中打开其他文件夹。",
+    "chooseFolder": "在 {{host}} 上选择文件夹",
     "connect": "通过 SSH 连接",
     "disconnected": "SSH 已断开。请先复制未保存的修改，再从本地窗口重新连接。",
     "failed": "无法启动远程会话。请检查助手和远程 Shell。",
@@ -1820,6 +1821,7 @@
     "installPrompt": "要在 {{host}} 上安装 Pi Desktop 助手吗？",
     "invalidFolder": "远程文件夹不存在或无法访问。",
     "network": "无法连接主机。请检查别名、网络和 OpenSSH 安装。",
+    "openServer": "在 {{host}} 上打开 {{folder}}",
     "runtime": "服务器需要 Linux、Node.js 22+ 和 flock。安装还需要 npm 和 tar。",
     "setup": "安装失败。请检查编译器、npm 访问权限及现有助手目录。",
     "test": "测试连接",
