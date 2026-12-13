@@ -63,6 +63,16 @@ OMP named profiles work too. The app uses the profile OMP runs under: `--profile
 
 If `~/.pi/.env` exists, its variables (provider API keys, for example) are passed to every Pi or OMP process and to the terminal. A variable already set in the environment wins.
 
+### OMP agent monitor
+
+Open **Subagents** on the right rail of a running OMP chat. The panel shows the main model, the Smol and Slow workloads, the Advisor, and the chat's tasks. Smol and Slow are on-demand model roles, not always-running agents. Matching a model name is not proof that a specific role ran.
+
+- The panel refreshes while open. It shows recorded usage and costs for the current session, individual advisors and tasks, and delivered advisor recommendations. Missing usage is not a zero bill. Calls without explicit role attribution are not assigned to Smol or Slow.
+- Switch the main model just as in the composer. Override an auxiliary model for this project or reset it to OMP's choice. Confirming restarts the idle session; other sessions pick up the project choice on their next start. Overrides stay in the desktop data directory, not in the repository or OMP's own settings.
+- Enable or disable Advisor for the current OMP process when its built-in command is available. An explicit model in a named `WATCHDOG.yml` roster can take precedence over the Advisor role. Running turns and pending work must settle before changing roles.
+
+In SSH windows these operations and usage reads happen on the server. The remote helper must be built from the same version as the client.
+
 ## Linked tasks
 
 A linked task lets the agent change several Git repositories together, for example a library and the app that uses it. Start one from **Linked task** on the Home screen, the tab bar, or `/linked-task`.
@@ -246,13 +256,13 @@ Quick Chat opens a compact window for a new task or an existing session, using t
 1. Install Node.js 22+, npm, Python, make, a C++ compiler, `flock`, Git and Pi or OMP on the server. Configure the agent on the server. The non-interactive shell must find Node and the agent (`~/.local/bin` and `~/.bun/bin` are also searched).
 2. Set up OpenSSH on the PC. Verify the server's host key independently and confirm `ssh -T -o BatchMode=yes my-server true` works. Use SSH config aliases for nonstandard ports and jump hosts. No passwords or private keys go into the app.
 3. In **Connect via SSH**, choose a literal `Host` from `~/.ssh/config`, enter `user@host`, or paste `ssh my-server` and choose **Test connection**. OpenSSH resolves the actual settings. Choose a folder under the remote home or enter an absolute path. Recent destinations are remembered locally; remove one with ×.
-4. If the helper is missing, choose **Install and connect** and confirm the destination. The client sends its bundled helper over SSH and runs `npm ci` in a private staging directory. The server needs `tar` and access to npm. An existing installation is never overwritten automatically.
+4. If the helper is missing, choose **Install and connect** and confirm the destination. If it is from another Pi Desktop build (its `build-id` differs from the client's), choose **Update and connect**; an outdated helper does not know newer actions, such as split panes. The client sends its bundled helper over SSH and runs `npm ci` in a private staging directory. The server needs `tar` and access to npm. An existing installation is replaced only after you confirm, and only while no remote window uses it.
 
-For manual installation or an update, close the remote window and run the following in a matching source checkout with development dependencies installed. Use a binary-safe shell such as Bash for the pipe.
+For manual installation, close the remote window and run the following in a matching source checkout with development dependencies installed. Use a binary-safe shell such as Bash for the pipe.
 
 ```bash
 node scripts/build-ssh-server.mjs
-tar -C out/ssh -czf - server.cjs package.json package-lock.json resources | ssh -T my-server 'umask 077; mkdir -p ~/.local/share/pi-desktop-ssh && cd ~/.local/share/pi-desktop-ssh && tar xzf - && npm ci --omit=dev --no-audit --no-fund'
+tar -C out/ssh -czf - server.cjs package.json package-lock.json resources build-id | ssh -T my-server 'umask 077; mkdir -p ~/.local/share/pi-desktop-ssh && cd ~/.local/share/pi-desktop-ssh && tar xzf - && npm ci --omit=dev --no-audit --no-fund'
 ```
 
 Open more server folders from that window using absolute paths.
@@ -273,7 +283,7 @@ Launching again with the same folder brings that window to the front. Only one w
 
 Use the layout menu in the status bar to hide the sidebar, project tabs or session tabs independently. These choices survive a restart. **Focus mode** (`Ctrl/Cmd+Shift+B` by default) hides navigation temporarily. Use the same shortcut or the status bar to restore your layout without closing projects or stopping sessions.
 
-Choose **+ Open project** in the tab bar or sidebar to open another folder without leaving Chat. The button stays visible as project tabs scroll. When both navigation areas are hidden, use the **+** in the status bar. In an SSH window, enter a path on that server.
+Choose **+ Open project** in the tab bar or sidebar to open another folder without leaving Chat. The button stays visible as project tabs scroll. When both navigation areas are hidden, use the **+** in the status bar. In an SSH window, select a remote project, the home directory or one of its visible subfolders, or enter any absolute path on that server.
 
 Click **Workspace**, **Activity**, **Recent**, **Archived** or **Tools** to collapse that section to the bottom of the sidebar. Click again to restore it to its original position. Each section remembers its own state.
 

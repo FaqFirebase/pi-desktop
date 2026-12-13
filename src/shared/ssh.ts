@@ -5,9 +5,11 @@ export const SSH_INSPECT = 'ssh:inspect'
 export const SSH_INSTALL = 'ssh:install'
 
 export type SshProblem = 'auth' | 'trust' | 'network' | 'runtime' | 'setup' | 'busy' | 'folder' | 'failed'
+/** `outdated`: the server's helper is from another build than this client's, so its channels may not match. */
+export type SshHelperState = 'missing' | 'outdated' | 'current'
 export type SshInspection =
   | { ok: false; problem: SshProblem }
-  | { ok: true; home: string; folders: string[]; installed: boolean }
+  | { ok: true; home: string; folders: string[]; helper: SshHelperState }
 
 export function normalizeSshHost(input: string): string {
   return input.trim().replace(/^ssh(?:\.exe)?\s+/i, '').trim()

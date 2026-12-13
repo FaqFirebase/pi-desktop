@@ -30,7 +30,17 @@ const webContents = {
     if (remoteEvents.has(channel)) sendFrame(process.stdout, { event: channel, data })
   },
 }
-export const peer = { webContents, isDestroyed: () => process.stdout.destroyed, isFocused: () => focused }
+// The window methods activation calls are no-ops: there is no server-side window, and the
+// client window is already visible. The activation broadcast is what reaches the remote renderer.
+export const peer = {
+  webContents,
+  isDestroyed: () => process.stdout.destroyed,
+  isFocused: () => focused,
+  isMinimized: () => false,
+  restore: () => {},
+  show: () => {},
+  focus: () => {},
+}
 let focused = false
 export function setFocused(value: boolean): void {
   focused = value

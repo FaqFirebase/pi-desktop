@@ -119,6 +119,7 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
     models: {
       scopeKey: `${scopeKey}:${version ?? ''}`, status: runtime?.status ?? 'stopped',
       model: state.model, thinkingLevel: state.thinkingLevel,
+      fastModeEnabled: state.fastModeEnabled, fastModeActive: state.fastModeActive,
       pendingModel: state.preparedModel, pendingThinkingLevel: state.preparedThinkingLevel,
       useDefaults: state.mode === 'new',
       locked: !target || state.busy || !!state.request || state.stopping || state.switching || state.sending || state.selecting,
@@ -128,6 +129,9 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
       },
       selectThinking: async (level) => {
         if (!await controller.setThinkingChoice(level)) throw new Error(controller.getState().error ?? t('quickChat.errors.runtimeBusy'))
+      },
+      selectFastMode: async (enabled) => {
+        if (!await controller.setFastModeChoice(enabled)) throw new Error(controller.getState().error ?? t('quickChat.errors.runtimeBusy'))
       },
       cycle: async () => {
         if (bindings.models.locked) return

@@ -39,11 +39,12 @@ function mount(engine: AgentEngineKind) {
     engine, settings: DEFAULT_SETTINGS, permissionMode: 'ask-edits',
     models: {
       scopeKey: 'A', status: 'running', model: null, thinkingLevel: 'low',
+      fastModeEnabled: null, fastModeActive: null,
       pendingModel: null, pendingThinkingLevel: null, useDefaults: false,
       locked: false, open: true,
       setOpen: (open) => { bindings.models.open = open; render() },
       list: async () => [candidate], select: async () => { calls.push('model') },
-      selectThinking: async (level) => { calls.push(level) }, cycle: async () => {},
+      selectThinking: async (level) => { calls.push(level) }, selectFastMode: async () => {}, cycle: async () => {},
     },
     composer: {
       scopeKey: 'A', active: true, loading: false, streaming: false, sending: false,

@@ -690,9 +690,10 @@ interface AppActions {
   cycleModel: () => Promise<void>
   listModels: () => Promise<ModelInfo[]>
 
-  // Thinking
+  // Thinking and model speed
   setThinkingLevel: (level: string) => Promise<boolean>
   cycleThinkingLevel: () => Promise<void>
+  setFastMode: (enabled: boolean) => Promise<void>
 
   // Context compaction
   compactContext: () => Promise<void>
@@ -2783,6 +2784,12 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     }
     await get().refreshSessionState()
     return true
+  },
+
+  setFastMode: async (enabled) => {
+    const response = await window.piDesktop.fastMode.set(enabled) as { success?: boolean; error?: string } | null
+    if (!response?.success) throw new Error(response?.error || t('store.messages.unknownError'))
+    await get().refreshSessionState()
   },
 
   cycleThinkingLevel: async () => {

@@ -29,7 +29,7 @@ export function registerSshWindows(getMain: () => BrowserWindow | null, preload:
   ipcMain.handle(SSH_INSPECT, (event, host: unknown) => {
     localWindow(event)
     if (!isSshHost(host)) throw new Error('Invalid SSH host')
-    return inspectSsh(host)
+    return inspectSsh(host, app.getAppPath())
   })
   ipcMain.handle(SSH_INSTALL, async (event, host: unknown) => {
     const window = localWindow(event)
@@ -110,6 +110,13 @@ async function openRemoteWindow(target: SshTarget, preload: string, renderer: st
     }
   })
   win.once('closed', () => client.close())
+  contents.ipc.handle(SSH_INSPECT, (event, host: unknown) => {
+    assertTrustedSender(event)
+    if (event.senderFrame !== contents.mainFrame || disconnected || host !== target.host) {
+      throw new Error('Invalid SSH inspection request')
+    }
+    return inspectSsh(target.host, app.getAppPath())
+  })
   for (const channel of remoteCalls) {
     contents.ipc.handle(channel, (event, ...args) => {
       assertTrustedSender(event)

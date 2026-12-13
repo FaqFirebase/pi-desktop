@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isSshHost, type SshInspection, type SshProblem } from '../shared/ssh'
+import { isSshHost, type SshHelperState, type SshInspection, type SshProblem } from '../shared/ssh'
 import { sshCommandArgs, SSH_PATH } from './ssh-client'
 
 /** Only literal Host names go to the UI. OpenSSH handles all connection settings. */
@@ -37,10 +37,16 @@ node -e '
   const folders = fs.readdirSync(home, {withFileTypes:true})
     .filter(f => f.isDirectory() && !f.name.startsWith("."))
     .map(f => f.name).sort((a,b) => a.localeCompare(b)).slice(0, 500)
-  const installed = fs.existsSync(home + "/.local/share/pi-desktop-ssh/server.cjs")
-  console.log(JSON.stringify({home, folders, installed}))
+  const dir = home + "/.local/share/pi-desktop-ssh"
+  let helper = null
+  if (fs.existsSync(dir + "/server.cjs")) {
+    try { helper = fs.readFileSync(dir + "/build-id", "utf8").trim() } catch { helper = "" }
+  }
+  console.log(JSON.stringify({home, folders, helper}))
 '`
 
+// An existing helper is replaced only while the session lock is free: a running helper holds
+// it, so no open remote window loses its server. Exit 73 is that lock's busy code.
 const INSTALL = SSH_PATH + `
 set -eu
 umask 077
@@ -48,18 +54,28 @@ command -v npm >/dev/null && command -v tar >/dev/null || exit 70
 base="$HOME/.local/share"
 mkdir -p "$base"
 dest="$base/pi-desktop-ssh"
-[ ! -e "$dest" ] && [ ! -L "$dest" ] || exit 71
+if [ -e "$dest" ] || [ -L "$dest" ]; then
+  [ -d "$dest" ] && [ ! -L "$dest" ] && [ -f "$dest/server.cjs" ] || exit 71
+fi
+old=
 stage=$(mktemp -d "$base/.pi-desktop-ssh.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
+trap 'rm -rf -- "$stage" \${old:+"$old"}' EXIT
 cd "$stage"
 tar xzf -
 npm ci --omit=dev --no-audit --no-fund --fetch-retries=1 >/dev/null
 node -e 'require("node-pty")'
+if [ -e "$dest" ]; then
+  exec 9>>"$dest/.session.lock"
+  flock -n 9 || exit 73
+  old=$(mktemp -d "$base/.pi-desktop-ssh-old.XXXXXXXX")
+  mv -T -- "$dest" "$old/helper"
+fi
 mv -Tn -- "$stage" "$dest"
 [ ! -e "$stage" ] || exit 71`
 
 export function sshProblem(stderr: string, code: number | string | null | undefined, installing: boolean): SshProblem {
   if (code === 70) return 'runtime'
+  if (code === 73) return 'busy'
   if (/host key verification failed|remote host identification has changed/i.test(stderr)) return 'trust'
   if (/permission denied|authentication failed/i.test(stderr) && code === 255) return 'auth'
   if (code === 255 || code === 'ENOENT') return 'network'
@@ -84,19 +100,26 @@ async function runSetup(host: string, archive?: Buffer): Promise<{ problem: SshP
   return done.promise
 }
 
-export async function inspectSsh(host: string): Promise<SshInspection> {
-  const result = await runSetup(host)
+/** A helper without a build id predates build ids, so it is outdated too. */
+export function sshHelperState(remote: string | null, local: string): SshHelperState {
+  if (remote === null) return 'missing'
+  return remote === local ? 'current' : 'outdated'
+}
+
+export async function inspectSsh(host: string, appRoot: string): Promise<SshInspection> {
+  const [result, local] = await Promise.all([runSetup(host), readFile(join(appRoot, 'out/ssh/build-id'), 'utf8')])
   if ('problem' in result) return { ok: false, problem: result.problem }
   try {
-    const { home, folders, installed } = JSON.parse(result.output.trim().split('\n').at(-1)!)
-    if (typeof home === 'string' && home.startsWith('/') && typeof installed === 'boolean' &&
+    const { home, folders, helper } = JSON.parse(result.output.trim().split('\n').at(-1)!)
+    if (typeof home === 'string' && home.startsWith('/') && (helper === null || typeof helper === 'string') &&
         Array.isArray(folders) && folders.length <= 500 && folders.every(name => typeof name === 'string' && !/[\0\r\n/]/.test(name))) {
-      return { ok: true, home, folders, installed }
+      return { ok: true, home, folders, helper: sshHelperState(helper, local.trim()) }
     }
   } catch { /* A login banner without a probe result is not a successful check. */ }
   return { ok: false, problem: 'failed' }
 }
 
+/** Installs the bundled helper, or replaces one from another build. */
 export async function installSshHelper(host: string, appRoot: string): Promise<SshProblem | null> {
   const archive = await readFile(join(appRoot, 'out/ssh/helper.tar.gz'))
   const result = await runSetup(host, archive)

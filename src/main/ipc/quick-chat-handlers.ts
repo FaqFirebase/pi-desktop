@@ -1,5 +1,6 @@
 import { dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { existsSync } from 'fs'
+import { realpath, stat } from 'node:fs/promises'
 import { basename } from 'path'
 import type { QuickChatAttachmentBatch, QuickChatBinding, QuickChatContext, QuickChatSnapshot, QuickChatUpdate } from '../../shared/quick-chat'
 import { QUICK_CHAT_CHANNELS } from '../../shared/quick-chat'
@@ -413,7 +414,8 @@ export function createBoundChatHandlers(ctx: IpcContext, windowControls: WindowC
           // A silent runtime's last model and thinking level are unconfirmed; its permission mode is the one it last started with.
           return {
             binding: requireBinding(binding.version), messages, streaming: null, request: router!.getSecondaryRequest(surface.key),
-            model: null, thinkingLevel: null, permissionMode: wm.getSessionRuntimePermissionMode(captured.runtime.runtimeId),
+            model: null, thinkingLevel: null, fastModeEnabled: null, fastModeActive: null,
+            permissionMode: wm.getSessionRuntimePermissionMode(captured.runtime.runtimeId),
           }
         }
         let target: Awaited<ReturnType<typeof ready>>
@@ -433,6 +435,8 @@ export function createBoundChatHandlers(ctx: IpcContext, windowControls: WindowC
           binding: requireBinding(binding.version), messages: Array.isArray(data?.messages) ? data.messages : [], streaming: stateData?.isStreaming === true ? target.manager.getStreamingText() : null, request: router!.getSecondaryRequest(surface.key),
           model: isObject(stateData?.model) ? (stateData.model as unknown as ModelInfo) : null,
           thinkingLevel: typeof stateData?.thinkingLevel === 'string' ? stateData.thinkingLevel : null,
+          fastModeEnabled: typeof stateData?.fastModeEnabled === 'boolean' ? stateData.fastModeEnabled : null,
+          fastModeActive: typeof stateData?.fastModeActive === 'boolean' ? stateData.fastModeActive : null,
           permissionMode: wm.getSessionRuntimePermissionMode(captured.runtime.runtimeId),
         }
       })
@@ -530,6 +534,10 @@ export function createBoundChatHandlers(ctx: IpcContext, windowControls: WindowC
         if (!isObject(input) || typeof input.level !== 'string' || !input.level.trim()) throw new Error('Invalid Quick Chat thinking level')
         return changeRuntimeConfig(input.version, { type: 'set_thinking_level', level: input.level })
       })
+      handle(channels.setRuntimeFastMode, async (input) => {
+        if (!isObject(input) || typeof input.enabled !== 'boolean') throw new Error('Invalid Quick Chat fast mode setting')
+        return changeRuntimeConfig(input.version, { type: 'set_fast_mode', enabled: input.enabled })
+      })
       handle(channels.createSession, async (workspaceId): Promise<QuickChatBinding> => {
         if (!isString(workspaceId)) throw new Error('Invalid Quick Chat workspace')
         if (!wm.getWorkspaces().some((ws) => ws.id === workspaceId)) throw new Error(t('quickChat.errors.targetUnavailable'))
@@ -549,16 +557,25 @@ export function createBoundChatHandlers(ctx: IpcContext, windowControls: WindowC
         // Unbind only: the runtime keeps running and a pending approval stays unanswered.
         if (binding) bind(null)
       })
-      handle(channels.pickWorkspace, async (): Promise<Workspace | null> => {
-        const window = windowAccess.getWindow()
-        if (!window || window.isDestroyed()) throw new Error('Quick Chat window unavailable')
-        const result = await dialog.showOpenDialog(window, {
-          title: t('dialogs.openProject.title'),
-          properties: ['openDirectory', 'createDirectory'],
-        })
-        if (result.canceled || result.filePaths.length === 0) return null
-        const path = result.filePaths[0]
-        if (!path) return null
+      handle(channels.pickWorkspace, async (pickedPath): Promise<Workspace | null> => {
+        let path: string | null
+        if (pickedPath !== undefined && pickedPath !== null) {
+          // Over SSH the window picks the remote path itself (a headless server cannot show
+          // a dialog) and sends it here; validate it the way the connect flow does.
+          if (!isString(pickedPath) || !pickedPath) throw new Error('Invalid Quick Chat workspace path')
+          path = await realpath(pickedPath)
+          if (!(await stat(path)).isDirectory()) throw new Error('Not a directory')
+        } else {
+          const window = windowAccess.getWindow()
+          if (!window || window.isDestroyed()) throw new Error('Quick Chat window unavailable')
+          const result = await dialog.showOpenDialog(window, {
+            title: t('dialogs.openProject.title'),
+            properties: ['openDirectory', 'createDirectory'],
+          })
+          if (result.canceled || result.filePaths.length === 0) return null
+          path = result.filePaths[0]
+          if (!path) return null
+        }
         // Opening a project in the popup must not activate it in main.
         const created = await wm.createWorkspace(basename(path) || path, path, { activate: false })
         emitRuntimes()

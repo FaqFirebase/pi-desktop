@@ -1,6 +1,7 @@
 // Run on the development PC. Only node-pty must be installed for the server's ABI.
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
@@ -32,4 +33,9 @@ for (const locale of await readdir('resources/locales')) {
   files.push(`${folder}/translation.json`)
   await copyFile(`${folder}/translation.json`, `${dir}/${folder}/translation.json`)
 }
+// The client compares this with the server's copy, so a helper from another build is updated before it connects.
+const hash = createHash('sha256')
+for (const file of files) hash.update(`${file}\0`).update(await readFile(`${dir}/${file}`)).update('\0')
+await writeFile(`${dir}/build-id`, hash.digest('hex').slice(0, 32))
+files.push('build-id')
 execFileSync('tar', ['-czf', 'helper.tar.gz', ...files], { cwd: dir })

@@ -170,6 +170,34 @@
       "finished": "Tamamlandı",
       "liveViewUnavailable": "Bu çalıştırma için canlı görünüm yok.",
       "loading": "Yükleniyor…",
+      "monitor": {
+        "advisor": "Advisor",
+        "advisorToggle": "Bu oturum için Advisor’ı etkinleştir",
+        "advisorUnavailable": "Bu oturumda Advisor’ı açıp kapatamazsınız.",
+        "allProjects": "Tüm projeler için modelleri seç",
+        "busy": "Oturum boştayken değişiklik yapabilirsiniz.",
+        "changeFailed": "Değişiklik uygulanamadı. Yenileyip tekrar deneyin.",
+        "chooseModel": "{{role}} için model seç",
+        "confirmModel": "Bu çalışma alanında {{role}} için {{model}} kullanılsın mı?",
+        "confirmReset": "Bu çalışma alanındaki {{role}} modeli varsayılana döndürülsün mü?",
+        "lastUsed": "Son kullanım: {{value}}",
+        "main": "Ana",
+        "noModels": "Kullanılabilir model yok.",
+        "off": "Kapalı",
+        "onDemand": "İstek üzerine",
+        "partial": "Oturuma ait bazı kullanım verileri eksik.",
+        "piHint": "Smol, Slow ve Advisor’ı yönetmek için Ayarlar’da {{agent}} seçip yeni bir oturum başlatın.",
+        "recommendations": "Öneriler",
+        "reset": "Sıfırla",
+        "resetModel": "Bu çalışma alanındaki {{role}} modelini sıfırla",
+        "restart": "Şu an boşta olan bu sohbet için {{agent}} hemen yeniden başlatılacak. Bu çalışma alanındaki diğer sohbetler değişikliği bir sonraki başlatmada kullanacak.",
+        "reviewing": "İnceliyor",
+        "sessionUsage": "Oturum kullanımı",
+        "slow": "Slow",
+        "smol": "Smol",
+        "unavailable": "Ajan bilgileri yüklenemedi. Yenilemeyi deneyin.",
+        "unknownModel": "Model bilinmiyor"
+      },
       "progressOnly": "Tam döküm bu çalıştırma bitince görünür.",
       "refreshFailed": "Yenilenemedi.",
       "running": "Çalışıyor",
@@ -1405,6 +1433,18 @@
       "scanningStatus": "Yaygın kurulum konumları ve PATH taranıyor…",
       "selectDialogTitle": "Ajan çalıştırılabilir dosyasını veya dizinini seç"
     },
+    "agentRoles": {
+      "advisorDescription": "Advisor açıkken ana ajanın işini inceler.",
+      "change": "Değiştir…",
+      "intro": "Her yeni {{agent}} oturumunun her rol için kullandığı modeller. Subagents panelindeki proje seçimi bundan önce gelir.",
+      "modelThinking": "Model varsayılanı",
+      "ompDefaultModel": "{{agent}} varsayılanı: {{model}}",
+      "ompDefaultUnset": "{{agent}} varsayılanı (ayarlanmadı)",
+      "saveFailed": "Model kaydedilemedi. Tekrar deneyin.",
+      "slowDescription": "Titiz işler: derin incelemeler, planlama ve zor problemler.",
+      "smolDescription": "Hızlı ve ucuz işler: başlıklar, özetler ve kısa aramalar.",
+      "useOmpDefault": "{{agent}} varsayılanını kullan"
+    },
     "autoScroll": {
       "description": "Yeni mesajlara otomatik kaydır",
       "label": "Otomatik kaydırma"
@@ -1851,14 +1891,16 @@
     "host": "SSH takma adı veya kullanıcı@sunucu",
     "installConnect": "Kur ve bağlan",
     "installDetail": "npm, yardımcı programı ve node-pty paketini ~/.local/share/pi-desktop-ssh altına kurar. Bağlantı noktası açılmaz.",
-    "installPrompt": "Pi Desktop yardımcısı {{host}} üzerine kurulsun mu?",
+    "installPrompt": "Pi Desktop yardımcısı {{host}} üzerine kurulsun veya güncellensin mi?",
     "invalidFolder": "Uzak klasör yok veya erişilemiyor.",
     "network": "Sunucuya ulaşılamıyor. Takma adı, ağı ve OpenSSH kurulumunu kontrol edin.",
     "openServer": "{{host}} üzerinde {{folder}} klasörünü aç",
     "runtime": "Sunucuda Linux, Node.js 22+ ve flock gerekir. Kurulum için npm ve tar da gerekir.",
     "setup": "Kurulum başarısız. Derleyiciyi, npm erişimini ve yardımcı program dizinini kontrol edin.",
     "test": "Bağlantıyı sına",
-    "trust": "SSH sunucu anahtarı bilinmiyor veya değişmiş. Önce terminalde parmak izini doğrulayın."
+    "trust": "SSH sunucu anahtarı bilinmiyor veya değişmiş. Önce terminalde parmak izini doğrulayın.",
+    "updateConnect": "Güncelle ve bağlan",
+    "updateDetail": "Bu sunucudaki yardımcı başka bir Pi Desktop sürümüne ait, bu yüzden bazı işlemler başarısız olur. Güncelleme, npm ile ~/.local/share/pi-desktop-ssh altındaki kopyayı değiştirir. Önce bu sunucunun uzak penceresini kapatın."
   },
   "stats": {
     "heatmap": {
@@ -2186,7 +2228,9 @@
   },
   "thinking": {
     "effort": "Düşünme seviyesi",
-    "effortWithLevel": "Düşünme seviyesi: {{level}}"
+    "effortWithFastMode": "Düşünme seviyesi: {{level}}; hızlı mod açık",
+    "effortWithLevel": "Düşünme seviyesi: {{level}}",
+    "fastMode": "Hızlı mod"
   },
   "time": {
     "justNow": "az önce"

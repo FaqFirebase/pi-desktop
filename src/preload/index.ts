@@ -100,9 +100,12 @@ import type {
   GitConveyorPullRequestOptions,
   GitConveyorPullRequestResult,
   I18nEnvironment,
+  ModelInfo,
 } from '../shared/ipc-contracts'
 import type { ThemeFile } from '../shared/theme/theme-file'
 import type { SubagentListResult, SubagentTranscriptRef, SubagentTranscriptResult } from '../shared/subagent-task'
+import type { AgentMonitor, AgentChange } from '../shared/agent-monitor'
+import type { RoleSelectors } from '../shared/agent-roles'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
 import {
   SSH_ALIASES, SSH_ARGUMENT, SSH_CONNECT, SSH_DISCONNECTED, SSH_INSPECT, SSH_INSTALL,
@@ -130,7 +133,7 @@ interface PiDesktopAPI {
     install(host: string): Promise<SshProblem | 'cancelled' | null>
     connect(target: SshTarget): Promise<SshProblem | null>
     onDisconnect(callback: () => void): () => void
-    setPathPicker(picker: (title?: string) => Promise<string | null>): void
+    setPathPicker(picker: (title: string | undefined, directory: boolean) => Promise<string | null>): void
   }
   // Pi process lifecycle
   pi: {
@@ -196,6 +199,11 @@ interface PiDesktopAPI {
     set(provider: string, modelId: string): Promise<unknown>
     cycle(): Promise<unknown>
     listAvailable(): Promise<unknown>
+  }
+
+  // Fast mode (OMP models that support it)
+  fastMode: {
+    set(enabled: boolean): Promise<unknown>
   }
 
   // Thinking
@@ -472,7 +480,13 @@ interface PiDesktopAPI {
 
   // Subagent panel: OMP subagent list and per-subagent transcripts
   subagents: {
-    /** Both calls answer only while `runtimeId` is the active session runtime. */
+    /** These calls are scoped to the active session runtime. */
+    monitor(runtimeId: string, refresh: boolean): Promise<AgentMonitor | null>
+    changeRole(runtimeId: string, change: AgentChange): Promise<boolean>
+    /** Smol/Slow/Advisor as OMP's own config.yml assigns them; read only. */
+    roleDefaults(): Promise<RoleSelectors>
+    /** OMP's model catalog, even with no chat or project open. */
+    roleModels(): Promise<ModelInfo[]>
     list(runtimeId: string): Promise<SubagentListResult>
     getTranscript(runtimeId: string, ref: SubagentTranscriptRef, cursor: number): Promise<SubagentTranscriptResult>
   }
@@ -556,7 +570,7 @@ function splitPaneApi(slot: SplitPaneSlot): QuickChatApi {
     selectTarget: (target) => ipcRenderer.invoke(channel.select, target),
     createSession: (workspaceId) => ipcRenderer.invoke(channel.createSession, workspaceId),
     newDraft: () => ipcRenderer.invoke(channel.newDraft),
-    pickWorkspace: () => ipcRenderer.invoke(channel.pickWorkspace),
+    pickWorkspace: (path) => ipcRenderer.invoke(channel.pickWorkspace, path),
     stop: (version) => ipcRenderer.invoke(channel.stop, version),
     getSnapshot: (version) => ipcRenderer.invoke(channel.snapshot, version),
     submitText: (input) => ipcRenderer.invoke(channel.submit, input),
@@ -569,6 +583,7 @@ function splitPaneApi(slot: SplitPaneSlot): QuickChatApi {
     openSettings: () => ipcRenderer.invoke(channel.openSettings),
     setRuntimeModel: (input) => ipcRenderer.invoke(channel.setRuntimeModel, input),
     setRuntimeThinking: (input) => ipcRenderer.invoke(channel.setRuntimeThinking, input),
+    setRuntimeFastMode: (input) => ipcRenderer.invoke(channel.setRuntimeFastMode, input),
     hide: () => ipcRenderer.invoke(channel.hide),
     pickAttachment: () => ipcRenderer.invoke(channel.pickAttachment),
     openInMain: () => ipcRenderer.invoke(channel.openInMain),
@@ -584,7 +599,7 @@ function splitPaneApi(slot: SplitPaneSlot): QuickChatApi {
 }
 
 const sshHost = process.argv.find(arg => arg.startsWith(SSH_ARGUMENT))?.slice(SSH_ARGUMENT.length) || null
-let pickRemotePath: (title?: string) => Promise<string | null>
+let pickRemotePath: Parameters<PiDesktopAPI['ssh']['setPathPicker']>[0]
 let disconnected = false
 if (sshHost) ipcRenderer.on(SSH_DISCONNECTED, () => { disconnected = true })
 
@@ -658,6 +673,10 @@ const api: PiDesktopAPI = {
     set: (provider, modelId) => ipcRenderer.invoke(IPC_CHANNELS.MODEL_SET, provider, modelId),
     cycle: () => ipcRenderer.invoke(IPC_CHANNELS.MODEL_CYCLE),
     listAvailable: () => ipcRenderer.invoke(IPC_CHANNELS.MODEL_LIST_AVAILABLE),
+  },
+
+  fastMode: {
+    set: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.FAST_MODE_SET, enabled),
   },
 
   thinking: {
@@ -867,10 +886,10 @@ const api: PiDesktopAPI = {
   },
 
   system: {
-    openDialog: (options) => sshHost ? pickRemotePath(options?.title) : ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_DIALOG, options),
+    openDialog: (options) => sshHost ? pickRemotePath(options?.title, !options?.mode || options.mode === 'directory') : ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_DIALOG, options),
     openAttachmentDialog: async (options) => {
       if (!sshHost) return ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_ATTACHMENT_DIALOG, options)
-      const path = await pickRemotePath(options?.title)
+      const path = await pickRemotePath(options?.title, false)
       return path ? [path] : []
     },
     getPath: (name) => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_GET_PATH, name),
@@ -901,6 +920,10 @@ const api: PiDesktopAPI = {
   splitPanes: Object.fromEntries(SPLIT_PANE_SLOTS.map((slot) => [slot, splitPaneApi(slot)])) as Record<SplitPaneSlot, QuickChatApi>,
 
   subagents: {
+    monitor: (runtimeId, refresh) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_MONITOR_READ, runtimeId, refresh),
+    changeRole: (runtimeId, change) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_MONITOR_CHANGE, runtimeId, change),
+    roleDefaults: () => ipcRenderer.invoke(IPC_CHANNELS.AGENT_ROLE_DEFAULTS),
+    roleModels: () => ipcRenderer.invoke(IPC_CHANNELS.AGENT_ROLE_MODELS),
     list: (runtimeId) => ipcRenderer.invoke(IPC_CHANNELS.SUBAGENT_LIST, runtimeId),
     getTranscript: (runtimeId, ref, cursor) => ipcRenderer.invoke(IPC_CHANNELS.SUBAGENT_GET_TRANSCRIPT, runtimeId, ref, cursor),
   },

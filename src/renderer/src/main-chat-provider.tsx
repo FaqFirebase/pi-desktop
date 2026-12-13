@@ -69,6 +69,8 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
       models: {
         scopeKey: state.runtimeId ?? state.workspaceId, status: state.status,
         model: state.session?.model ?? null, thinkingLevel: state.session?.thinkingLevel ?? null,
+        fastModeEnabled: state.session?.fastModeEnabled ?? null,
+        fastModeActive: state.session?.fastModeActive ?? null,
         pendingModel: null, pendingThinkingLevel: null, useDefaults: true, locked: false,
         open: state.modelPickerOpen,
         setOpen: (open) => useAppStore.setState({ modelPickerOpen: open }),
@@ -83,6 +85,7 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
             throw new Error(t('store.messages.unknownError'))
           }
         },
+        selectFastMode: actions.setFastMode,
         cycle: actions.cycleModel,
       },
       approval: {

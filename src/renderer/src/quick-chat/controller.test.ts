@@ -21,7 +21,7 @@ function binding(id: string, version = 1): QuickChatBinding {
   return { version, runtime: { runtimeId: id, workspaceId: `workspace-${id}`, sessionPath: `/sessions/${id}.jsonl`, sessionId: id, status: 'running', pid: 12, error: null, activity: null, active: id === 'B' } }
 }
 function snapshot(target: QuickChatBinding, patch: Partial<QuickChatSnapshot> = {}): QuickChatSnapshot {
-  return { binding: target, messages: [], streaming: null, request: null, model: null, thinkingLevel: null, permissionMode: null, ...patch }
+  return { binding: target, messages: [], streaming: null, request: null, model: null, thinkingLevel: null, fastModeEnabled: null, fastModeActive: null, permissionMode: null, ...patch }
 }
 function message(text: string, id: string, role = 'assistant'): Record<string, unknown> {
   return { id, role, content: [{ type: 'text', text }], timestamp: 1730000000000 }
@@ -58,6 +58,7 @@ function harness(initial: QuickChatBinding | null = binding('A')): {
   creations: string[]; stops: number[]
   modelCalls: Array<{ provider: string; modelId: string; version: number }>
   thinkingCalls: Array<{ level: string; version: number }>
+  fastModeCalls: Array<{ enabled: boolean; version: number }>
   picks: () => number
   hides: () => number
 } {
@@ -78,6 +79,7 @@ function harness(initial: QuickChatBinding | null = binding('A')): {
   const answers: Array<{ version: number; id: string; response: Record<string, unknown> }> = []
   const modelCalls: Array<{ provider: string; modelId: string; version: number }> = []
   const thinkingCalls: Array<{ level: string; version: number }> = []
+  const fastModeCalls: Array<{ enabled: boolean; version: number }> = []
   const frames = manualFrames()
   const api: QuickChatApi = {
     getContext: async () => context,
@@ -108,6 +110,7 @@ function harness(initial: QuickChatBinding | null = binding('A')): {
     openSettings: async () => {},
     setRuntimeModel: async (input) => { modelCalls.push({ provider: input.provider, modelId: input.modelId, version: input.version }); return { type: 'response', command: 'set_model', success: true } },
     setRuntimeThinking: async (input) => { thinkingCalls.push({ level: input.level, version: input.version }); return { type: 'response', command: 'set_thinking_level', success: true } },
+    setRuntimeFastMode: async (input) => { fastModeCalls.push({ enabled: input.enabled, version: input.version }); return { type: 'response', command: 'set_fast_mode', success: true } },
     hide: async () => { hides++ }, openInMain: async () => {},
     onUpdate: (callback) => { listener = callback; return () => { listener = null } },
     reportRendererError: async () => undefined,
@@ -1049,9 +1052,12 @@ test('model/thinking choices are refused while a request waits for an answer', a
   assert.equal(chosen, false)
   const thinking = await h.controller.setThinkingChoice('high')
   assert.equal(thinking, false)
+  const fastMode = await h.controller.setFastModeChoice(true)
+  assert.equal(fastMode, false)
   assert.equal(h.controller.getState().preparedModel, null)
   assert.deepEqual(h.modelCalls, [])
   assert.deepEqual(h.thinkingCalls, [])
+  assert.deepEqual(h.fastModeCalls, [])
   h.controller.dispose()
 })
 
@@ -1063,6 +1069,23 @@ test('a thinking choice on an idle running session switches live and is not kept
   assert.equal(chosen, true)
   assert.deepEqual(h.thinkingCalls, [{ level: 'high', version: 1 }])
   assert.equal(h.controller.getState().preparedThinkingLevel, null)
+  h.controller.dispose()
+})
+
+test('fast mode applies live, refreshes engine state, and preserves an unsupported-model error', async () => {
+  const h = harness()
+  h.controller.start()
+  await flush()
+  h.api.getSnapshot = async () => snapshot(h.controller.getState().binding!, { fastModeEnabled: true, fastModeActive: true })
+  assert.equal(await h.controller.setFastModeChoice(true), true)
+  assert.deepEqual(h.fastModeCalls, [{ enabled: true, version: 1 }])
+  assert.equal(h.controller.getState().fastModeEnabled, true)
+  assert.equal(h.controller.getState().fastModeActive, true)
+  h.api.setRuntimeFastMode = async () => { throw new Error('Fast mode is unavailable for the current model.') }
+  assert.equal(await h.controller.setFastModeChoice(false), false)
+  assert.equal(h.controller.getState().error, 'Fast mode is unavailable for the current model.')
+  assert.equal(h.controller.getState().fastModeEnabled, true)
+  assert.equal(h.controller.getState().switching, false)
   h.controller.dispose()
 })
 

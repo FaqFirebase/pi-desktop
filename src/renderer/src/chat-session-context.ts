@@ -10,6 +10,9 @@ export interface ChatModelBindings {
   status: PiStatus['status']
   model: ModelInfo | null
   thinkingLevel: string | null
+  /** Null means the runtime does not expose OMP fast-mode state. */
+  fastModeEnabled: boolean | null
+  fastModeActive: boolean | null
   pendingModel: { provider: string; modelId: string; name?: string } | null
   pendingThinkingLevel: string | null
   /** Defaults describe a new draft, never an unconfirmed saved runtime. */
@@ -20,6 +23,7 @@ export interface ChatModelBindings {
   list(): Promise<ModelInfo[]>
   select(model: ModelInfo): Promise<void>
   selectThinking(level: string): Promise<void>
+  selectFastMode(enabled: boolean): Promise<void>
   cycle(): Promise<void>
 }
 

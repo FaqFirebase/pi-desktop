@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
 import { ArrowLeft, Check, Folder, Loader2, Server, X } from 'lucide-react'
@@ -120,6 +120,29 @@ const problemKeys = {
   setup: 'ssh.setup', busy: 'ssh.busy', folder: 'ssh.invalidFolder', failed: 'ssh.failed',
 } as const
 
+const row = 'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-focus'
+
+function homePaths(server: Extract<SshInspection, { ok: true }>): string[] {
+  const base = server.home.replace(/\/$/, '')
+  return [server.home, ...server.folders.map(name => `${base}/${name}`)]
+}
+
+function FolderChoices({ paths, selected, choose, disabled }: {
+  paths: string[]; selected: string; choose(path: string): void; disabled?: boolean
+}): React.JSX.Element {
+  return (
+    <div className="max-h-44 overflow-auto">
+      {paths.map(path => (
+        <button type="button" key={path} disabled={disabled} className={row} aria-pressed={path === selected}
+          onClick={() => choose(path)}>
+          <Folder size={14} className="shrink-0 text-muted" /><span className="min-w-0 flex-1 break-all">{path}</span>
+          {path === selected && <Check size={14} className="shrink-0 text-accent-fg" />}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function ConnectDialog({ start, close }: { start: DialogStart | null; close(): void }): React.JSX.Element {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
@@ -132,7 +155,8 @@ function ConnectDialog({ start, close }: { start: DialogStart | null; close(): v
   const [problem, setProblem] = useState<SshProblem | null>(null)
   const host = normalizeSshHost(input)
   const matches = aliases.filter(alias => alias.toLowerCase().includes(host.toLowerCase()))
-  const needsInstall = server && !server.installed
+  const needsInstall = server && server.helper !== 'current'
+  const outdated = server?.helper === 'outdated'
   useEffect(() => {
     ref.current?.showModal()
     void window.piDesktop.ssh.aliases().then(setAliases, () => setAliases([]))
@@ -164,7 +188,7 @@ function ConnectDialog({ start, close }: { start: DialogStart | null; close(): v
         const error = await window.piDesktop.ssh.install(host)
         if (error === 'cancelled') return
         if (error) { setProblem(error); return }
-        setServer({ ...server, installed: true })
+        setServer({ ...server, helper: 'current' })
       }
       const error = await window.piDesktop.ssh.connect(target)
       if (error) { setProblem(error); return }
@@ -172,7 +196,6 @@ function ConnectDialog({ start, close }: { start: DialogStart | null; close(): v
       close()
     } catch { setProblem(needsInstall ? 'setup' : 'failed') } finally { setBusy(false) }
   }
-  const row = 'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-surface-hover focus-visible:ring-1 focus-visible:ring-focus'
   return (
     <dialog ref={ref} className={panel} aria-label={t('ssh.connect')} onCancel={event => busy ? event.preventDefault() : close()}>
       <form className="space-y-4" onSubmit={event => { event.preventDefault(); void submit() }}>
@@ -205,31 +228,52 @@ function ConnectDialog({ start, close }: { start: DialogStart | null; close(): v
             <button type="button" className={row} disabled={busy} onClick={() => { setServer(null); setInput(''); setProblem(null) }}>
               <ArrowLeft size={15} /><span className="flex-1 truncate">{host}</span><Check size={15} className="text-success" />
             </button>
-            {needsInstall && <p className="text-xs leading-relaxed text-muted">{t('ssh.installDetail')}</p>}
+            {needsInstall && <p className="text-xs leading-relaxed text-muted">{outdated ? t('ssh.updateDetail') : t('ssh.installDetail')}</p>}
             <label className="block text-xs">{t('ssh.folder')}
               <input required disabled={busy} className={inputClass} value={folder}
                 onChange={e => { setFolder(e.target.value); setProblem(null) }} />
             </label>
-            <div className="max-h-44 overflow-auto">
-              {[server.home, ...server.folders.map(name => `${server.home.replace(/\/$/, '')}/${name}`)].map(path => (
-                <button type="button" key={path} disabled={busy} className={row} aria-pressed={path === folder}
-                  onClick={() => { setFolder(path); setProblem(null) }}>
-                  <Folder size={14} className="shrink-0 text-muted" /><span className="flex-1 truncate">{path}</span>
-                  {path === folder && <Check size={14} className="text-accent-fg" />}
-                </button>
-              ))}
-            </div>
+            <FolderChoices paths={homePaths(server)} selected={folder} disabled={busy}
+              choose={path => { setFolder(path); setProblem(null) }} />
           </>
         )}
         {problem && <p role="alert" className="text-xs text-error">{t(problemKeys[problem])}</p>}
         <div className="flex justify-end gap-3">
           <button type="button" disabled={busy} className="text-sm text-muted" onClick={close}>{t('common.cancel')}</button>
           <button className={action} disabled={busy || (server ? !isSshTarget({ host, folder }) : !isSshHost(host))}>
-            {busy ? t('common.loading') : !server ? t('ssh.test') : needsInstall ? t('ssh.installConnect') : t('ssh.connect')}
+            {busy ? t('common.loading') : !server ? t('ssh.test') : outdated ? t('ssh.updateConnect') : needsInstall ? t('ssh.installConnect') : t('ssh.connect')}
           </button>
         </div>
       </form>
     </dialog>
+  )
+}
+
+function RemoteFolders({ host, path, choose }: {
+  host: string; path: string; choose(path: string): void
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const [projects, setProjects] = useState<string[]>([])
+  const [inspection, setInspection] = useState<SshInspection | null>(null)
+  useEffect(() => {
+    let active = true
+    void window.piDesktop.workspace.list().then(items => {
+      if (active) setProjects(items.map(item => item.path))
+    }, () => { /* Home folders and manual input remain available. */ })
+    void window.piDesktop.ssh.inspect(host).then(result => {
+      if (active) setInspection(result)
+    }, () => {
+      if (active) setInspection({ ok: false, problem: 'failed' })
+    })
+    return () => { active = false }
+  }, [host])
+  const paths = useMemo(() => [...new Set(inspection?.ok ? projects.concat(homePaths(inspection)) : projects)], [inspection, projects])
+  return (
+    <div>
+      {paths.length > 0 && <FolderChoices paths={paths} selected={path} choose={choose} />}
+      {!inspection && <p role="status" className="text-xs text-muted">{t('common.loading')}</p>}
+      {inspection && !inspection.ok && <p role="alert" className="text-xs text-error">{t(problemKeys[inspection.problem])}</p>}
+    </div>
   )
 }
 
@@ -238,15 +282,18 @@ export function SshSession(): React.JSX.Element {
   const [disconnected, setDisconnected] = useState(false)
   const [title, setTitle] = useState('')
   const [path, setPath] = useState('')
+  const [directory, setDirectory] = useState(false)
+  const host = window.piDesktop.ssh.host
   const dialog = useRef<HTMLDialogElement>(null)
   const pending = useRef<((value: string | null) => void) | null>(null)
   useEffect(() => {
-    window.piDesktop.ssh.setPathPicker(async label => {
+    window.piDesktop.ssh.setPathPicker(async (label, folders) => {
       if (pending.current || !dialog.current) return null
       const request = Promise.withResolvers<string | null>()
       pending.current = request.resolve
       setTitle(label || t('ssh.folder'))
       setPath('')
+      setDirectory(folders)
       dialog.current.showModal()
       return request.promise
     })
@@ -258,12 +305,14 @@ export function SshSession(): React.JSX.Element {
       <dialog className={panel} ref={dialog} onClose={() => {
         pending.current?.(dialog.current?.returnValue === 'pick' ? path : null)
         pending.current = null
+        setDirectory(false)
         if (dialog.current) dialog.current.returnValue = ''
       }}>
         <form method="dialog" className="space-y-4">
-          <label className="block text-sm">{title} · {window.piDesktop.ssh.host}
+          <label className="block text-sm">{title} · {host}
             <input autoFocus className={inputClass} value={path} onChange={e => setPath(e.target.value)} />
           </label>
+          {directory && host && <RemoteFolders host={host} path={path} choose={setPath} />}
           <div className="flex justify-end gap-3">
             <button type="button" onClick={() => dialog.current?.close()}>{t('common.cancel')}</button>
             <button value="pick" disabled={!path.startsWith('/')} className={action}>{t('common.confirm')}</button>

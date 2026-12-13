@@ -22,7 +22,7 @@ export type BoundChatChannels = Record<BoundChatChannel, string>
 const CHANNEL_NAMES: Record<BoundChatChannel, true> = {
   context: true, select: true, snapshot: true, submit: true, respond: true, hide: true,
   openInMain: true, createSession: true, newDraft: true, pickWorkspace: true, stop: true,
-  listModels: true, setRuntimeModel: true, setRuntimeThinking: true, searchFiles: true,
+  listModels: true, setRuntimeModel: true, setRuntimeThinking: true, setRuntimeFastMode: true, searchFiles: true,
   listCommands: true, voiceStatus: true, voiceTranscribe: true, openSettings: true, pickAttachment: true,
 }
 

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import { isSshTarget, normalizeSshHost } from '../shared/ssh'
-import { sshAliases, sshProblem } from './ssh-setup'
+import { sshAliases, sshHelperState, sshProblem } from './ssh-setup'
 import { IPC_CHANNELS as C, type Workspace } from '../shared/ipc-contracts'
 import { readFrames, remoteCalls, remoteEvents } from './ssh-wire'
 import { sshArgs, SshClient } from './ssh-client'
@@ -30,6 +30,15 @@ test('the setup dialog distinguishes trust, authentication, network and runtime 
   assert.equal(sshProblem('Could not resolve hostname', 255, false), 'network')
   assert.equal(sshProblem('', 70, false), 'runtime')
   assert.equal(sshProblem('Permission denied', 1, true), 'setup')
+  // A remote window holds the helper's session lock, so an update must wait for it to close.
+  assert.equal(sshProblem('', 73, true), 'busy')
+})
+
+test('a helper from another build, or from before build ids, must be updated before connecting', () => {
+  assert.equal(sshHelperState(null, 'abc'), 'missing')
+  assert.equal(sshHelperState('abc', 'abc'), 'current')
+  assert.equal(sshHelperState('old', 'abc'), 'outdated')
+  assert.equal(sshHelperState('', 'abc'), 'outdated')
 })
 
 test('SSH passes the host as one argument and never a workspace path to the shell', () => {
