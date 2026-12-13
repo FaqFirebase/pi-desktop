@@ -232,7 +232,7 @@
   .markdown-body ul,
   .markdown-body ol {
     margin: 0.5em 0;
-    padding-inline-start: 1.5em;
+    padding-inline-start: 1.75em;
   }
 
   /* Tailwind's preflight strips list markers; chat Markdown needs them back. */

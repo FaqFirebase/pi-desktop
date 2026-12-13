@@ -97,7 +97,11 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
       )
     },
 
-    // Prose blocks — auto-detect direction per block for RTL/BiDi languages
+    // Prose blocks — auto-detect direction per block for RTL/BiDi languages.
+    // `li` intentionally omits `dir="auto"`: per the HTML spec, an element with
+    // `dir="auto"` skips descendants that carry their own `dir` attribute, so
+    // putting it on `li` prevented `ul`/`ol` from detecting RTL lists and kept
+    // list markers on the left. Items inherit direction from their parent list.
     p: ({ children, ...props }) => <p dir="auto" {...props}>{children}</p>,
     h1: ({ children, ...props }) => <h1 dir="auto" {...props}>{children}</h1>,
     h2: ({ children, ...props }) => <h2 dir="auto" {...props}>{children}</h2>,
@@ -105,7 +109,6 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
     h4: ({ children, ...props }) => <h4 dir="auto" {...props}>{children}</h4>,
     h5: ({ children, ...props }) => <h5 dir="auto" {...props}>{children}</h5>,
     h6: ({ children, ...props }) => <h6 dir="auto" {...props}>{children}</h6>,
-    li: ({ children, ...props }) => <li dir="auto" {...props}>{children}</li>,
     ul: ({ children, ...props }) => <ul dir="auto" {...props}>{children}</ul>,
     ol: ({ children, ...props }) => <ol dir="auto" {...props}>{children}</ol>,
     blockquote: ({ children, ...props }) => <blockquote dir="auto" {...props}>{children}</blockquote>,
@@ -147,6 +150,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
       if (fileScope === 'workspace') {
         return (
           <code
+            dir="ltr"
             className="chat-file-link"
             onClick={() => {
               void openFileFromChat(inlineText)
@@ -171,6 +175,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
 
       return (
         <code
+          dir="ltr"
           onClick={() => {
             if (inlineText) navigator.clipboard.writeText(inlineText)
           }}
