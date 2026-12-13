@@ -183,6 +183,7 @@ src/
 │   ├── chat-import-runner.ts     # Chat import: stream each source, write a temp file, rename into the engine's store
 │   ├── session-lineage-reader.ts # Parent links and labels across the session store
 │   ├── get-messages-trim.ts      # Shrink a get_messages response before IPC
+│   ├── message-update-trim.ts    # Drop the whole-message copies from each streamed message_update as it arrives
 │   ├── map-concurrent.ts         # Bounded-concurrency mapper
 │   ├── extension-ui-ipc.ts       # Extension-UI half of the IPC surface
 │   ├── pi-event-router.ts        # Routes every runtime's Pi events to the renderer; secondary views (Quick Chat, split panes) own their runtime's approvals
@@ -239,6 +240,8 @@ src/
         ├── message-grouping.ts   # Tool-name labels and message grouping
         ├── next-steps.ts         # Hide next-steps calls from the chat; the latest turn's suggested steps
         ├── send-queue.ts         # Messages sent while the agent works, per workspace; the store sends the oldest at turn end
+        ├── frame-batch.ts        # Hold streamed message_update events until the next frame (main store and Quick Chat); other events apply them first
+        ├── streaming-markdown.ts # Split a streaming answer into finished Markdown blocks, the tail being written, and an open code fence
         ├── editor-terminal-state.ts # Store reducers for a workspace's Editor terminal tab
         ├── turn-activity.ts      # Running-turn elapsed time and the "no event for 30 s" stall rule
         ├── reattached-tool-calls.ts # Mark unfinished tool calls as running when a view returns mid-turn
@@ -311,6 +314,7 @@ src/
             ├── council-panels.tsx # Council planning live cards + gate
             ├── message-bubble.tsx # Messages with edit/branch/copy/export
             ├── streaming-bubble.tsx # Live streaming indicator
+            ├── streaming-markdown.tsx # Streaming Markdown: finished blocks render once; an open code fence stays plain until it closes
             ├── next-steps-bar.tsx # Suggested next steps under the reply; a click fills the composer
             ├── send-queue-list.tsx # Queued messages on the composer: Send now, Edit, Remove; shows when the queue is paused
             ├── turn-activity-line.tsx # "Working · 1m12s" while a turn runs; a stall warning with Stop
