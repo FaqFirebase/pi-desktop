@@ -24,6 +24,7 @@ import { ErrorBoundary } from './error-boundary'
 import { useAppStore } from '../store'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
 import { MathSpan, markdownRehypePlugins, markdownRemarkPlugins, normalizeMathDelimiters } from '../utils/markdown-math'
+import { detectNodeDirection } from '../utils/text-direction'
 import { Code2, Eye } from 'lucide-react'
 import { ReadOnlyChatContext } from './read-only-chat-context'
 
@@ -97,23 +98,23 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
       )
     },
 
-    // Prose blocks — auto-detect direction per block for RTL/BiDi languages.
-    // `li` intentionally omits `dir="auto"`: per the HTML spec, an element with
-    // `dir="auto"` skips descendants that carry their own `dir` attribute, so
-    // putting it on `li` prevented `ul`/`ol` from detecting RTL lists and kept
-    // list markers on the left. Items inherit direction from their parent list.
-    p: ({ children, ...props }) => <p dir="auto" {...props}>{children}</p>,
-    h1: ({ children, ...props }) => <h1 dir="auto" {...props}>{children}</h1>,
-    h2: ({ children, ...props }) => <h2 dir="auto" {...props}>{children}</h2>,
-    h3: ({ children, ...props }) => <h3 dir="auto" {...props}>{children}</h3>,
-    h4: ({ children, ...props }) => <h4 dir="auto" {...props}>{children}</h4>,
-    h5: ({ children, ...props }) => <h5 dir="auto" {...props}>{children}</h5>,
-    h6: ({ children, ...props }) => <h6 dir="auto" {...props}>{children}</h6>,
-    ul: ({ children, ...props }) => <ul dir="auto" {...props}>{children}</ul>,
-    ol: ({ children, ...props }) => <ol dir="auto" {...props}>{children}</ol>,
-    blockquote: ({ children, ...props }) => <blockquote dir="auto" {...props}>{children}</blockquote>,
-    td: ({ children, ...props }) => <td dir="auto" {...props}>{children}</td>,
-    th: ({ children, ...props }) => <th dir="auto" {...props}>{children}</th>,
+    // Prose blocks — detect direction per block by counting RTL vs Latin
+    // characters outside `<code>`/`<pre>`. Unlike HTML `dir="auto"` (first
+    // strong character only), this keeps Persian prose and lists RTL even when
+    // they begin with a short Latin label like "Python: ۱۶ تست سبز", while
+    // leaving English/LTR blocks untouched. `li` inherits from its parent list.
+    p: ({ node, children, ...props }) => <p dir={detectNodeDirection(node)} {...props}>{children}</p>,
+    h1: ({ node, children, ...props }) => <h1 dir={detectNodeDirection(node)} {...props}>{children}</h1>,
+    h2: ({ node, children, ...props }) => <h2 dir={detectNodeDirection(node)} {...props}>{children}</h2>,
+    h3: ({ node, children, ...props }) => <h3 dir={detectNodeDirection(node)} {...props}>{children}</h3>,
+    h4: ({ node, children, ...props }) => <h4 dir={detectNodeDirection(node)} {...props}>{children}</h4>,
+    h5: ({ node, children, ...props }) => <h5 dir={detectNodeDirection(node)} {...props}>{children}</h5>,
+    h6: ({ node, children, ...props }) => <h6 dir={detectNodeDirection(node)} {...props}>{children}</h6>,
+    ul: ({ node, children, ...props }) => <ul dir={detectNodeDirection(node)} {...props}>{children}</ul>,
+    ol: ({ node, children, ...props }) => <ol dir={detectNodeDirection(node)} {...props}>{children}</ol>,
+    blockquote: ({ node, children, ...props }) => <blockquote dir={detectNodeDirection(node)} {...props}>{children}</blockquote>,
+    td: ({ node, children, ...props }) => <td dir={detectNodeDirection(node)} {...props}>{children}</td>,
+    th: ({ node, children, ...props }) => <th dir={detectNodeDirection(node)} {...props}>{children}</th>,
 
     // Inline code — right-click to copy
     code: (props) => {
