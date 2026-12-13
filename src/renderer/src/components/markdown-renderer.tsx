@@ -200,9 +200,9 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
     span: MathSpan,
 
     // Tables
-    table: ({ children, ...props }) => (
+    table: ({ node, children, ...props }) => (
       <div className="overflow-x-auto">
-        <table {...props}>{children}</table>
+        <table dir={detectNodeDirection(node)} {...props}>{children}</table>
       </div>
     ),
   }), [show, view])

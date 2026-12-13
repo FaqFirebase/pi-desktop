@@ -153,6 +153,12 @@
     margin-bottom: 0;
   }
 
+  .markdown-body .katex,
+  .markdown-body .katex-display {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
   /* Wide display math scrolls inside the message instead of widening it. */
   .markdown-body .katex-display {
     overflow-x: auto;
@@ -187,6 +193,8 @@
   }
 
   .markdown-body code {
+    direction: ltr;
+    unicode-bidi: isolate;
     font-family: var(--ui-font-family, 'Inter Variable', system-ui, sans-serif);
     font-size: 1em;
     color: var(--color-md-code);
@@ -202,11 +210,6 @@
 
   .markdown-body code.chat-file-link:hover {
     background-color: color-mix(in oklab, var(--color-primary), transparent 90%);
-  }
-
-  .markdown-body code {
-    direction: ltr;
-    unicode-bidi: isolate;
   }
 
   .markdown-body pre {

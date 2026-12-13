@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { detectNodeDirection, type DirectionNode } from './text-direction'
+import { detectNodeDirection, detectTextDirection, type DirectionNode } from './text-direction'
 
 const text = (value: string): DirectionNode => ({ type: 'text', value })
 const el = (tagName: string, children: DirectionNode[]): DirectionNode => ({ type: 'element', tagName, children })
@@ -19,15 +19,26 @@ describe('detectNodeDirection', () => {
     assert.equal(detectNodeDirection(undefined), 'auto')
   })
 
-  it('ignores inline code when detecting direction', () => {
-    const node = el('p', [
+  it('ignores inline code, pre blocks, and raw URLs when detecting direction', () => {
+    const withCode = el('p', [
       el('code', [text('docs/superpowers/specs/2026-12-13-one-tap-vpn-design.md')]),
       text(' ساخته شد.'),
     ])
-    assert.equal(detectNodeDirection(node), 'rtl')
+    assert.equal(detectNodeDirection(withCode), 'rtl')
+
+    const withUrl = el('p', [
+      text('لینک: https://github.com/FaqFirebase/pi-desktop/actions/workflows/build.yml'),
+    ])
+    assert.equal(detectNodeDirection(withUrl), 'rtl')
+
+    const withPre = el('blockquote', [
+      el('pre', [el('code', [text('const veryLongEnglishIdentifier = true;')])]),
+      text('نکته مهم'),
+    ])
+    assert.equal(detectNodeDirection(withPre), 'rtl')
   })
 
-  it('detects Persian list starting with a Latin label as rtl', () => {
+  it('detects Persian list starting with Latin labels as rtl', () => {
     const list = el('ul', [
       el('li', [text('Python: ۱۶ تست سبز ('), el('code', [text('unittest discover')]), text(').')]),
       el('li', [text('Kotlin: ۲۱ تست سبز، شامل ۱۱ تست '), el('code', [text('manifest')]), text(' با fixture پایتون.')]),
@@ -35,6 +46,34 @@ describe('detectNodeDirection', () => {
       el('li', [text('نهایی: پاک‌سازی ورودی‌های تست و هیچ اپراتوری در مخزن نمانده.')]),
     ])
     assert.equal(detectNodeDirection(list), 'rtl')
+  })
+
+  it('detects nested Persian and English lists independently', () => {
+    const persianSubList = el('ul', [
+      el('li', [el('code', [text('keygen.py')]), text(' روی Windows '), el('code', [text('\\r\\n')]), text(' می‌نوشت.')]),
+      el('li', [el('code', [text('Properties.load')]), text(' نام اپ فارسی را می‌خواند.')]),
+    ])
+    assert.equal(detectNodeDirection(persianSubList), 'rtl')
+
+    const englishSubList = el('ul', [
+      el('li', [text('Keep all code blocks strictly left-to-right.')]),
+      el('li', [text('Do not alter English list alignment.')]),
+    ])
+    assert.equal(detectNodeDirection(englishSubList), 'ltr')
+  })
+
+  it('detects Persian and English tables correctly', () => {
+    const persianTable = el('table', [
+      el('thead', [el('tr', [el('th', [text('وضعیت')]), el('th', [text('توضیح')])])]),
+      el('tbody', [el('tr', [el('td', [text('سبز')]), el('td', [text('تست واحد پاس شد')])])]),
+    ])
+    assert.equal(detectNodeDirection(persianTable), 'rtl')
+
+    const englishTable = el('table', [
+      el('thead', [el('tr', [el('th', [text('Badge')]), el('th', [text('Meaning')])])]),
+      el('tbody', [el('tr', [el('td', [text('MOD')]), el('td', [text('Modified file')])])]),
+    ])
+    assert.equal(detectNodeDirection(englishTable), 'ltr')
   })
 
   it('keeps English list mentioning a Persian word as ltr', () => {
@@ -48,5 +87,25 @@ describe('detectNodeDirection', () => {
   it('keeps Persian label with tie-length Latin prefix as rtl', () => {
     const item = el('p', [text('Python: ۱۶ تست سبز ('), el('code', [text('unittest discover')]), text(').')])
     assert.equal(detectNodeDirection(item), 'rtl')
+  })
+})
+
+describe('detectTextDirection', () => {
+  it('handles plain Persian and English user messages', () => {
+    assert.equal(detectTextDirection('سلام، این کد رو بررسی کن'), 'rtl')
+    assert.equal(detectTextDirection('Please check this code'), 'ltr')
+    assert.equal(detectTextDirection(''), 'auto')
+    assert.equal(detectTextDirection('12345'), 'auto')
+  })
+
+  it('ignores fenced code blocks, inline code, and URLs in user messages', () => {
+    const msg = 'Python: این خط کار نمی‌کند\n```ts\nconst longEnglishVariableName = fetchDataFromServer();\n```'
+    assert.equal(detectTextDirection(msg), 'rtl')
+
+    const withUrl = 'این صفحه رو ببین https://github.com/FaqFirebase/pi-desktop/issues/123'
+    assert.equal(detectTextDirection(withUrl), 'rtl')
+
+    const englishWithPersian = 'Fix the bug where "سلام" is misaligned in markdown lists.'
+    assert.equal(detectTextDirection(englishWithPersian), 'ltr')
   })
 })

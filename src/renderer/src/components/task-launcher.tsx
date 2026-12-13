@@ -109,6 +109,7 @@ export function TaskLauncher(): React.JSX.Element | null {
             <span className="mb-1.5 block text-xs font-medium text-secondary">{t('taskLauncher.task')}</span>
             <textarea
               ref={inputRef}
+              dir="auto"
               value={prompt}
               onChange={(event) => setPrompt(event.target.value)}
               onKeyDown={(event) => {

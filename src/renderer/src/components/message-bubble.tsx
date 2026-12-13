@@ -26,6 +26,7 @@ import { CopyButton } from './copy-button'
 import { useContextMenu, buildMessageContextMenu, buildOpenPathMenuItems } from './context-menu'
 import { RelativeTime } from '../utils/relative-time'
 import { isImeComposing } from '../utils/ime-composing'
+import { detectTextDirection } from '../utils/text-direction'
 import { clsx } from 'clsx'
 import { splitAttachedFiles } from '../../../shared/untrusted-data'
 import {
@@ -323,7 +324,11 @@ function UserMessage({
               ))}
             </div>
           )}
-          {attachedFiles.text && <div dir="auto" className="font-chat whitespace-pre-wrap break-words">{attachedFiles.text}</div>}
+          {attachedFiles.text && (
+            <div dir={detectTextDirection(attachedFiles.text)} className="font-chat whitespace-pre-wrap break-words">
+              {attachedFiles.text}
+            </div>
+          )}
         </div>
         {/* Actions */}
         <div className="mt-1 flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
