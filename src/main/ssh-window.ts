@@ -61,6 +61,16 @@ function sshPartition(host: string): string {
   return `persist:ssh-${createHash('sha256').update(host.toLowerCase()).digest('hex').slice(0, 16)}`
 }
 
+// A server's session outlives its window, so it is hardened once, not per connection.
+const hardenedSessions = new WeakSet<Electron.Session>()
+function hardenSession(session: Electron.Session): void {
+  if (hardenedSessions.has(session)) return
+  hardenedSessions.add(session)
+  session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+  session.setPermissionCheckHandler(() => false)
+  session.on('will-download', event => event.preventDefault())
+}
+
 async function openRemoteWindow(target: SshTarget, preload: string, renderer: string): Promise<void> {
   const title = `SSH · ${target.host} — Pi Desktop`
   const win = new BrowserWindow({
@@ -87,9 +97,7 @@ async function openRemoteWindow(target: SshTarget, preload: string, renderer: st
   contents.on('will-navigate', event => event.preventDefault())
   contents.on('will-redirect', event => event.preventDefault())
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  contents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
-  contents.session.setPermissionCheckHandler(() => false)
-  contents.session.on('will-download', event => event.preventDefault())
+  hardenSession(contents.session)
   const guard = createEditorGuard()
   win.on('close', event => {
     if (!guard.needsPrompt()) return

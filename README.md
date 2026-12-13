@@ -267,7 +267,7 @@ tar -C out/ssh -czf - server.cjs package.json package-lock.json resources build-
 
 Open more server folders from that window using absolute paths. Each server keeps its own window layout, so project tabs you closed stay closed on the next connection.
 
-Home and the sidebar list servers under **Connect via SSH**: the ones you pin with the pin button in the dialog, or, until you pin any, the ones you connected to before. A click connects and reopens the server's projects from last time; the dialog opens only when the helper needs installing or updating.
+Home and the sidebar list servers under **Connect via SSH**: the ones you pin with the pin button in the dialog, or, until you pin any, the ones you connected to before. A click connects and reopens the server's projects from last time; the dialog opens only when the helper needs installing or updating. A server with no saved projects opens an empty window: choose **+ Open project** there to pick a folder.
 
 The helper runs over SSH stdio, not a listening port. One window per server account owns `~/.config/pi-desktop-ssh`. Closing the connection shuts down its managed terminals and agents, not independently detached jobs. There is no local fallback or automatic command replay. If disconnected, copy unsaved edits before reopening. Desktop-only features such as Quick Chat, native file dialogs, system apps, browser and embedded HTML/PDF previews are not available in remote windows.
 
