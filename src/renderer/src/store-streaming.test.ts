@@ -31,23 +31,23 @@ function emit(event: PiRpcEvent): void {
 }
 
 function update(assistantMessageEvent: PiMessageUpdateEvent['assistantMessageEvent']): void {
-  emit({ type: 'message_update', message: { role: 'assistant' }, assistantMessageEvent })
+  emit({ type: 'message_update', assistantMessageEvent })
 }
 
 test('tool argument streaming is visible before execution starts', () => {
   const toolCall = { type: 'toolCall', id: 'write-1', name: 'write', arguments: {} }
-  const partial = { role: 'assistant', content: [{ type: 'text', text: 'Preparing' }, toolCall] }
-  update({ type: 'toolcall_start', contentIndex: 1, partial })
+  const named = { id: toolCall.id, name: toolCall.name }
+  update({ type: 'toolcall_start', contentIndex: 1, toolCall: named })
 
   assert.equal(useAppStore.getState().streamingToolCalls.get(toolCall.id)?.name, 'write')
   assert.equal(useAppStore.getState().streamingToolCalls.get(toolCall.id)?.isExecuting, true)
 
-  update({ type: 'toolcall_delta', contentIndex: 1, partial, delta: '{"path":' })
-  update({ type: 'toolcall_delta', contentIndex: 1, partial, delta: '"test.ts"}' })
+  update({ type: 'toolcall_delta', contentIndex: 1, toolCall: named, delta: '{"path":' })
+  update({ type: 'toolcall_delta', contentIndex: 1, toolCall: named, delta: '"test.ts"}' })
   assert.equal(useAppStore.getState().streamingToolCalls.get(toolCall.id)?.args, '{"path":"test.ts"}')
 
   const completed = { ...toolCall, arguments: { path: 'test.ts', content: 'export {}' } }
-  update({ type: 'toolcall_end', contentIndex: 1, partial, toolCall: completed })
+  update({ type: 'toolcall_end', contentIndex: 1, toolCall: completed })
   assert.equal(useAppStore.getState().streamingToolCalls.get(toolCall.id)?.args, JSON.stringify(completed.arguments))
 
   emit({ type: 'message_end', message: { role: 'assistant', content: [completed] } })
@@ -66,6 +66,32 @@ test('tool argument streaming is visible before execution starts', () => {
   assert.equal(calls.length, 1, 'argument streaming and execution must produce only one tool call')
   assert.equal(calls[0].arguments, JSON.stringify(completed.arguments))
   assert.equal(calls[0].result, 'File written')
+})
+
+test('streamed text waits for a frame and is dropped when the chat changes first', () => {
+  const frames: Array<() => void> = []
+  const scope = globalThis as unknown as { requestAnimationFrame?: unknown; cancelAnimationFrame?: unknown }
+  scope.requestAnimationFrame = (callback: () => void) => frames.push(callback)
+  scope.cancelAnimationFrame = () => {}
+  const paint = (): void => { for (const callback of frames.splice(0)) callback() }
+  try {
+    useAppStore.setState({ activeSessionRuntimeId: 'A' })
+    const receive = useAppStore.getState().receivePiEvent
+    receive({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'Hello', offset: 0 } })
+    receive({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: ' world', offset: 5 } })
+    assert.equal(useAppStore.getState().streamingContent, '')
+    paint()
+    assert.equal(useAppStore.getState().streamingContent, 'Hello world')
+
+    receive({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: '!', offset: 11 } })
+    useAppStore.setState({ activeSessionRuntimeId: 'B', streamingContent: '' })
+    paint()
+    assert.equal(useAppStore.getState().streamingContent, '')
+  } finally {
+    delete scope.requestAnimationFrame
+    delete scope.cancelAnimationFrame
+    useAppStore.setState({ activeSessionRuntimeId: null })
+  }
 })
 
 test('one completed tool does not clear another running tool or its subagent progress', () => {
@@ -142,8 +168,8 @@ test('assistant text is committed while its tools stay live until the turn ends'
   const toolCall = { type: 'toolCall', id: 'read-1', name: 'read', arguments: { path: 'test.ts' } }
   const message = { role: 'assistant', content: [{ type: 'text', text: 'Checking the file.' }, toolCall] }
   update({ type: 'text_delta', delta: 'Checking the file.' })
-  update({ type: 'toolcall_start', contentIndex: 1, partial: message })
-  update({ type: 'toolcall_end', contentIndex: 1, partial: message, toolCall })
+  update({ type: 'toolcall_start', contentIndex: 1, toolCall: { id: toolCall.id, name: toolCall.name } })
+  update({ type: 'toolcall_end', contentIndex: 1, toolCall })
   emit({ type: 'message_end', message })
 
   assert.equal(useAppStore.getState().messages[0]?.content, 'Checking the file.')

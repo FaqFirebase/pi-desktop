@@ -544,9 +544,13 @@ export interface StreamingTextSnapshot {
   thinking: string
 }
 
+/**
+ * One streamed piece of the assistant message. Main drops the copies of the
+ * whole message Pi sends with it (`message`, `assistantMessageEvent.partial`);
+ * views build the message from the deltas.
+ */
 export interface PiMessageUpdateEvent {
   type: 'message_update'
-  message: Record<string, unknown>
   assistantMessageEvent: {
     type: string
     contentIndex?: number
@@ -557,9 +561,9 @@ export interface PiMessageUpdateEvent {
      * middle of a message can tell a gap from the next delta.
      */
     offset?: number
-    partial?: Record<string, unknown>
     content?: string
     thinking?: string
+    /** A toolcall event's call: id and name while it streams, the whole call at `toolcall_end`. */
     toolCall?: Record<string, unknown>
     reason?: string
   }

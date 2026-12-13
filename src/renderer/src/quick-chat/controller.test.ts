@@ -7,6 +7,7 @@ import type { ModelInfo, PiExtensionUiRequest, PiResponseEvent, PiRpcEvent, Prom
 import type { QuickChatApi, QuickChatBinding, QuickChatContext, QuickChatSnapshot, QuickChatUpdate } from '../../../shared/quick-chat'
 import { THEME_SCHEMA_V1 } from '../../../shared/theme/theme-file'
 import { QuickChatController } from './controller'
+import type { FrameScheduler } from '../frame-batch'
 import { targetOptions } from './presentation'
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (error: Error) => void } {
@@ -32,9 +33,26 @@ function model(provider: string, id: string, efforts?: string[]): ModelInfo {
 function typeDraft(controller: QuickChatController, text: string): void {
   controller.saveDraft({ text, attachments: controller.getState().attachments })
 }
+/** Frames that come only when the test paints one. */
+type ManualFrames = FrameScheduler & { paint: () => void }
+function manualFrames(): ManualFrames {
+  let next = 1
+  const callbacks = new Map<number, () => void>()
+  return {
+    request: (callback) => { callbacks.set(next, callback); return next++ },
+    cancel: (handle) => { callbacks.delete(handle) },
+    paint: () => {
+      const due = [...callbacks.values()]
+      callbacks.clear()
+      for (const callback of due) callback()
+    },
+  }
+}
+/** `emit` and `event` paint a frame after each update; `deliver` leaves the painting to the test. */
 function harness(initial: QuickChatBinding | null = binding('A')): {
   api: QuickChatApi; controller: QuickChatController; context: QuickChatContext
   emit: (update: QuickChatUpdate) => void; event: (event: PiRpcEvent, target?: QuickChatBinding) => void
+  deliver: (event: PiRpcEvent) => void; frames: ManualFrames
   submissions: Array<{ version: number; text: string; mode: 'prompt' | 'steer'; images?: PromptImage[]; model?: { provider: string; modelId: string }; thinkingLevel?: string }>
   answers: Array<{ version: number; id: string; response: Record<string, unknown> }>
   creations: string[]; stops: number[]
@@ -60,6 +78,7 @@ function harness(initial: QuickChatBinding | null = binding('A')): {
   const answers: Array<{ version: number; id: string; response: Record<string, unknown> }> = []
   const modelCalls: Array<{ provider: string; modelId: string; version: number }> = []
   const thinkingCalls: Array<{ level: string; version: number }> = []
+  const frames = manualFrames()
   const api: QuickChatApi = {
     getContext: async () => context,
     selectTarget: async (target) => {
@@ -93,9 +112,13 @@ function harness(initial: QuickChatBinding | null = binding('A')): {
     onUpdate: (callback) => { listener = callback; return () => { listener = null } },
     reportRendererError: async () => undefined,
   }
-  return { api, controller: new QuickChatController(api), context, submissions, answers, creations, stops, hides: () => hides, modelCalls, thinkingCalls, picks: () => picks,
-    emit: (update) => { listener?.(update) },
-    event: (event, target = current!) => { listener?.({ type: 'event', event, version: target.version, runtimeId: target.runtime.runtimeId }) },
+  const deliver = (event: PiRpcEvent, target = current!): void => {
+    listener?.({ type: 'event', event, version: target.version, runtimeId: target.runtime.runtimeId })
+  }
+  return { api, controller: new QuickChatController(api, frames), context, submissions, answers, creations, stops, hides: () => hides, modelCalls, thinkingCalls, fastModeCalls, picks: () => picks,
+    emit: (update) => { listener?.(update); frames.paint() },
+    event: (event, target) => { deliver(event, target); frames.paint() },
+    deliver, frames,
   }
 }
 
@@ -156,14 +179,31 @@ test('offset deltas recover missing prefixes and snapshot overlap never duplicat
   h.api.getSnapshot = () => pending.promise
   h.controller.start()
   await flush()
-  h.event({ type: 'message_update', message: {}, assistantMessageEvent: { type: 'text_delta', delta: ' world', offset: 5 } })
-  h.event({ type: 'message_update', message: {}, assistantMessageEvent: { type: 'thinking_delta', delta: 'ing', offset: 5 } })
+  h.event({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: ' world', offset: 5 } })
+  h.event({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: 'ing', offset: 5 } })
   pending.resolve(snapshot(binding('A'), { streaming: { content: 'Hello world', thinking: 'Thinking' } }))
   await flush()
   assert.equal(h.controller.getState().content, 'Hello world')
   assert.equal(h.controller.getState().thinking, 'Thinking')
-  h.event({ type: 'message_update', message: {}, assistantMessageEvent: { type: 'text_delta', delta: '!', offset: 11 } })
+  h.event({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: '!', offset: 11 } })
   assert.equal(h.controller.getState().content, 'Hello world!')
+  h.controller.dispose()
+})
+
+test('streamed text waits for a frame, and any other event applies it first', async () => {
+  const h = harness()
+  h.controller.start()
+  await flush()
+  h.deliver({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'Hel', offset: 0 } })
+  h.deliver({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'lo', offset: 3 } })
+  assert.equal(h.controller.getState().content, '')
+  h.frames.paint()
+  assert.equal(h.controller.getState().content, 'Hello')
+
+  h.deliver({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: ' there', offset: 5 } })
+  h.deliver({ type: 'tool_execution_start', toolCallId: 'read-1', toolName: 'read', args: { path: 'a.ts' } })
+  assert.equal(h.controller.getState().content, 'Hello there')
+  assert.equal(h.controller.getState().tools.get('read-1')?.name, 'read')
   h.controller.dispose()
 })
 
@@ -176,7 +216,7 @@ test('a snapshot for one assistant message cannot fill a later message', async (
   const loading = h.controller.reloadSnapshot()
   h.event({ type: 'message_end', message: message('old answer', 'old') })
   h.event({ type: 'agent_start' })
-  h.event({ type: 'message_update', message: {}, assistantMessageEvent: { type: 'text_delta', delta: 'New', offset: 0 } })
+  h.event({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'New', offset: 0 } })
   pending.resolve(snapshot(binding('A'), { streaming: { content: 'old answer long enough to overwrite', thinking: 'old reasoning' } }))
   await loading
   assert.equal(h.controller.getState().content, 'New')
@@ -515,7 +555,7 @@ test('another prompt result cannot restore a steer draft or erase a running answ
   const running = binding('A')
   running.runtime.activity = 'working'
   h.api.getSnapshot = async () => snapshot(running, { streaming: { content: 'still working', thinking: '' } })
-  h.event({ type: 'message_update', message: { role: 'assistant' }, assistantMessageEvent: { type: 'text_delta', delta: 'still working', offset: 0 } })
+  h.event({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'still working', offset: 0 } })
   typeDraft(h.controller, 'steer the running task')
   await h.controller.submit()
   h.event({ type: 'prompt_result', id: 'main-window-command', agentInvoked: false, status: 'error', error: { message: 'unrelated refusal' } })
@@ -1209,7 +1249,7 @@ test('stream activity cannot hide the confirmed model and thinking level from a 
     const loading = h.controller.reloadSnapshot()
     h.event({ type: 'agent_start' })
     h.event({
-      type: 'message_update', message: {},
+      type: 'message_update',
       assistantMessageEvent: { type: 'text_delta', delta: 'Live answer', offset: 0 },
     })
     pending.resolve(snapshot(binding('A'), {

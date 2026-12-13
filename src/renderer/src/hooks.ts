@@ -17,7 +17,7 @@ import { currentNavigationType, launchView } from './utils/launch-view'
  * Must be called once in the top-level component tree.
  */
 export function usePiEvents(): void {
-  const handlePiEvent = useAppStore((state) => state.handlePiEvent)
+  const receivePiEvent = useAppStore((state) => state.receivePiEvent)
   const handlePendingPromptCounts = useAppStore((state) => state.handlePendingPromptCounts)
   const handleWorkspaceActivity = useAppStore((state) => state.handleWorkspaceActivity)
   const handleSessionRuntime = useAppStore((state) => state.handleSessionRuntime)
@@ -26,7 +26,7 @@ export function usePiEvents(): void {
 
   useEffect(() => {
     // Subscribe to Pi events (status changes arrive here too, as 'status_change').
-    const unsubscribeEvent = window.piDesktop.onEvent(handlePiEvent)
+    const unsubscribeEvent = window.piDesktop.onEvent(receivePiEvent)
     const unsubscribeCounts = window.piDesktop.onPendingPrompts(handlePendingPromptCounts)
     const unsubscribeActivity = window.piDesktop.onWorkspaceActivity(handleWorkspaceActivity)
     const unsubscribeUnread = window.piDesktop.onUnreadSessions(handleUnreadSessions)
@@ -121,7 +121,7 @@ export function usePiEvents(): void {
       unsubscribeRuntimeState()
       unsubscribeActivate()
     }
-  }, [handlePiEvent, handlePendingPromptCounts, handleWorkspaceActivity, handleUnreadSessions, handleSessionRuntime, recoverPendingPrompts])
+  }, [receivePiEvent, handlePendingPromptCounts, handleWorkspaceActivity, handleUnreadSessions, handleSessionRuntime, recoverPendingPrompts])
 }
 
 /** Open alongside the current project, keeping its agent and terminal alive. */

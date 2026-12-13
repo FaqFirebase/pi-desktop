@@ -9,6 +9,7 @@ import { appendPromptHistory, applyChatStreamUpdate, applyChatToolExecution, cha
 import { composePrompt } from '../utils/compose-prompt'
 import { markUnansweredToolCallsRunning, settleRunningToolCall } from '../reattached-tool-calls'
 import { placeStreamedDelta } from '../streamed-delta'
+import { animationFrames, createFrameBatch, type FrameBatch, type FrameScheduler } from '../frame-batch'
 import { thinkingLevels } from '../utils/thinking-levels'
 
 export interface QuickChatState {
@@ -101,6 +102,7 @@ export class QuickChatController {
   private sendingRuntimes = new Set<string>()
   private sessionErrors = new Map<string, string>()
   private unsubscribe: (() => void) | null = null
+  private updates: FrameBatch<QuickChatUpdate> | null = null
   private generation = 0
   private contextLoad = 0
   private selection = 0
@@ -119,7 +121,7 @@ export class QuickChatController {
   // The first context picks main's project once; later the user's choice wins.
   private workspaceDefaulted = false
 
-  constructor(private readonly api: QuickChatApi) {}
+  constructor(private readonly api: QuickChatApi, private readonly frames: FrameScheduler = animationFrames) {}
   getState = (): QuickChatState => this.state
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -169,7 +171,15 @@ export class QuickChatController {
   }
   start(): void {
     this.disposed = false
-    this.unsubscribe = this.api.onUpdate((update) => this.onUpdate(update))
+    // Streamed text waits for the next frame; onUpdate's binding check drops
+    // what comes due after the chat changed.
+    const updates = createFrameBatch<QuickChatUpdate>(
+      (update) => this.onUpdate(update),
+      (update) => update.type === 'event' && update.event.type === 'message_update',
+      this.frames,
+    )
+    this.updates = updates
+    this.unsubscribe = this.api.onUpdate((update) => updates.push(update))
     void this.refreshContext(true)
   }
   dispose(): void {
@@ -178,6 +188,8 @@ export class QuickChatController {
     this.contextLoad++
     this.unsubscribe?.()
     this.unsubscribe = null
+    this.updates?.dispose()
+    this.updates = null
   }
   async refreshContext(initial = false): Promise<void> {
     const load = ++this.contextLoad

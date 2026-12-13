@@ -18,6 +18,7 @@ import { appendPromptHistory, applyChatStreamUpdate, applyChatToolExecution, cha
 import { isStoppedAnswer } from '../../shared/stopped-answer'
 import { createStaleGuard } from './utils/stale-guard'
 import { formatIpcError } from './utils/ipc-error'
+import { createFrameBatch } from './frame-batch'
 import { splitClaudeCliMarkers } from './claude-cli-markers'
 import { markUnansweredToolCallsRunning, settleRunningToolCall } from './reattached-tool-calls'
 import { normalizePiCommands, type PiCommand } from '../../shared/pi-command'
@@ -736,6 +737,9 @@ interface AppActions {
   loadCommands: () => Promise<void>
 
   // Events
+  /** An event from main: streamed text waits for the next frame, the rest applies now. */
+  receivePiEvent: (event: PiRpcEvent) => void
+  /** Applies one event to the shown chat. */
   handlePiEvent: (event: PiRpcEvent) => void
   handlePendingPromptCounts: (counts: PendingPromptCounts) => void
   handleWorkspaceActivity: (map: WorkspaceActivityMap) => void
@@ -1114,6 +1118,17 @@ let lastAgentEventAt = 0
 export function turnActivityTimes(): { startedAt: number; lastEventAt: number } {
   return { startedAt: turnStartedAt, lastEventAt: lastAgentEventAt }
 }
+
+// Streamed text waits for the next frame (createFrameBatch). A held update
+// belongs to the chat shown when it arrived: one that comes due after a switch
+// is dropped, and the chat now shown fills its stream from main.
+const streamUpdates = createFrameBatch<{ event: PiRpcEvent; runtimeId: string | null }>(
+  ({ event, runtimeId }) => {
+    const state = useAppStore.getState()
+    if (runtimeId === state.activeSessionRuntimeId) state.handlePiEvent(event)
+  },
+  ({ event }) => event.type === 'message_update',
+)
 
 // Whether the last finished assistant message of the running turn carried an
 // error. A later message (an automatic retry that worked) clears it.
@@ -3021,8 +3036,12 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
 
   // ─── Event Handling ───────────────────────────────────────────────────
 
-  handlePiEvent: (event) => {
+  receivePiEvent: (event) => {
     lastAgentEventAt = Date.now()
+    streamUpdates.push({ event, runtimeId: get().activeSessionRuntimeId })
+  },
+
+  handlePiEvent: (event) => {
     if ((event.type === 'message_update' || event.type === 'tool_execution_start' || event.type === 'tool_execution_update') && !get().isStreaming) {
       // An attach can miss agent_start. Live output is stronger evidence than
       // a runtime snapshot that is still loading.
