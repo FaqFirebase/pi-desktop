@@ -44,6 +44,7 @@ import { disableCwdExecutableSearch } from './windows-exe-search'
 import { WINDOW_BACKGROUND_COLOR } from './window-appearance'
 import { configureSessionClaims, SESSION_CLAIMS_DIR_NAME } from './session-claims'
 import { destroyQuickChatWindow, getQuickChatWindow, hideQuickChatWindow, isQuickChatOpenRequested, setQuickChatQuittingHandler, toggleQuickChatWindow } from './quick-chat-window'
+import { watchWindowZoomKeys } from './window-zoom'
 
 // First, before anything spawns: Windows must never run a program from the
 // working directory (usually the workspace) when it is started by bare name.
@@ -342,6 +343,7 @@ function createMainWindow(): BrowserWindow {
   // only the visible bar is hidden. autoHideMenuBar is left off so Alt won't
   // reveal it.
   window.setMenuBarVisibility(false)
+  watchWindowZoomKeys(window.webContents)
 
   // The renderer's <title> replaces the window title; keep the instance label.
   if (windowHints.titleLabel) {

@@ -1,8 +1,10 @@
 // Rules of the Browser pane (components/browser-pane.tsx): which addresses it
-// loads, its fixed keys and its zoom steps. Main applies the same URL rule to
-// the guest (main/browser-pane-session.ts), so both sides read this module.
+// loads and its fixed keys. Zoom keys and steps are in page-zoom.ts. Main
+// applies the same URL rule to the guest (main/browser-pane-session.ts), so
+// both sides read this module.
 
 import { matchesShortcut, type ShortcutKeyEvent } from './keyboard-shortcuts'
+import { pageZoomKeyAction, type PageZoomAction } from './page-zoom'
 
 const BROWSER_PANE_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:'])
 const HTTP_PREFIX = 'http://'
@@ -49,33 +51,18 @@ export function normalizeAddressInput(input: string): string | null {
   return parsed.href
 }
 
-export type BrowserPaneKeyAction = 'reload' | 'focusAddress' | 'zoomIn' | 'zoomOut' | 'zoomReset'
+export type BrowserPaneKeyAction = 'reload' | 'focusAddress' | PageZoomAction
 
-/** Fixed keys while the pane's page has focus. They are not rebindable. */
+/** Fixed keys while the pane's page has focus, besides the zoom keys. They are not rebindable. */
 export const BROWSER_PANE_KEY_BINDINGS: readonly { binding: string; action: BrowserPaneKeyAction }[] = [
   { binding: 'Mod+R', action: 'reload' },
   { binding: 'Mod+L', action: 'focusAddress' },
-  { binding: 'Mod+Equal', action: 'zoomIn' },
-  { binding: 'Mod+Shift+Equal', action: 'zoomIn' },
-  { binding: 'Mod+Minus', action: 'zoomOut' },
-  { binding: 'Mod+0', action: 'zoomReset' },
 ]
 
 /** The pane action a key press asks for, or null when it is not a pane key. */
 export function browserPaneKeyAction(event: ShortcutKeyEvent, platform: string): BrowserPaneKeyAction | null {
-  return BROWSER_PANE_KEY_BINDINGS.find(({ binding }) => matchesShortcut(event, binding, platform))?.action ?? null
-}
-
-export const BROWSER_PANE_ZOOM_STEP = 0.5
-export const BROWSER_PANE_MIN_ZOOM_LEVEL = -4
-export const BROWSER_PANE_MAX_ZOOM_LEVEL = 4
-const BROWSER_PANE_DEFAULT_ZOOM_LEVEL = 0
-
-/** The page zoom level after a zoom key, kept between the bounds. */
-export function nextZoomLevel(current: number, action: 'zoomIn' | 'zoomOut' | 'zoomReset'): number {
-  if (action === 'zoomReset') return BROWSER_PANE_DEFAULT_ZOOM_LEVEL
-  const next = current + (action === 'zoomIn' ? BROWSER_PANE_ZOOM_STEP : -BROWSER_PANE_ZOOM_STEP)
-  return Math.min(BROWSER_PANE_MAX_ZOOM_LEVEL, Math.max(BROWSER_PANE_MIN_ZOOM_LEVEL, next))
+  return pageZoomKeyAction(event, platform)
+    ?? BROWSER_PANE_KEY_BINDINGS.find(({ binding }) => matchesShortcut(event, binding, platform))?.action ?? null
 }
 
 /** What happened in a Browser pane guest: a pane key, or a download main refused. */
