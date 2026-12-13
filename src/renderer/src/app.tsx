@@ -18,6 +18,7 @@ import { CommandPalette } from './components/command-palette'
 import { ExtensionUiDialog, AppConfirmDialog } from './components/extension-ui-dialog'
 import { ChatToolRail } from './components/chat-tool-rail'
 import { WorkspaceTabs } from './components/workspace-tabs'
+import { MainColumnHeader, SplitPanes } from './components/split-panes'
 import { RepoBar } from './components/repo-bar'
 import { GitMissingBanner } from './components/git-missing-banner'
 import { LinkedTaskDialog } from './components/linked-task-dialog'
@@ -41,6 +42,8 @@ export function App(): React.JSX.Element {
   const { isDraggingFolder } = useFolderDrop()
 
   const currentView = useAppStore((state) => state.currentView)
+  const splitOpen = useAppStore((state) => state.splitPanes.length > 0)
+  const mainSplitWeight = useAppStore((state) => state.mainSplitWeight)
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
   const focusMode = useAppStore((state) => state.focusMode)
   const toggleSidebar = useAppStore((state) => state.toggleSidebar)
@@ -173,13 +176,18 @@ export function App(): React.JSX.Element {
           {showChrome && <RepoBar />}
           {showChrome && <GitMissingBanner placement="workspace" />}
           <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-            <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <main
+              data-split-column="main"
+              className="flex min-w-0 flex-1 flex-col overflow-hidden"
+              style={splitOpen ? { flex: `${mainSplitWeight} 1 0%` } : undefined}
+            >
               <div className={globalWorkflowOpen ? 'hidden' : 'contents'}>
                 {currentView === 'home' && <HomeScreen />}
                 {currentView === 'mission-control' && <MissionControl />}
                 {/* Kept mounted (just hidden) so chat drafts and scroll state survive
                     navigating to another view or opening global workflows. */}
                 <div className={currentView === 'chat' ? 'flex min-w-0 flex-1 flex-col overflow-hidden' : 'hidden'}>
+                  <MainColumnHeader />
                   <ChatPanel />
                 </div>
                 {currentView === 'settings' && <SettingsPanel />}
@@ -193,6 +201,8 @@ export function App(): React.JSX.Element {
               </div>
               {globalWorkflowOpen && <WorkflowNavigator embedded />}
             </main>
+            <SplitPanes hidden={currentView !== 'chat' || globalWorkflowOpen} />
+            {/* The rail stays at the window's right edge, after any split panes. */}
             {showNavigation && currentView === 'chat' && !globalWorkflowOpen && <ChatToolRail />}
           </div>
         </div>

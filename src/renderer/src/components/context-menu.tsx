@@ -18,8 +18,11 @@ import {
   SquarePen,
   FolderOpen,
   Workflow as WorkflowIcon,
+  Columns2,
 } from 'lucide-react'
 import type { Terminal as XTerm } from '@xterm/xterm'
+import { SPLIT_PANE_SLOTS } from '../../../shared/split-pane'
+import { pathsEqual } from '../../../shared/path-compare'
 import type { SessionListItem } from '../../../shared/ipc-contracts'
 import { useAppStore } from '../store'
 import { getSessionTitle } from '../utils/session-title'
@@ -389,6 +392,25 @@ export interface SessionContextMenuActions {
     onPin: (sessionId: string) => void
     onUnpin: (sessionId: string) => void
   }
+  // Optional: when provided, an "Open beside" item is shown (below Open).
+  openBeside?: {
+    disabled: boolean
+    onOpen: () => void
+  }
+}
+
+/** Open a session row in a split pane; only a session of an open project can bind. */
+export function useSessionOpenBeside(): (session: SessionListItem) => NonNullable<SessionContextMenuActions['openBeside']> {
+  const workspaces = useAppStore((state) => state.workspaces)
+  const full = useAppStore((state) => state.splitPanes.length >= SPLIT_PANE_SLOTS.length)
+  const openSplitPane = useAppStore((state) => state.openSplitPane)
+  return (session) => {
+    const workspace = workspaces.find((item) => pathsEqual(item.path, session.projectPath))
+    return {
+      disabled: full || !workspace,
+      onOpen: () => { if (workspace) openSplitPane({ workspaceId: workspace.id, sessionPath: session.path }) },
+    }
+  }
 }
 
 /** The pin actions of a session row's menu, bound to the store. */
@@ -432,6 +454,15 @@ export function buildSessionContextMenu(
       icon: <MessageSquare size={14} />,
       action: () => actions.onOpen(session),
     },
+    ...(actions.openBeside
+      ? [{
+          id: 'session-open-beside',
+          label: t('splitPane.openBeside'),
+          icon: <Columns2 size={14} />,
+          disabled: actions.openBeside.disabled,
+          action: actions.openBeside.onOpen,
+        }]
+      : []),
     ...(actions.onRuns
       ? [{
           id: 'session-runs',

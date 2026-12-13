@@ -29,6 +29,8 @@ import { clampSidebarWidth } from '../../shared/sidebar-width'
 import { workspaceNameFromFolderPath } from '../../shared/folder-drop'
 import { pathsEqual } from '../../shared/path-compare'
 import { isBrowserPaneUrl } from '../../shared/browser-pane'
+import { SPLIT_PANE_SLOTS, type SplitPaneSlot } from '../../shared/split-pane'
+import type { QuickChatTarget } from '../../shared/quick-chat'
 import { EDITED_TITLE_MAX_CHARS, sessionPreview, stripInjectedPreamble, truncateTitle } from '../../shared/session-preview'
 import { validateModelsConfig, mergeModelsConfig, type ModelsConfig } from '../../shared/models-config'
 import {
@@ -350,6 +352,17 @@ function sessionNamePatch(
  */
 export type LinkedTaskDialogView = { view: 'start'; setId?: string } | { view: 'edit'; setId: string | null }
 
+/** One open split pane; `target` and `focus` apply when it mounts. */
+export interface SplitPaneEntry {
+  slot: SplitPaneSlot
+  target: QuickChatTarget | null
+  focus: boolean
+  /** The runtime the pane shows now; its session tab is marked as shown beside. */
+  runtimeId: string | null
+  /** Share of the row (flex grow), against the main chat's `mainSplitWeight`. */
+  weight: number
+}
+
 interface AppState extends WorkspaceLayout {
   // Pi process
   piStatus: PiProcessStatus
@@ -412,6 +425,10 @@ interface AppState extends WorkspaceLayout {
   // in the chat workspace. Lifted into the store so it survives navigating
   // away from chat (e.g. into Settings) and back.
   chatSidePanel: ChatSidePanel | null
+  /** Chat columns beside the main chat, left to right; each binds one session (split-panes.tsx). */
+  splitPanes: SplitPaneEntry[]
+  /** The main chat's share of the row while panes are open. */
+  mainSplitWeight: number
   terminalOpen: boolean
   // Workspaces with a terminal editor in their editor slot, and the slot each
   // workspace's terminal panel shows (see editor-terminal-state.ts).
@@ -690,6 +707,13 @@ interface AppActions {
   // Resolves false when a dirty-editor discard was declined (only a panel
   // that hides the preview asks).
   setChatSidePanel: (panel: ChatSidePanel | null) => Promise<boolean>
+  /** Open a pane showing `target`, or a new task; false when every slot is in use. */
+  openSplitPane: (target?: QuickChatTarget) => boolean
+  /** Close a pane. Its session keeps running; one the pane only looked at closes. */
+  closeSplitPane: (slot: SplitPaneSlot) => void
+  setSplitPaneRuntime: (slot: SplitPaneSlot, runtimeId: string | null) => void
+  /** Split the combined share of two neighbouring columns; `leftShare` is the left one's fraction. */
+  resizeSplitColumns: (left: 'main' | SplitPaneSlot, right: SplitPaneSlot, leftShare: number) => void
   toggleSidebar: () => void
   toggleLayout: (item: keyof WorkspaceLayout) => void
   toggleTerminal: () => void
@@ -1576,6 +1600,8 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   workflowPanelWorkspaceId: null,
   chatScrollBottomNonce: 0,
   chatSidePanel: null,
+  splitPanes: [],
+  mainSplitWeight: 1,
   ...readWorkspaceLayout(),
   terminalOpen: false,
   editorTerminalWorkspaces: [],
@@ -2840,6 +2866,39 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     set({ chatSidePanel: panel })
     return true
   },
+
+  openSplitPane: (target) => {
+    const used = new Set(get().splitPanes.map((pane) => pane.slot))
+    const slot = SPLIT_PANE_SLOTS.find((candidate) => !used.has(candidate))
+    if (slot === undefined) return false
+    set((state) => ({ splitPanes: [...state.splitPanes, { slot, target: target ?? null, focus: true, runtimeId: null, weight: 1 }] }))
+    get().setCurrentView('chat')
+    return true
+  },
+  closeSplitPane: (slot) => {
+    set((state) => {
+      const splitPanes = state.splitPanes.filter((pane) => pane.slot !== slot)
+      // The next split starts from equal columns again.
+      return splitPanes.length > 0 ? { splitPanes } : { splitPanes, mainSplitWeight: 1 }
+    })
+    // Unbinding releases the session; main closes it only if the pane merely looked at it.
+    window.piDesktop.splitPanes[slot].newDraft().catch((error: unknown) => console.error('[split-pane] Failed to release a pane:', error))
+  },
+  resizeSplitColumns: (left, right, leftShare) => set((state) => {
+    const weightOf = (column: 'main' | SplitPaneSlot): number =>
+      column === 'main' ? state.mainSplitWeight : state.splitPanes.find((pane) => pane.slot === column)?.weight ?? 1
+    const total = weightOf(left) + weightOf(right)
+    const leftWeight = total * leftShare
+    return {
+      ...(left === 'main' ? { mainSplitWeight: leftWeight } : {}),
+      splitPanes: state.splitPanes.map((pane) =>
+        pane.slot === left ? { ...pane, weight: leftWeight } : pane.slot === right ? { ...pane, weight: total - leftWeight } : pane),
+    }
+  }),
+  setSplitPaneRuntime: (slot, runtimeId) => set((state) => {
+    if (!state.splitPanes.some((pane) => pane.slot === slot && pane.runtimeId !== runtimeId)) return state
+    return { splitPanes: state.splitPanes.map((pane) => pane.slot === slot ? { ...pane, runtimeId } : pane) }
+  }),
 
   toggleSidebar: () => get().toggleLayout('sidebarOpen'),
   toggleLayout: (item) => set((state) => toggleWorkspaceLayout(state, item)),

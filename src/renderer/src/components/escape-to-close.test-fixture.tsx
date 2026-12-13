@@ -1,4 +1,4 @@
-import { createRef, useEffect } from 'react'
+import { createRef, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { useChatKeyboard, useEscapeToClose } from '../hooks'
@@ -7,6 +7,7 @@ import type { ChromiumProbeResult } from './chromium-probe.test-helper'
 import { useContextMenu } from './context-menu'
 
 const ABORT = 'abort'
+const PANE_ABORT = 'pane-abort'
 const CLOSE = 'close'
 const LOWER_MODAL = 'lower-modal'
 const UPPER_MODAL = 'upper-modal'
@@ -30,9 +31,18 @@ async function until(predicate: () => boolean, what: string): Promise<void> {
 /** A streaming chat: Escape that reaches the chat's handler stops the turn. */
 function StreamingChat({ calls, children }: { calls: string[]; children?: React.ReactNode }): React.JSX.Element {
   useChatKeyboard(() => {}, () => {}, createRef<HTMLTextAreaElement>(), {
-    active: true, streaming: true, escape: 'abort', onEscape: () => { calls.push(ABORT) },
+    active: true, streaming: true, escape: 'abort', onEscape: () => { calls.push(ABORT) }, scope: createRef<HTMLElement>(),
   })
   return <>{children}</>
+}
+
+/** A split pane's chat: its own streaming turn, inside a pane scope. */
+function PaneChat({ calls }: { calls: string[] }): React.JSX.Element {
+  const scope = useRef<HTMLElement>(null)
+  useChatKeyboard(() => {}, () => {}, createRef<HTMLTextAreaElement>(), {
+    active: true, streaming: true, escape: 'abort', onEscape: () => { calls.push(PANE_ABORT) }, scope,
+  })
+  return <section ref={scope} data-chat-scope="pane"><textarea/></section>
 }
 
 function MenuOwner({ calls, onReady }: { calls: string[]; onReady: (open: () => void) => void }): React.JSX.Element {
@@ -94,6 +104,25 @@ export async function run(): Promise<ChromiumProbeResult[]> {
       results.push({ name, error: String(error) })
     } finally { probe.unmount() }
   }
+  await scenario('Escape stops only the chat that holds focus when a split pane is open', async (p) => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    const calls: string[] = []
+    try {
+      // The probe's own chat is the main chat.
+      flushSync(() => root.render(<PaneChat calls={calls} />))
+      host.querySelector('textarea')!.focus()
+      p.escape()
+      check(calls.join() === PANE_ABORT && p.calls.length === 0, `Escape in a pane must stop only the pane, calls: ${calls.join()} / ${p.calls.join()}`)
+      host.querySelector('textarea')!.blur()
+      p.escape()
+      check(calls.join() === PANE_ABORT && p.calls.join() === ABORT, `Escape outside every pane must stop only the main chat, calls: ${calls.join()} / ${p.calls.join()}`)
+    } finally {
+      flushSync(() => root.unmount())
+      host.remove()
+    }
+  })
   await scenario('Escape with nothing open stops the running turn', async (p) => {
     p.escape()
     check(p.calls.join() === ABORT, `Escape must stop the turn, calls: ${p.calls.join()}`)

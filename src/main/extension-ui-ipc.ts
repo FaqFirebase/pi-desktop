@@ -50,10 +50,10 @@ export function createExtensionUiRouter(deps: {
   broadcast: ChannelBroadcast
   /** Optional main-side observer of pending-count changes (activity tracker). */
   onPendingCounts?: (counts: PendingPromptCounts) => void
-  secondaryView?: Pick<PiEventRouterDeps, 'getSecondaryManager' | 'preferSecondaryView' | 'sendSecondaryEvent' | 'sendSecondaryApproval'>
+  secondaryViews?: PiEventRouterDeps['secondaryViews']
 }): PiEventRouter {
   return createPiEventRouter({
-    ...deps.secondaryView,
+    secondaryViews: deps.secondaryViews,
     getActiveManager: () => deps.workspace.getActivePiManager(),
     workspaceIdFor: (manager) => deps.workspace.workspaceIdFor(manager),
     broadcastEvent: (event) => deps.broadcast(IPC_CHANNELS.EVENT_PI, event),

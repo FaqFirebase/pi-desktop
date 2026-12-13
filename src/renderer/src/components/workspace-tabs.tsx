@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Boxes, CheckCircle2, FolderOpen, GitBranch, GitBranchPlus, Loader2, MessageSquarePlus, PanelLeft, Pencil, Settings, X, XCircle } from 'lucide-react'
+import { AlertCircle, Boxes, CheckCircle2, Columns2, FolderOpen, GitBranch, GitBranchPlus, Loader2, MessageSquarePlus, PanelLeft, Pencil, Settings, X, XCircle } from 'lucide-react'
+import { SPLIT_PANE_SLOTS } from '../../../shared/split-pane'
 import { OpenProjectButton } from './open-project-button'
 import { clsx } from 'clsx'
 import { useAppStore } from '../store'
@@ -264,6 +265,9 @@ function SessionTabRow(): React.JSX.Element | null {
   const sessionState = useAppStore((state) => state.sessionState)
   const setSessionName = useAppStore((state) => state.setSessionName)
   const sessionLoading = useAppStore((state) => state.sessionLoading)
+  const openSplitPane = useAppStore((state) => state.openSplitPane)
+  const splitPanes = useAppStore((state) => state.splitPanes)
+  const splitPanesFull = splitPanes.length >= SPLIT_PANE_SLOTS.length
   const { show: showMenu, ContextMenuComponent } = useContextMenu()
   // The rename RPC reaches the runtime main has active, so only that tab
   // renames. A rename left open when another tab becomes active ends unsaved.
@@ -285,6 +289,8 @@ function SessionTabRow(): React.JSX.Element | null {
         {sessionTabs.map((runtime) => {
           const session = sessionList.find((item) => runtime.sessionPath && pathsEqual(item.path, runtime.sessionPath))
           const active = runtime.runtimeId === activeSessionRuntimeId || runtime.active
+          // A session shown in a split pane: its tab focuses the pane instead of the main chat.
+          const paneSlot = active ? undefined : splitPanes.find((pane) => pane.runtimeId === runtime.runtimeId)?.slot
           // The chat already shows this tab's session.
           const shown = Boolean(sessionState?.sessionFile && runtime.sessionPath && pathsEqual(sessionState.sessionFile, runtime.sessionPath))
           // A session gets its list row only once its file has content; until
@@ -333,6 +339,16 @@ function SessionTabRow(): React.JSX.Element | null {
                         action: () => setRenamingRuntimeId(runtime.runtimeId),
                       }]
                     : []),
+                  // The main chat already shows the active tab; a pane already shows its own.
+                  ...(!active && paneSlot === undefined
+                    ? [{
+                        id: 'session-tab-split',
+                        label: t('splitPane.openBeside'),
+                        icon: <Columns2 size={14} />,
+                        disabled: splitPanesFull,
+                        action: () => { openSplitPane({ runtimeId: runtime.runtimeId }) },
+                      }]
+                    : []),
                   {
                     id: 'session-tab-close',
                     label: t('workspaceTabs.closeSessionTab'),
@@ -343,12 +359,17 @@ function SessionTabRow(): React.JSX.Element | null {
               }}
               className={clsx(
                 'group relative flex min-w-0 max-w-[240px] shrink-0 items-stretch rounded text-[11px] transition-colors',
-                active ? 'bg-card text-primary' : 'text-muted hover:bg-highlight hover:text-secondary'
+                active ? 'bg-card text-primary' : paneSlot !== undefined ? 'bg-card/50 text-secondary hover:bg-highlight' : 'text-muted hover:bg-highlight hover:text-secondary'
               )}
             >
               <button
                 type="button"
                 onClick={() => {
+                  if (paneSlot !== undefined) {
+                    setCurrentView('chat')
+                    document.querySelector<HTMLTextAreaElement>(`[data-split-slot="${paneSlot}"] textarea`)?.focus()
+                    return
+                  }
                   if (!runtime.sessionPath) return
                   setCurrentView('chat')
                   // switchSession reloads a session with no messages yet, and
@@ -362,10 +383,13 @@ function SessionTabRow(): React.JSX.Element | null {
                 }}
                 // The select button fills the whole tab; the close button sits on top of it.
                 className="flex min-w-0 flex-1 items-center gap-1.5 py-1 pl-2 pr-6 text-left"
-                title={runtime.active ? t('workspaceTabs.sessionTabTitleRenamable', { path: runtime.sessionPath ?? '' }) : runtime.sessionPath ?? undefined}
+                title={paneSlot !== undefined
+                  ? t('splitPane.shownBeside')
+                  : runtime.active ? t('workspaceTabs.sessionTabTitleRenamable', { path: runtime.sessionPath ?? '' }) : runtime.sessionPath ?? undefined}
                 aria-current={active ? 'page' : undefined}
               >
                 <SessionRuntimeIndicator runtime={runtime} />
+                {paneSlot !== undefined && <Columns2 size={11} className="shrink-0 text-accent" aria-label={t('splitPane.shownBeside')} />}
                 <span className="truncate">{title}</span>
               </button>
               <button
@@ -394,6 +418,16 @@ function SessionTabRow(): React.JSX.Element | null {
           aria-label={t('workspaceTabs.newSessionAriaLabel')}
         >
           <MessageSquarePlus size={13} />
+        </button>
+        <button
+          type="button"
+          onClick={() => { openSplitPane() }}
+          disabled={splitPanesFull}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted transition-colors hover:bg-highlight hover:text-primary disabled:opacity-40 disabled:hover:bg-transparent"
+          title={splitPanesFull ? t('splitPane.full') : t('splitPane.add')}
+          aria-label={t('splitPane.add')}
+        >
+          <Columns2 size={13} />
         </button>
       </div>
       {ContextMenuComponent}

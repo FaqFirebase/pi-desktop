@@ -537,11 +537,13 @@ export function useChatKeyboard(
   onSend: (message: string) => void,
   onSendNow: (message: string) => void,
   inputRef: React.RefObject<HTMLTextAreaElement | null>,
-  { active, streaming, escape, onEscape }: {
+  { active, streaming, escape, onEscape, scope }: {
     active: boolean
     streaming: boolean
     escape: 'abort' | 'hide'
     onEscape: () => void
+    /** The chat's root. With split panes on screen, Escape stops only the chat that holds focus. */
+    scope: React.RefObject<HTMLElement | null>
   }
 ): void {
   useEffect(() => {
@@ -549,6 +551,9 @@ export function useChatKeyboard(
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isImeComposing(e)) return
       if (e.key === 'Escape' && (escape === 'hide' || isAbortShortcut(e, streaming))) {
+        // Focus outside every pane belongs to the main chat.
+        const focusedPane = document.activeElement?.closest('[data-chat-scope]') ?? null
+        if (focusedPane !== (scope.current?.closest('[data-chat-scope]') ?? null)) return
         e.preventDefault()
         onEscape()
         return
@@ -565,7 +570,7 @@ export function useChatKeyboard(
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [active, streaming, escape, onSend, onSendNow, onEscape, inputRef])
+  }, [active, streaming, escape, onSend, onSendNow, onEscape, inputRef, scope])
 }
 
 /** A Pi built-in that maps to a GUI action rather than being inserted as text. */

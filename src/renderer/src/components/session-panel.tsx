@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
 import type { SessionListItem } from '../../../shared/ipc-contracts'
 import { pathsEqual } from '../../../shared/path-compare'
-import { useContextMenu, buildSessionContextMenu, useSessionPinActions } from './context-menu'
+import { useContextMenu, buildSessionContextMenu, useSessionOpenBeside, useSessionPinActions } from './context-menu'
 import { SessionRowIcon, SessionUnreadDot } from './session-row-markers'
 import { orderSessionsPinnedFirst } from '../utils/session-pin-order'
 import { getSessionMenuPosition, type MenuPosition } from './session-menu-position'
@@ -398,6 +398,7 @@ function SessionEntry({
   const pinnedSessions = useAppStore((state) => state.pinnedSessions)
   const unreadSessions = useAppStore((state) => state.unreadSessions)
   const sessionPinActions = useSessionPinActions()
+  const sessionOpenBeside = useSessionOpenBeside()
   const archiveSession = useAppStore((state) => state.archiveSession)
   const unarchiveSession = useAppStore((state) => state.unarchiveSession)
   const deleteSession = useAppStore((state) => state.deleteSession)
@@ -507,6 +508,7 @@ function SessionEntry({
         onDelete: () => setConfirmingDelete(true),
         onRuns: (s) => openWorkflowRunsForSession(resolveRunSessionId(s.piSessionId, s.sessionId) ?? s.sessionId),
         pin: sessionPinActions(session.sessionId),
+        openBeside: isActive ? undefined : sessionOpenBeside(session),
       })
     )
   }
