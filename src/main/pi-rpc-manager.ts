@@ -315,9 +315,16 @@ export function findNodeBinary(deps: ResolutionDeps): string | null {
     ].filter(Boolean)
     for (const c of candidates) if (deps.exists(c)) return c
   } else {
+    // PATH first: a user-local or version-manager Node is a deliberate choice
+    // and must beat a stale system Node. SSH hosts often carry an old distro
+    // Node at /usr/bin/node that cannot run current Pi, while the connection
+    // prepends ~/.local/bin so the modern one is in PATH.
+    const inPath = whichInPath(deps, NODE_COMMAND, env.PATH ?? '')
+    if (inPath) return inPath
     for (const c of ['/usr/bin/node', '/usr/local/bin/node', '/opt/homebrew/bin/node']) {
       if (deps.exists(c)) return c
     }
+    return null
   }
   return whichInPath(deps, NODE_COMMAND, env.PATH ?? '')
 }
