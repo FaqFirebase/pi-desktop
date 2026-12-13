@@ -1,11 +1,8 @@
 {
   "activity": {
     "completed": "Finished in the background",
-    "completedInAnotherWorkspace": "Finished in the background in another workspace",
     "failed": "Stopped with an error",
-    "failedInAnotherWorkspace": "Stopped with an error in another workspace",
-    "working": "Pi is working",
-    "workingInAnotherWorkspace": "Pi is working in another workspace"
+    "working": "Pi is working"
   },
   "app": {
     "crashScreen": {
@@ -1768,8 +1765,6 @@
       "ariaLabel": "Open project folder",
       "titleWithShortcut": "Open project folder (Ctrl/Cmd+O)"
     },
-    "promptsWaitingInOtherWorkspaces_one": "{{count}} Pi prompt waiting in other workspaces",
-    "promptsWaitingInOtherWorkspaces_other": "{{count}} Pi prompts waiting in other workspaces",
     "recentSessions": {
       "emptyInProject": "No sessions in this project yet.",
       "emptyNoProject": "Open a project to see its sessions.",

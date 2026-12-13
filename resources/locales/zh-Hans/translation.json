@@ -1,11 +1,8 @@
 {
   "activity": {
     "completed": "已在后台完成",
-    "completedInAnotherWorkspace": "已在另一个工作区的后台完成",
     "failed": "因错误停止",
-    "failedInAnotherWorkspace": "在另一个工作区因错误停止",
-    "working": "Pi 正在工作",
-    "workingInAnotherWorkspace": "Pi 正在另一个工作区工作"
+    "working": "Pi 正在工作"
   },
   "app": {
     "crashScreen": {
@@ -1735,7 +1732,6 @@
       "ariaLabel": "打开项目文件夹",
       "titleWithShortcut": "打开项目文件夹（Ctrl/Cmd+O）"
     },
-    "promptsWaitingInOtherWorkspaces_other": "其他工作区有 {{count}} 个 Pi 询问待回应",
     "recentSessions": {
       "emptyInProject": "此项目中还没有会话。",
       "emptyNoProject": "打开一个项目以查看其会话。",

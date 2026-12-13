@@ -1,11 +1,8 @@
 {
   "activity": {
     "completed": "Arka planda tamamlandı",
-    "completedInAnotherWorkspace": "Başka bir çalışma alanında arka planda tamamlandı",
     "failed": "Hatayla durdu",
-    "failedInAnotherWorkspace": "Başka bir çalışma alanında hatayla durdu",
-    "working": "Pi çalışıyor",
-    "workingInAnotherWorkspace": "Pi başka bir çalışma alanında çalışıyor"
+    "working": "Pi çalışıyor"
   },
   "app": {
     "crashScreen": {
@@ -1768,8 +1765,6 @@
       "ariaLabel": "Proje klasörü aç",
       "titleWithShortcut": "Proje klasörü aç (Ctrl/Cmd+O)"
     },
-    "promptsWaitingInOtherWorkspaces_one": "Diğer çalışma alanlarında bekleyen {{count}} Pi istemi",
-    "promptsWaitingInOtherWorkspaces_other": "Diğer çalışma alanlarında bekleyen {{count}} Pi istemi",
     "recentSessions": {
       "emptyInProject": "Bu projede henüz oturum yok.",
       "emptyNoProject": "Oturumları görmek için bir proje açın.",

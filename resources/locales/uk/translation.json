@@ -1,11 +1,8 @@
 {
   "activity": {
     "completed": "Завершено у фоні",
-    "completedInAnotherWorkspace": "Завершено у фоні в іншому проєкті",
     "failed": "Зупинено з помилкою",
-    "failedInAnotherWorkspace": "Зупинено з помилкою в іншому проєкті",
-    "working": "Pi працює",
-    "workingInAnotherWorkspace": "Pi працює в іншому проєкті"
+    "working": "Pi працює"
   },
   "app": {
     "crashScreen": {
@@ -1834,10 +1831,6 @@
       "ariaLabel": "Відкрити папку проєкту",
       "titleWithShortcut": "Відкрити папку проєкту (Ctrl/Cmd+O)"
     },
-    "promptsWaitingInOtherWorkspaces_one": "В інших проєктах чекають на відповідь запити Pi: {{count}}",
-    "promptsWaitingInOtherWorkspaces_few": "В інших проєктах чекають на відповідь запити Pi: {{count}}",
-    "promptsWaitingInOtherWorkspaces_many": "В інших проєктах чекають на відповідь запити Pi: {{count}}",
-    "promptsWaitingInOtherWorkspaces_other": "В інших проєктах чекають на відповідь запити Pi: {{count}}",
     "recentSessions": {
       "emptyInProject": "У цьому проєкті поки немає сесій.",
       "emptyNoProject": "Відкрийте проєкт, щоб побачити його сесії.",
