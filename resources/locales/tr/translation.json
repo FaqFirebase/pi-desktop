@@ -1180,9 +1180,9 @@
     },
     "addRuleButton": "Kural ekle",
     "copyFromGlobalButton": "Globalden kopyala",
-    "copyFromGlobalTitle": "Global kural listesini bu çalışma alanına kopyala (kaydedene kadar aşağıdaki listenin yerini alır)",
+    "copyFromGlobalTitle": "Global kural listesini bu çalışma alanına kopyala (aşağıdaki listenin yerini alır)",
     "exportTitle": "Aşağıdaki listeyi bir JSON dosyasına aktar",
-    "importTitle": "Kuralları bir JSON dosyasından içe aktar (kaydedene kadar aşağıdaki listenin yerini alır)",
+    "importTitle": "Kuralları bir JSON dosyasından içe aktar (aşağıdaki listenin yerini alır)",
     "legend": "Önce reddetme, sonra izin verme kuralları geçerlidir; hiçbiri eşleşmezse yukarıdaki mod karar verir. Joker karakter olarak * kullanın.",
     "loadErrorMessage": "Kayıtlı kural dosyası geçersiz ve yok sayılıyor: {{error}}",
     "noRules": "Henüz kural yok — her şeye yukarıdaki mod karar verir.",
@@ -1447,7 +1447,6 @@
   "settings": {
     "actions": {
       "reset": "Varsayılanlara sıfırla",
-      "save": "Ayarları kaydet",
       "saved": "Kaydedildi!"
     },
     "agentInstallation": {
@@ -1644,13 +1643,12 @@
       "actionWithShortcut": "{{action}} ({{shortcut}})",
       "commandPalette": "Komut paleti",
       "commitPush": "İncele / Commit et ve push et",
-      "description": "Bir kısayola tıklayın ve Cmd veya Ctrl içeren yeni bir kombinasyona basın. Değişiklikler hemen uygulanır; Kaydet, yeniden başlatmadan sonra da korunmalarını sağlar. Oturum gezinmesi geçerli projedeki açık oturumlar arasında döner. Diğer yerel menü ve düzenleyici kısayolları değişmez. Escape kaydı iptal eder. Her uygulamadan sesli dikte kısayolu başka uygulamalar öndeyken de çalışır ve Kaydet ile uygulanır.",
+      "description": "Bir kısayola tıklayın ve Cmd veya Ctrl içeren yeni bir kombinasyona basın. Değişiklikler hemen uygulanır ve kaydedilir. Oturum gezinmesi geçerli projedeki açık oturumlar arasında döner. Diğer yerel menü ve düzenleyici kısayolları değişmez. Escape kaydı iptal eder. Her uygulamadan sesli dikte kısayolu başka uygulamalar öndeyken de çalışır.",
       "disable": "Devre dışı bırak",
       "disableAction": "Kısayolu devre dışı bırak: {{action}}",
       "disabled": "Devre dışı",
       "duplicate": "{{action}} ve {{other}} aynı kısayolu kullanıyor. Başka bir kombinasyon seçin.",
       "globalDictation": "Her uygulamadan sesli dikte: başlatmak veya durdurmak için bas",
-      "globalUnsaved": "Bu değişikliği uygulamak için kaydedin. Aşağıdaki sistem kaydı hâlâ kayıtlı ayarı kullanıyor.",
       "heading": "Klavye kısayolları",
       "inUse": "{{shortcut}} zaten kullanımda: {{action}}. Başka bir kombinasyon seçin.",
       "invalid": "Cmd veya Ctrl ile birlikte bir harf, rakam, noktalama tuşu, Boşluk ya da F1–F12 kullanın.",

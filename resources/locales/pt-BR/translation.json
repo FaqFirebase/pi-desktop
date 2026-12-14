@@ -1198,9 +1198,9 @@
     },
     "addRuleButton": "Adicionar regra",
     "copyFromGlobalButton": "Copiar regras globais",
-    "copyFromGlobalTitle": "Copiar as regras globais para este espaço de trabalho (substitui a lista abaixo, mas só entra em vigor ao salvar)",
+    "copyFromGlobalTitle": "Copiar as regras globais para este espaço de trabalho (substitui a lista abaixo)",
     "exportTitle": "Exportar a lista abaixo para um arquivo JSON",
-    "importTitle": "Importar regras de um arquivo JSON (substitui a lista abaixo, mas só entra em vigor ao salvar)",
+    "importTitle": "Importar regras de um arquivo JSON (substitui a lista abaixo)",
     "legend": "As regras de bloqueio têm prioridade sobre as de permissão. Se nenhuma regra se aplicar, vale o modo acima. Use * como curinga.",
     "loadErrorMessage": "O arquivo de regras salvas é inválido e está sendo ignorado: {{error}}",
     "noRules": "Ainda não há regras — vale apenas o modo acima.",
@@ -1474,7 +1474,6 @@
   "settings": {
     "actions": {
       "reset": "Restaurar padrões",
-      "save": "Salvar configurações",
       "saved": "Configurações salvas!"
     },
     "agentInstallation": {
@@ -1676,13 +1675,12 @@
       "actionWithShortcut": "{{action}} ({{shortcut}})",
       "commandPalette": "Paleta de comandos",
       "commitPush": "Revisar / Fazer commit e push",
-      "description": "Clique em um atalho e pressione uma nova combinação que inclua Cmd ou Ctrl. As alterações entram em vigor imediatamente. Clique em Salvar para mantê-las após reiniciar. A navegação entre sessões percorre as sessões abertas no projeto atual. Os demais atalhos nativos dos menus e do editor não mudam. Escape cancela a gravação. O atalho de ditado por voz em qualquer aplicativo funciona mesmo com outros aplicativos em primeiro plano e só entra em vigor ao salvar.",
+      "description": "Clique em um atalho e pressione uma nova combinação que inclua Cmd ou Ctrl. As alterações entram em vigor e são salvas na hora. A navegação entre sessões percorre as sessões abertas no projeto atual. Os demais atalhos nativos dos menus e do editor não mudam. Escape cancela a gravação. O atalho de ditado por voz em qualquer aplicativo funciona mesmo com outros aplicativos em primeiro plano.",
       "disable": "Desativar",
       "disableAction": "Desativar atalho de {{action}}",
       "disabled": "Desativado",
       "duplicate": "{{action}} e {{other}} usam o mesmo atalho. Escolha outra combinação.",
       "globalDictation": "Ditado por voz em qualquer aplicativo: pressione para iniciar ou parar",
-      "globalUnsaved": "Salve para aplicar esta alteração. O registro no sistema exibido abaixo ainda usa a configuração salva.",
       "heading": "Atalhos de teclado",
       "inUse": "{{action}} já usa o atalho {{shortcut}}. Escolha outra combinação.",
       "invalid": "Use Cmd ou Ctrl com uma letra, um número, uma tecla de pontuação, a barra de espaço ou uma tecla de F1 a F12.",

@@ -1162,9 +1162,9 @@
     },
     "addRuleButton": "添加规则",
     "copyFromGlobalButton": "从全局复制",
-    "copyFromGlobalTitle": "将全局规则列表复制到此工作区（保存前会替换下方列表）",
+    "copyFromGlobalTitle": "将全局规则列表复制到此工作区（替换下方列表）",
     "exportTitle": "将下方列表导出为 JSON 文件",
-    "importTitle": "从 JSON 文件导入规则（保存前会替换下方列表）",
+    "importTitle": "从 JSON 文件导入规则（替换下方列表）",
     "legend": "拒绝规则始终优先，其次是允许规则，最后由上方的模式决定。使用 * 作为通配符。",
     "loadErrorMessage": "已保存的规则文件无效，已被忽略：{{error}}",
     "noRules": "暂无规则——全部由上方的模式决定。",
@@ -1420,7 +1420,6 @@
   "settings": {
     "actions": {
       "reset": "恢复默认设置",
-      "save": "保存设置",
       "saved": "已保存！"
     },
     "agentInstallation": {
@@ -1612,13 +1611,12 @@
       "actionWithShortcut": "{{action}}（{{shortcut}}）",
       "commandPalette": "命令面板",
       "commitPush": "审查 / 提交并推送",
-      "description": "点击快捷键并按下包含 Cmd 或 Ctrl 的新组合。更改立即生效；保存后重启仍有效。会话导航在当前项目的已打开会话之间循环。其他原生菜单和编辑器快捷键保持不变。按 Escape 取消录制。“在任意应用中语音听写”快捷键在其他应用位于前台时也有效，保存后生效。",
+      "description": "点击快捷键并按下包含 Cmd 或 Ctrl 的新组合。更改立即生效并自动保存。会话导航在当前项目的已打开会话之间循环。其他原生菜单和编辑器快捷键保持不变。按 Escape 取消录制。“在任意应用中语音听写”快捷键在其他应用位于前台时也有效。",
       "disable": "禁用",
       "disableAction": "禁用{{action}}的快捷键",
       "disabled": "已禁用",
       "duplicate": "{{action}}与{{other}}使用了相同的快捷键，请选择其他组合。",
       "globalDictation": "在任意应用中语音听写：按一次开始或停止",
-      "globalUnsaved": "保存后才会应用更改。下方系统注册状态仍对应已保存的设置。",
       "heading": "键盘快捷键",
       "inUse": "{{shortcut}} 已被{{action}}使用，请选择其他组合。",
       "invalid": "请使用 Cmd 或 Ctrl 加字母、数字、标点键、空格键或 F1–F12。",

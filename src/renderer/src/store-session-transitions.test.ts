@@ -3073,6 +3073,29 @@ test('the notify toast sits at the top right, clear of the composer', () => {
   assert.equal(classes.some((c) => c.startsWith('bottom-')), false, 'a bottom anchor covers the composer')
 })
 
+// ─── Settings auto-save drafts ───────────────────────────────────────────────
+
+// Settings save by themselves. A key the user changed again while the save ran
+// must stay in the draft, or that newer value would never reach the disk.
+test('settleSettingsDraft keeps only keys that changed after the save', () => {
+  useAppStore.setState({ settingsDraft: { piEngine: 'pi', uiFontFamily: 'Fira Code' } })
+  useAppStore.getState().settleSettingsDraft({ piEngine: 'pi', uiFontFamily: 'Fira' })
+  assert.deepEqual(useAppStore.getState().settingsDraft, { uiFontFamily: 'Fira Code' })
+  useAppStore.getState().settleSettingsDraft({ uiFontFamily: 'Fira Code' })
+  assert.deepEqual(useAppStore.getState().settingsDraft, {})
+})
+
+test('settlePermissionRulesDraft clears a scope only when its rules are the ones written', () => {
+  const written: PermissionRule[] = [{ action: 'deny', tool: 'bash' }]
+  const newer: PermissionRule[] = [{ action: 'deny', tool: 'bash' }, { action: 'allow', tool: 'read' }]
+  useAppStore.getState().clearSettingsDraft()
+  useAppStore.getState().setPermissionRulesDraft('global', newer)
+  useAppStore.getState().settlePermissionRulesDraft('global', written)
+  assert.equal(useAppStore.getState().permissionRulesDrafts.global, newer)
+  useAppStore.getState().settlePermissionRulesDraft('global', newer)
+  assert.equal(useAppStore.getState().permissionRulesDrafts.global, null)
+})
+
 // ─── View scopes (sessions + workflow panel) ─────────────────────────────────
 
 // The sessions scope is lifted into the store so SessionPanel remounts (every

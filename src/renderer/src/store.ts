@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { applyThemeSettings, rememberBootTheme, setUserThemes, watchSystemTheme } from './utils/theme'
 import { applyLanguageSetting } from './i18n'
 import { applyUiFont } from './utils/ui-font'
+import { unsavedSettingsDraft } from './utils/settings-autosave'
 import { t } from '../../shared/i18n'
 import { agentEngineLabel, DEFAULT_AGENT_ENGINE_LABEL } from '../../shared/agent-engine-label'
 import { buildPlanningPrompt } from '../../shared/planning-prompt'
@@ -437,13 +438,13 @@ interface AppState extends WorkspaceLayout {
   shownTerminalSlot: Record<string, TerminalSlot>
   reviewOpen: boolean
   settings: AppSettings | null
-  // Unsaved edits from the Settings panel (theme, piPath, permission mode,
-  // toggles, font sizes). Overlaid on `settings` so the form reflects them on
-  // reopen and they survive view switches; the terminal/editor read their font
-  // sizes from here so unsaved changes apply on remount. Cleared on Save/Reset.
+  // Settings panel edits not yet on disk (theme, piPath, permission mode,
+  // toggles, font sizes). The panel saves them by itself a moment after the
+  // last change. Overlaid on `settings` so previews (terminal/editor font
+  // sizes, chat width) follow an edit at once.
   settingsDraft: Partial<AppSettings>
-  // Unsaved per-scope permission-rules edits from the Settings panel; survive
-  // view switches like settingsDraft. null = no pending edits for that scope.
+  // Per-scope permission-rules edits from the Settings panel not yet on disk;
+  // saved like settingsDraft. null = no pending edits for that scope.
   permissionRulesDrafts: Record<PermissionRulesScope, PermissionRule[] | null>
   commands: PiCommand[]
 
@@ -728,6 +729,10 @@ interface AppActions {
   loadSettings: () => Promise<void>
   setSettingsDraft: (patch: Partial<AppSettings>) => void
   clearSettingsDraft: () => void
+  // Drop the draft keys that `written` saved; keys edited again keep waiting.
+  settleSettingsDraft: (written: Partial<AppSettings>) => void
+  // Drop a scope's rules draft once `written` is on disk, unless it changed since.
+  settlePermissionRulesDraft: (scope: PermissionRulesScope, written: PermissionRule[]) => void
   setPermissionRulesDraft: (scope: PermissionRulesScope, rules: PermissionRule[] | null) => void
   setPermissionMode: (mode: PermissionMode) => Promise<void>
   toggleSessionGroupCollapsed: (projectPath: string) => Promise<void>
@@ -2983,6 +2988,14 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
 
   clearSettingsDraft: () =>
     set({ settingsDraft: {}, permissionRulesDrafts: { global: null, workspace: null } }),
+
+  settleSettingsDraft: (written) =>
+    set((state) => ({ settingsDraft: unsavedSettingsDraft(state.settingsDraft, written) })),
+
+  settlePermissionRulesDraft: (scope, written) =>
+    set((state) => state.permissionRulesDrafts[scope] === written
+      ? { permissionRulesDrafts: { ...state.permissionRulesDrafts, [scope]: null } }
+      : {}),
 
   setPermissionMode: async (mode) => {
     if (!(await get().confirmSessionChange('permissionMode'))) return

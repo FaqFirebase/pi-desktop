@@ -123,9 +123,6 @@ export function ShortcutSettings({ value, savedValue, onChange }: {
           {action === 'quickChat' && (
             <div className="basis-full space-y-1 text-xs text-dim">
               <p>{t('settings.shortcuts.quickChatDescription')}</p>
-              {value.quickChat !== savedValue.quickChat && (
-                <p>{t('settings.shortcuts.globalUnsaved')}</p>
-              )}
               {statusFailed ? (
                 <p role="alert" className="text-error">{t('settings.shortcuts.registrationUnknown')}</p>
               ) : !registration ? (

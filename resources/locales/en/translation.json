@@ -1180,9 +1180,9 @@
     },
     "addRuleButton": "Add rule",
     "copyFromGlobalButton": "Copy from global",
-    "copyFromGlobalTitle": "Copy the global rules list into this workspace (replaces the list below until you save)",
+    "copyFromGlobalTitle": "Copy the global rules list into this workspace (replaces the list below)",
     "exportTitle": "Export the list below to a JSON file",
-    "importTitle": "Import rules from a JSON file (replaces the list below until you save)",
+    "importTitle": "Import rules from a JSON file (replaces the list below)",
     "legend": "Deny always wins, then allow, then the mode above decides. Use * as a wildcard.",
     "loadErrorMessage": "Saved rules file is invalid and is being ignored: {{error}}",
     "noRules": "No rules yet — the mode above decides everything.",
@@ -1447,7 +1447,6 @@
   "settings": {
     "actions": {
       "reset": "Reset to Defaults",
-      "save": "Save Settings",
       "saved": "Saved!"
     },
     "agentInstallation": {
@@ -1644,13 +1643,12 @@
       "actionWithShortcut": "{{action}} ({{shortcut}})",
       "commandPalette": "Command palette",
       "commitPush": "Review / Commit and push",
-      "description": "Click a shortcut and press a new combination including Cmd or Ctrl. Changes apply immediately; Save keeps them after restart. Session navigation cycles through open sessions in the current project. Other native menu and editor shortcuts stay unchanged. Escape cancels recording. The voice dictation from any app shortcut works while other apps are in front and applies on Save.",
+      "description": "Click a shortcut and press a new combination including Cmd or Ctrl. Changes apply and save at once. Session navigation cycles through open sessions in the current project. Other native menu and editor shortcuts stay unchanged. Escape cancels recording. The voice dictation from any app shortcut works while other apps are in front.",
       "disable": "Disable",
       "disableAction": "Disable shortcut for {{action}}",
       "disabled": "Disabled",
       "duplicate": "{{action}} and {{other}} use the same shortcut. Choose another combination.",
       "globalDictation": "Voice dictation from any app: press to start or stop",
-      "globalUnsaved": "Save to apply this change. The system registration below still uses the saved setting.",
       "heading": "Keyboard shortcuts",
       "inUse": "{{shortcut}} is already used by {{action}}. Choose another combination.",
       "invalid": "Use Cmd or Ctrl with a letter, number, punctuation key, Space, or F1–F12.",

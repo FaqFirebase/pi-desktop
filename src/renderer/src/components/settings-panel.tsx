@@ -26,7 +26,7 @@ import { ChatImportSettings } from './chat-import-settings'
 import { EditorSettings } from './editor-settings'
 import { AgentRoleSettings } from './agent-role-settings'
 import { SelectField, SettingsRow } from './settings-controls'
-import { Settings, Save, RotateCcw, FolderOpen, RefreshCw, Check } from 'lucide-react'
+import { Settings, RotateCcw, FolderOpen, RefreshCw, Check } from 'lucide-react'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
 import { activeShortcuts } from '../utils/app-shortcuts'
 import { applyUiFont } from '../utils/ui-font'
@@ -34,7 +34,8 @@ import { isChatWidth } from '../../../shared/chat-width'
 import { isKeepAwakeMode, type KeepAwakeStatus } from '../../../shared/keep-awake'
 import { PermissionSelector } from './permission-selector'
 import { PermissionRulesEditor } from './permission-rules-editor'
-import { validateRuleList, shouldPersistScope } from './permission-rules-editor-helpers'
+import { validateRuleList } from './permission-rules-editor-helpers'
+import { SETTINGS_AUTOSAVE_DELAY_MS, savableSettingsDraft } from '../utils/settings-autosave'
 import {
   SYSTEM_THEME_ID,
   applyTheme,
@@ -79,6 +80,16 @@ interface ScopeRulesState {
 }
 
 const EMPTY_SCOPE_RULES: ScopeRulesState = { rules: [], loaded: false, loadError: null, exists: false }
+const PERMISSION_RULES_SCOPES = ['global', 'workspace'] as const satisfies readonly PermissionRulesScope[]
+
+// How long the "Saved" notice stays in the header after a save.
+const SAVED_NOTICE_MS = 2000
+
+// A size slider saves when it is let go, not on every step of a drag: the
+// interface font size rescales the whole window under the pointer.
+function saveOnRelease(save: () => void): Pick<React.InputHTMLAttributes<HTMLInputElement>, 'onPointerUp' | 'onKeyUp'> {
+  return { onPointerUp: save, onKeyUp: save }
+}
 
 const KEEP_AWAKE_STATUS_KEYS = {
   off: 'settings.keepAwake.status.off',
@@ -98,7 +109,6 @@ export function SettingsPanel(): React.JSX.Element {
       })
   const settings = useAppStore((state) => state.settings)
   const shortcuts = useAppStore(activeShortcuts)
-  const shortcutsInvalid = shortcutProblem(shortcuts, window.piDesktop.system.platform) !== null
   const loadSettings = useAppStore((state) => state.loadSettings)
   const applyPermissionModeToSessions = useAppStore((state) => state.applyPermissionModeToSessions)
   const setSettingsDraft = useAppStore((state) => state.setSettingsDraft)
@@ -113,8 +123,8 @@ export function SettingsPanel(): React.JSX.Element {
   const initialPiEngine = draft0.piEngine ?? settings?.piEngine ?? DEFAULT_SETTINGS.piEngine
   const [piPath, setPiPath] = useState(initialPiPath)
   const [piEngine, setPiEngine] = useState<AgentEngine>(initialPiEngine)
-  // Open sessions keep the engine they started with; say so while a change is unsaved.
-  const agentChangePending = !!settings && (piPath !== settings.piExecutablePath || piEngine !== settings.piEngine)
+  // Open sessions keep the engine they started with; say so after the agent changes.
+  const [agentChanged, setAgentChanged] = useState(false)
   // The setting above may be 'auto'; this is the engine that actually resolved,
   // which is what any sentence naming the running agent has to say.
   const runningEngineLabel = useAppStore((state) => agentEngineLabel(state.piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL)
@@ -166,6 +176,11 @@ export function SettingsPanel(): React.JSX.Element {
   const [rulesActionError, setRulesActionError] = useState<string | null>(null)
   const [workspaceRulesStatus, setWorkspaceRulesStatus] = useState<PermissionRulesWorkspaceStatus | null>(null)
   const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const settingsDraft = useAppStore((state) => state.settingsDraft)
+  const permissionRulesDrafts = useAppStore((state) => state.permissionRulesDrafts)
 
   const [showCouncilWarning, setShowCouncilWarning] = useState(false)
   const [detectedAgents, setDetectedAgents] = useState<Record<'pi' | 'claude' | 'codex', boolean>>({
@@ -259,8 +274,8 @@ export function SettingsPanel(): React.JSX.Element {
         ...prev,
         [scope]: saved.ok
           ? { rules: draft ?? saved.rules, loaded: true, loadError: null, exists: saved.exists }
-          : // Corrupt file: only a pre-existing user draft keeps Save enabled —
-            // see shouldPersistScope; an unrelated Save must not clobber it.
+          : // Corrupt file: shown empty and left alone on disk. Only a user
+            // edit (a draft) gets written over it.
             { rules: draft ?? [], loaded: draft !== null, loadError: saved.error, exists: true },
       }
     })
@@ -285,9 +300,8 @@ export function SettingsPanel(): React.JSX.Element {
   // The workspace-scope rules are keyed by scope, not by workspace, so if the
   // active workspace changes while this panel stays mounted (e.g. switching
   // workspaces from the sidebar without leaving Settings), the previous
-  // workspace's loaded/exists state would otherwise stick around and could
-  // pass shouldPersistScope on an unrelated Save, writing it into the new
-  // workspace's file. Reset and re-fetch whenever the path changes. Skipped
+  // workspace's rules and loaded/exists state would otherwise stick around and
+  // show as the new workspace's. Reset and re-fetch whenever the path changes. Skipped
   // on the initial mount — the load-on-mount effect above already covers it.
   const activeWorkspacePathRef = useRef(activeWorkspace?.path ?? null)
   useEffect(() => {
@@ -372,11 +386,13 @@ export function SettingsPanel(): React.JSX.Element {
   const setAgentPath = (path: string, custom = true): void => {
     setPiPath(path)
     setCustomAgentPathMode(custom)
+    setAgentChanged(true)
     setSettingsDraft({ piExecutablePath: path })
   }
 
   const setAgentEngine = (engine: AgentEngine): void => {
     setPiEngine(engine)
+    setAgentChanged(true)
     setSettingsDraft({ piEngine: engine })
   }
 
@@ -585,95 +601,87 @@ export function SettingsPanel(): React.JSX.Element {
     setScopeRules((prev) => ({ ...prev, workspace: { ...EMPTY_SCOPE_RULES, loaded: true } }))
   }
 
-  const handleSave = async () => {
-    if (shortcutsInvalid) return
-    // Validate rules before anything persists, so invalid rules abort the
-    // whole save cleanly. Only scopes shouldPersistScope would actually
-    // write are validated — never validate an empty list caused by a failed
-    // load as if the user cleared the rules.
-    const drafts = useAppStore.getState().permissionRulesDrafts
-    const scopesToPersist = (['global', 'workspace'] as const).filter((scope) =>
-      shouldPersistScope(drafts[scope], scopeRules[scope].loaded, scopeRules[scope].exists)
-    )
-    for (const scope of scopesToPersist) {
-      const rulesError = validateRuleList(scopeRules[scope].rules)
+  // Every control writes its change to the store drafts; this puts them on
+  // disk. Saves run one at a time, so a slow save never lands after a newer one.
+  const enqueueSave = (task: () => Promise<void>): Promise<void> => {
+    const next = saveQueueRef.current.then(task).catch((error: unknown) => {
+      setSaveError(error instanceof Error ? error.message : String(error))
+    })
+    saveQueueRef.current = next
+    return next
+  }
+
+  const showSaved = (): void => {
+    setSaveError(null)
+    setSaved(true)
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
+    savedTimerRef.current = setTimeout(() => setSaved(false), SAVED_NOTICE_MS)
+  }
+
+  const writeDrafts = async (): Promise<void> => {
+    const state = useAppStore.getState()
+    const shortcutsValid = shortcutProblem(activeShortcuts(state), window.piDesktop.system.platform) === null
+    const patch = savableSettingsDraft(state.settingsDraft, shortcutsValid)
+    if (Object.keys(patch).length > 0) {
+      const result = await window.piDesktop.settings.save(
+        patch.uiFontFamily === undefined ? patch : { ...patch, uiFontFamily: patch.uiFontFamily.trim() },
+      )
+      applyThemeSettings(result)
+      document.documentElement.style.fontSize = `${result.fontSize}px`
+      await loadSettings()
+      if (patch.permissionMode !== undefined) await applyPermissionModeToSessions()
+      useAppStore.getState().settleSettingsDraft(patch)
+      showSaved()
+    }
+
+    // A rules file is written only after the user edited or imported rules
+    // for that scope, so a file that failed to load is never overwritten.
+    for (const scope of PERMISSION_RULES_SCOPES) {
+      const rules = useAppStore.getState().permissionRulesDrafts[scope]
+      if (rules === null) continue
+      // An unfinished rule (no tool yet) waits in the draft until it is filled in.
+      const rulesError = validateRuleList(rules)
       if (rulesError) {
-        setRulesScope(scope)
         setRulesActionError(rulesError)
-        return
+        continue
       }
-    }
-
-    const updated: Partial<AppSettings> = {
-      piExecutablePath: piPath,
-      piEngine,
-      theme,
-      systemLightTheme,
-      systemDarkTheme,
-      fontSize,
-      uiFontFamily: uiFontFamily.trim(),
-      terminalFontSize,
-      codeEditorFontSize,
-      chatWidth,
-      showThinking,
-      autoScroll,
-      singleDollarMath,
-      desktopNotifications,
-      suggestNextSteps,
-      resumeLastSession,
-      openToHomeOnLaunch,
-      runOnStartup,
-      minimizeToTrayOnClose,
-      permissionMode,
-      language,
-      shortcuts,
-    }
-
-    const result = await window.piDesktop.settings.save(updated)
-
-    // Apply theme and font size immediately
-    applyThemeSettings(result)
-    document.documentElement.style.fontSize = `${result.fontSize}px`
-
-    // Reload settings in store
-    await loadSettings()
-    await applyPermissionModeToSessions()
-
-    // Persist permission rules too (only the scopes shouldPersistScope
-    // allowed — never overwrite a scope's file with an empty list because
-    // loading failed and the user never touched it).
-    for (const scope of scopesToPersist) {
-      const rulesResult = await window.piDesktop.permissionRules.set(scope, normalizedRules(scopeRules[scope].rules))
+      const rulesResult = await window.piDesktop.permissionRules.set(scope, normalizedRules(rules))
       if (!rulesResult.ok) {
-        // Settings already saved above; do not report overall success and
-        // do not clear either draft, so the user's rules edits survive and
-        // can be retried.
-        setRulesScope(scope)
         // i18next-cli cannot statically resolve `scope`'s possible values back
-        // to `context:` variants here (it comes from iterating a filtered
-        // array, not a directly-typed literal), so the two full keys are
-        // spelled out explicitly instead of relying on the context option.
+        // to `context:` variants here (it comes from iterating an array, not a
+        // directly-typed literal), so the two full keys are spelled out.
         setRulesActionError(
           scope === 'global'
             ? t('settings.permissionRules.saveError_global', { error: rulesResult.error })
             : t('settings.permissionRules.saveError_workspace', { error: rulesResult.error }),
         )
-        return
+        continue
       }
+      useAppStore.getState().settlePermissionRulesDraft(scope, rules)
       setScopeRules((prev) => ({
         ...prev,
         [scope]: { ...prev[scope], loadError: null, exists: true },
       }))
+      showSaved()
     }
-
-    // Persisted now — drop the unsaved draft so the form and terminal/editor
-    // read the saved settings (just refreshed).
-    clearSettingsDraft()
-
-    // Show saved indicator
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
   }
+  const saveDraftsRef = useRef(() => enqueueSave(writeDrafts))
+  saveDraftsRef.current = () => enqueueSave(writeDrafts)
+
+  // Save a moment after the last change, so typing in a text field saves once.
+  useEffect(() => {
+    const pending = Object.keys(settingsDraft).length > 0
+      || PERMISSION_RULES_SCOPES.some((scope) => permissionRulesDrafts[scope] !== null)
+    if (!pending) return
+    const timer = setTimeout(() => void saveDraftsRef.current(), SETTINGS_AUTOSAVE_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [settingsDraft, permissionRulesDrafts])
+
+  // Leaving Settings inside that moment must not drop the last change.
+  useEffect(() => () => {
+    void saveDraftsRef.current()
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current)
+  }, [])
 
   const handleReset = async () => {
     // Reset only the fields this panel exposes; the rest (council, default
@@ -707,6 +715,9 @@ export function SettingsPanel(): React.JSX.Element {
       shortcuts: DEFAULT_SETTINGS.shortcuts,
     }
 
+    // Drop pending edits first, so a waiting auto-save cannot write them over the defaults.
+    clearSettingsDraft()
+    setAgentChanged(false)
     setPiPath(defaults.piExecutablePath!)
     setPiEngine(defaults.piEngine!)
     setCustomAgentPathMode(false)
@@ -731,20 +742,17 @@ export function SettingsPanel(): React.JSX.Element {
     setLanguage(defaults.language!)
     setScopeRules({ global: EMPTY_SCOPE_RULES, workspace: EMPTY_SCOPE_RULES })
     setRulesActionError(null)
-    useAppStore.getState().setPermissionRulesDraft('global', null)
-    useAppStore.getState().setPermissionRulesDraft('workspace', null)
     void loadRulesScope('global')
     void loadRulesScope('workspace')
 
-    const result = await window.piDesktop.settings.save(defaults)
-    applyThemeSettings(result)
-    document.documentElement.style.fontSize = `${result.fontSize}px`
-    await loadSettings()
-    await applyPermissionModeToSessions()
-    clearSettingsDraft()
-
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
+    await enqueueSave(async () => {
+      const result = await window.piDesktop.settings.save(defaults)
+      applyThemeSettings(result)
+      document.documentElement.style.fontSize = `${result.fontSize}px`
+      await loadSettings()
+      await applyPermissionModeToSessions()
+      showSaved()
+    })
   }
 
   return (
@@ -756,6 +764,14 @@ export function SettingsPanel(): React.JSX.Element {
             <Settings size={20} className="text-muted" />
             <h1 className="text-lg font-semibold text-primary">{t('common.settings')}</h1>
           </div>
+          {saveError ? (
+            <div role="alert" className="text-sm text-error">{t('store.messages.error', { detail: saveError })}</div>
+          ) : saved && (
+            <div role="status" className="flex items-center gap-1.5 text-sm text-muted">
+              <Check size={14} className="text-success" />
+              {t('settings.actions.saved')}
+            </div>
+          )}
         </div>
 
         {/* Agent Configuration */}
@@ -830,7 +846,7 @@ export function SettingsPanel(): React.JSX.Element {
                     ? t('settings.agentInstallation.detectedCount', { count: detectedAgentInstalls.length })
                     : t('settings.agentInstallation.noneDetected')}
               </div>
-              {agentChangePending && (
+              {agentChanged && (
                 <div className="text-xs text-warning" role="status">{t('settings.agentInstallation.appliesToNewSessions')}</div>
               )}
             </div>
@@ -978,25 +994,11 @@ export function SettingsPanel(): React.JSX.Element {
                 min={10}
                 max={20}
                 value={fontSize}
-                onChange={(e) => {
-                  const size = Number(e.target.value)
-                  setFontSize(size)
-                }}
+                onChange={(e) => setFontSize(Number(e.target.value))}
+                {...saveOnRelease(() => setSettingsDraft({ fontSize }))}
                 className="flex-1 accent-accent"
               />
               <span className="w-8 text-right text-sm text-muted">{fontSize}</span>
-              <button
-                type="button"
-                aria-label={t('common.confirm')}
-                title={t('common.confirm')}
-                onClick={() => {
-                  document.documentElement.style.fontSize = `${fontSize}px`
-                  setSettingsDraft({ fontSize })
-                }}
-                className="rounded-md border border-border-strong px-3 py-1.5 text-sm text-muted hover:bg-surface-hover transition-colors"
-              >
-                <Check size={14} aria-hidden="true" />
-              </button>
             </div>
           </SettingsRow>
 
@@ -1007,22 +1009,11 @@ export function SettingsPanel(): React.JSX.Element {
                 min={10}
                 max={20}
                 value={terminalFontSize}
-                onChange={(e) => {
-                  const size = Number(e.target.value)
-                  setTerminalFontSize(size)
-                }}
+                onChange={(e) => setTerminalFontSize(Number(e.target.value))}
+                {...saveOnRelease(() => setSettingsDraft({ terminalFontSize }))}
                 className="flex-1 accent-accent"
               />
               <span className="w-8 text-right text-sm text-muted">{terminalFontSize}</span>
-              <button
-                type="button"
-                aria-label={t('common.confirm')}
-                title={t('common.confirm')}
-                onClick={() => setSettingsDraft({ terminalFontSize })}
-                className="rounded-md border border-border-strong px-3 py-1.5 text-sm text-muted hover:bg-surface-hover transition-colors"
-              >
-                <Check size={14} aria-hidden="true" />
-              </button>
             </div>
           </SettingsRow>
 
@@ -1033,22 +1024,11 @@ export function SettingsPanel(): React.JSX.Element {
                 min={10}
                 max={20}
                 value={codeEditorFontSize}
-                onChange={(e) => {
-                  const size = Number(e.target.value)
-                  setCodeEditorFontSize(size)
-                }}
+                onChange={(e) => setCodeEditorFontSize(Number(e.target.value))}
+                {...saveOnRelease(() => setSettingsDraft({ codeEditorFontSize }))}
                 className="flex-1 accent-accent"
               />
               <span className="w-8 text-right text-sm text-muted">{codeEditorFontSize}</span>
-              <button
-                type="button"
-                aria-label={t('common.confirm')}
-                title={t('common.confirm')}
-                onClick={() => setSettingsDraft({ codeEditorFontSize })}
-                className="rounded-md border border-border-strong px-3 py-1.5 text-sm text-muted hover:bg-surface-hover transition-colors"
-              >
-                <Check size={14} aria-hidden="true" />
-              </button>
             </div>
           </SettingsRow>
 
@@ -1315,16 +1295,8 @@ export function SettingsPanel(): React.JSX.Element {
           <CustomModelsEditor />
         </SettingsSection>
 
-        {/* Actions */}
+        {/* Actions: every change saves by itself, so only Reset is left. */}
         <div className="mt-8 flex gap-3">
-          <button
-            onClick={handleSave}
-            disabled={shortcutsInvalid}
-            className="flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm text-white hover:bg-accent-hover transition-colors"
-          >
-            {saved ? <Check size={14} /> : <Save size={14} />}
-            {saved ? t('settings.actions.saved') : t('settings.actions.save')}
-          </button>
           <button
             onClick={handleReset}
             className="flex items-center gap-2 rounded-md border border-border-strong px-4 py-2 text-sm text-muted hover:bg-surface-hover transition-colors"
