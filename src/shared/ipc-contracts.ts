@@ -1026,6 +1026,12 @@ export interface ModelInfo {
    * unsupported one. xhigh and max are supported only when named.
    */
   thinkingLevelMap?: Partial<Record<string, string | null>>
+  /** OMP's model family; with the fields below it decides whether Fast mode applies. */
+  identity?: { class?: string }
+  /** OMP: a Devin model's priority lane, present when it has one. */
+  priorityLane?: unknown
+  /** OMP: the service tiers an OpenAI Codex model offers. */
+  serviceTiers?: string[]
 }
 
 // ─── Session Types ──────────────────────────────────────────────────────────

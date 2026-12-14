@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
 import type { AgentEngineKind, ModelInfo } from '../../../shared/ipc-contracts'
 import { i18n } from '../../../shared/i18n'
 import { ModelSelector } from './model-selector'
+import { ThinkingLevelSelector } from './thinking-level-selector'
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message)
@@ -31,7 +32,11 @@ const candidate: ModelInfo = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, thinking: { efforts: ['low', 'high'] },
 }
 
-function mount(engine: AgentEngineKind) {
+const PICKERS = { model: ModelSelector, thinking: ThinkingLevelSelector }
+type Picker = keyof typeof PICKERS
+
+function mount(engine: AgentEngineKind, picker: Picker) {
+  const Selector = PICKERS[picker]
   const host = document.getElementById('root')!
   const root = createRoot(host)
   const calls: string[] = []
@@ -65,7 +70,7 @@ function mount(engine: AgentEngineKind) {
     },
   }
   function render(): void {
-    root.render(<I18nextProvider i18n={i18n}><ChatSessionContext.Provider value={{ ...bindings }}><textarea /><ModelSelector /></ChatSessionContext.Provider></I18nextProvider>)
+    root.render(<I18nextProvider i18n={i18n}><ChatSessionContext.Provider value={{ ...bindings }}><textarea /><Selector /></ChatSessionContext.Provider></I18nextProvider>)
   }
   flushSync(render)
   const search = (): HTMLInputElement => {
@@ -101,9 +106,11 @@ export async function run(): Promise<Array<{ name: string; error?: string }>> {
   await i18n.changeLanguage('en')
   const results: Array<{ name: string; error?: string }> = []
   for (const engine of ['pi', 'omp'] as const) {
-    const scenario = async (name: string, body: (probe: ReturnType<typeof mount>) => Promise<void>): Promise<void> => {
+    const scenario = async (
+      name: string, body: (probe: ReturnType<typeof mount>) => Promise<void>, picker: Picker = 'model',
+    ): Promise<void> => {
       localStorage.clear()
-      const probe = mount(engine)
+      const probe = mount(engine, picker)
       try {
         await body(probe)
         results.push({ name: `${engine}: ${name}` })
@@ -277,6 +284,32 @@ export async function run(): Promise<Array<{ name: string; error?: string }>> {
       check(p.calls.join() === 'model:A', 'A completion must not apply effort or move focus in B')
       check(!!p.host.querySelector('input') && p.host.textContent?.includes('Model B'), 'B picker must remain open')
     })
+    await scenario('Escape closes the effort menu without reaching the chat', async (p) => {
+      let chatEscapes = 0
+      const chatEscape = (event: KeyboardEvent): void => { if (event.key === 'Escape' && !event.defaultPrevented) chatEscapes++ }
+      window.addEventListener('keydown', chatEscape)
+      try {
+        const trigger = p.host.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+        trigger.click()
+        await until(() => trigger.getAttribute('aria-expanded') === 'true')
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+        await until(() => trigger.getAttribute('aria-expanded') === 'false')
+        check(chatEscapes === 0, 'Closing the menu must not also stop the turn')
+        check(document.activeElement === p.host.querySelector('textarea'), 'Composer must regain focus')
+      } finally { window.removeEventListener('keydown', chatEscape) }
+    }, 'thinking')
+    await scenario('Fast mode is offered only where the model supports it, and stays while on', async (p) => {
+      const fastRow = (): boolean => Array.from(p.host.querySelectorAll('button[aria-pressed]')).length > 0
+      const deepseek = { ...candidate, identity: { class: 'deepseek' } }
+      p.change({ model: deepseek, fastModeEnabled: false, fastModeActive: false })
+      p.host.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click()
+      await until(() => p.host.textContent?.includes('high') === true)
+      check(!fastRow(), 'A model without a service tier must not offer Fast mode')
+      p.change({ fastModeEnabled: true })
+      check(fastRow(), 'Fast mode that is on must stay visible so it can be turned off')
+      p.change({ model: { ...candidate, provider: 'openai', identity: { class: 'openai' } }, fastModeEnabled: false })
+      check(fastRow(), 'An OpenAI model must offer Fast mode')
+    }, 'thinking')
   }
   return results
 }

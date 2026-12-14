@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { Check, ChevronUp, Zap } from 'lucide-react'
 import { clsx } from 'clsx'
 import { useChatSession } from '../chat-session-context'
+import { useEscapeToClose } from '../hooks'
 import { thinkingLevels } from '../utils/thinking-levels'
+import { fastModeSupported } from '../utils/fast-mode'
 import type { ModelInfo } from '../../../shared/ipc-contracts'
 
 interface ThinkingLevelSelectorProps {
@@ -38,6 +40,8 @@ function SessionThinkingLevelSelector({ className }: ThinkingLevelSelectorProps)
   const levels = thinkingLevels(model)
   const currentLevel = binding.pendingThinkingLevel ?? binding.thinkingLevel ?? (binding.useDefaults ? settings.defaultThinkingLevel : null)
   const fastActive = binding.fastModeActive === true
+  // Fast mode stays on screen while it is on, so it can always be turned off.
+  const showFastMode = binding.fastModeEnabled === true || (binding.fastModeEnabled === false && fastModeSupported(model))
   const effortLabel = fastActive
     ? currentLevel ? t('thinking.effortWithFastMode', { level: currentLevel }) : t('thinking.fastMode')
     : currentLevel ? t('thinking.effortWithLevel', { level: currentLevel }) : t('thinking.effort')
@@ -77,6 +81,11 @@ function SessionThinkingLevelSelector({ className }: ThinkingLevelSelectorProps)
       if (mounted.current) setSaving(false)
     }
   }
+
+  useEscapeToClose(isOpen, () => {
+    setIsOpen(false)
+    composer.requestFocus()
+  })
 
   useEffect(() => {
     if (!isOpen) return
@@ -135,10 +144,10 @@ function SessionThinkingLevelSelector({ className }: ThinkingLevelSelectorProps)
               <span>{level}</span>
             </button>
           ))}
-          {binding.fastModeEnabled !== null && (
+          {showFastMode && (
             <button
               type="button"
-              aria-pressed={binding.fastModeEnabled}
+              aria-pressed={binding.fastModeEnabled === true}
               disabled={binding.locked || saving}
               onClick={() => void runAction(() => binding.selectFastMode(!binding.fastModeEnabled), false)}
               className={clsx(
