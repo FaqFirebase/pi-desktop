@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback, useId } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useChatSession } from '../chat-session-context'
 import { DEFAULT_AGENT_ENGINE_LABEL, agentEngineLabel } from '../../../shared/agent-engine-label'
@@ -10,11 +10,14 @@ import { thinkingLevels, stepThinkingLevel } from '../utils/thinking-levels'
 import { clsx } from 'clsx'
 import { ArrowLeft, ArrowRight, Cpu, ChevronUp, ChevronRight, Check, Loader2, Search, Star } from 'lucide-react'
 import { isImeComposing } from '../utils/ime-composing'
+import { roomAboveAndLeft } from '../utils/popup-fit'
 import { modelCatalog, modelGroups } from './model-selector-groups'
 import { MODEL_COLLAPSED_PROVIDERS_STORAGE_KEY, MODEL_FAVORITES_STORAGE_KEY, toggled, usePickerPreference } from './model-selector-preferences'
 import { ProviderMark } from './model-selector-provider'
 
 const NO_COLLAPSED_PROVIDERS: ReadonlySet<string> = new Set()
+// Tallest the picker popup gets when there is room for it.
+const POPUP_MAX_HEIGHT = '65vh'
 const FOCUS_RING = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus'
 
 interface ModelSelectorProps {
@@ -109,6 +112,21 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
     // Never populate a different session's picker with an old RPC result.
     return () => { cancelled = true }
   }, [isOpen, binding.scopeKey, listModels])
+
+  // The popup opens up and to the left of the button. In a narrow chat column,
+  // or above the centred Home composer, part of it would be cut off, so cap
+  // its size to the room that is there.
+  const popupRef = useRef<HTMLDivElement>(null)
+  const [popupRoom, setPopupRoom] = useState<{ width: number; height: number } | null>(null)
+  useLayoutEffect(() => {
+    if (!isOpen) return
+    const fit = (): void => {
+      if (popupRef.current) setPopupRoom(roomAboveAndLeft(popupRef.current))
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [isOpen])
 
   useEffect(() => {
     if (!isOpen) return
@@ -249,8 +267,10 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
 
       {isOpen && (
         <div
+          ref={popupRef}
           onKeyDown={handlePickerKeyDown}
-          className="absolute bottom-full right-0 z-50 mb-2 flex max-h-[65vh] w-[min(22rem,70vw)] flex-col overflow-hidden rounded-xl border border-border-strong bg-surface shadow-xl shadow-black/40 animate-fade-in motion-reduce:animate-none!"
+          style={popupRoom === null ? undefined : { maxWidth: popupRoom.width, maxHeight: `min(${POPUP_MAX_HEIGHT}, ${popupRoom.height}px)` }}
+          className="absolute bottom-full right-0 z-50 mb-2 flex w-[min(22rem,70vw)] flex-col overflow-hidden rounded-xl border border-border-strong bg-surface shadow-xl shadow-black/40 animate-fade-in motion-reduce:animate-none!"
         >
           {selectedId && (
             <div

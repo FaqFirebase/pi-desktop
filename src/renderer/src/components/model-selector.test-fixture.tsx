@@ -32,6 +32,8 @@ const candidate: ModelInfo = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, thinking: { efforts: ['low', 'high'] },
 }
 
+// Enough models that the list is taller than the room above the button.
+const MANY_MODELS = 20
 const PICKERS = { model: ModelSelector, thinking: ThinkingLevelSelector }
 type Picker = keyof typeof PICKERS
 
@@ -253,6 +255,32 @@ export async function run(): Promise<Array<{ name: string; error?: string }>> {
       p.type('beta')
       await until(() => p.rows().length === 1)
       check(p.rows()[0].textContent?.includes('swift-4:beta'), 'An ID-only suffix must be visible and searchable')
+    })
+    // A narrow chat column cuts off anything past its left edge, and the
+    // header bars cover anything above the column. The popup opens up and to
+    // the left of its button, so it has to shrink to fit both ways.
+    await scenario('the picker stays inside a small area that cuts off overflow', async (p) => {
+      // The probe window has no real width, so give the popup its normal width.
+      const fullWidth = document.head.appendChild(document.createElement('style'))
+      fullWidth.textContent = '[data-probe-area] .absolute { width: 22rem !important }'
+      p.host.dataset.probeArea = ''
+      Object.assign(p.host.style, { display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-end', width: '240px', height: '220px', overflow: 'hidden' })
+      try {
+        const manyModels = Array.from({ length: MANY_MODELS }, (_, index) => ({ ...candidate, id: `model-${index}`, name: `Model ${index}` }))
+        p.change({ open: false, list: async () => manyModels })
+        p.change({ open: true })
+        await p.ready()
+        const popup = p.search().closest('.absolute')
+        check(popup, 'The picker popup must be on screen')
+        const box = popup.getBoundingClientRect()
+        const area = p.host.getBoundingClientRect()
+        check(box.left >= area.left, `The popup starts ${area.left - box.left}px left of the area`)
+        check(box.top >= area.top, `The popup starts ${area.top - box.top}px above the area`)
+      } finally {
+        fullWidth.remove()
+        p.host.removeAttribute('style')
+        delete p.host.dataset.probeArea
+      }
     })
     await scenario('Escape closes the picker and returns focus without selecting a model', async (p) => {
       await p.ready()
