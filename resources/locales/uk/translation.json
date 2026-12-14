@@ -91,6 +91,12 @@
       "title": "Яке завдання доручити {{agent}}?",
       "waitingOnEngine": "{{agent}} запущений — очікуємо завантаження рушія. Локальним моделям може знадобитися час…"
     },
+    "examples": {
+      "debug": "Допоможи виправити помилку",
+      "structure": "Поясни структуру проєкту",
+      "tests": "Запусти всі тести",
+      "todos": "Знайди всі коментарі TODO"
+    },
     "extensionUi": {
       "editFallbackTitle": "Змінити",
       "hideForNowWithShortcut": "Поки приховати ({{shortcut}})",
@@ -836,6 +842,36 @@
     }
   },
   "files": {
+    "editor": {
+      "close": "",
+      "completions": "",
+      "controlCharacter": "",
+      "currentMatch": "",
+      "find": "",
+      "foldedCode": "",
+      "foldedLines": "",
+      "foldLine": "",
+      "go": "",
+      "goToLine": "",
+      "label": "",
+      "matchCase": "",
+      "next": "",
+      "onLine": "",
+      "previous": "",
+      "regexp": "",
+      "replace": "",
+      "replaceAll": "",
+      "replacedMatches": "",
+      "replacedOnLine": "",
+      "replaceField": "",
+      "selectAllMatches": "",
+      "selectionDeleted": "",
+      "to": "",
+      "unfold": "",
+      "unfoldedLines": "",
+      "unfoldLine": "",
+      "wholeWord": ""
+    },
     "preview": {
       "closeTitle": "Закрити редактор",
       "modifiedBadge": "змінено",

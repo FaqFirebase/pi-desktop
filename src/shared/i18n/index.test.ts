@@ -20,6 +20,13 @@ test('availableLanguages adds the pseudo-language only when enabled', () => {
   assert.equal(availableLanguages(false)[0], SOURCE_LANGUAGE)
 })
 
+test('Brazilian Portuguese renders singular, plural and million counts without falling back to English', () => {
+  const pt = i18n.getFixedT('pt-BR')
+  assert.equal(pt('diff.fileCount', { count: 1 }), '1 arquivo')
+  assert.equal(pt('diff.fileCount', { count: 2 }), '2 arquivos')
+  assert.equal(pt('diff.fileCount', { count: 1_000_000 }), '1000000 arquivos')
+})
+
 test('an empty translation falls back to English', () => {
   i18n.addResourceBundle(EMPTY_TEST_LANGUAGE, NAMESPACE, { language: { nativeName: '' } })
   try {

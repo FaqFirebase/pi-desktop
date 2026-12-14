@@ -91,6 +91,12 @@
       "title": "{{agent}} ne üzerinde çalışsın?",
       "waitingOnEngine": "{{agent}} hazır — motorun yüklenmesi bekleniyor. Yerel modeller biraz sürebilir…"
     },
+    "examples": {
+      "debug": "Bir hatayı ayıklamama yardım et",
+      "structure": "Bu projenin yapısını açıkla",
+      "tests": "Testleri çalıştır",
+      "todos": "Tüm TODO yorumlarını bul"
+    },
     "extensionUi": {
       "editFallbackTitle": "Düzenle",
       "hideForNowWithShortcut": "Şimdilik gizle ({{shortcut}})",
@@ -808,6 +814,36 @@
     }
   },
   "files": {
+    "editor": {
+      "close": "",
+      "completions": "",
+      "controlCharacter": "",
+      "currentMatch": "",
+      "find": "",
+      "foldedCode": "",
+      "foldedLines": "",
+      "foldLine": "",
+      "go": "",
+      "goToLine": "",
+      "label": "",
+      "matchCase": "",
+      "next": "",
+      "onLine": "",
+      "previous": "",
+      "regexp": "",
+      "replace": "",
+      "replaceAll": "",
+      "replacedMatches": "",
+      "replacedOnLine": "",
+      "replaceField": "",
+      "selectAllMatches": "",
+      "selectionDeleted": "",
+      "to": "",
+      "unfold": "",
+      "unfoldedLines": "",
+      "unfoldLine": "",
+      "wholeWord": ""
+    },
     "preview": {
       "closeTitle": "Düzenleyiciyi kapat",
       "modifiedBadge": "değiştirildi",

@@ -357,7 +357,12 @@ export function ChatPanel(): React.JSX.Element {
                   </div>
                   {piStatus === 'running' && (
                     <div className={clsx('mb-4 flex w-full flex-wrap justify-center gap-2 px-4', messageColumn)}>
-                      {EXAMPLE_PROMPTS.map((prompt) => (
+                      {[
+                        t('chat.examples.structure'),
+                        t('chat.examples.todos'),
+                        t('chat.examples.tests'),
+                        t('chat.examples.debug'),
+                      ].map((prompt) => (
                         <button
                           key={prompt}
                           type="button"
@@ -488,9 +493,3 @@ export function ChatPanel(): React.JSX.Element {
   )
 }
 
-const EXAMPLE_PROMPTS = [
-  'Explain this project structure',
-  'Find all TODO comments',
-  'Run the test suite',
-  'Help me debug an error',
-]
