@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
 import type { QuickChatContext } from '../../../shared/quick-chat'
 import type { DisplayMessage } from '../message-parsing'
-import { boundStatus, quickChatKeyAction, targetOptions, transcriptMessages } from './presentation'
+import { boundStatus, quickChatKeyAction, targetOptions, transcriptMessages, withoutRuntimes } from './presentation'
 
 function context(): QuickChatContext {
   return {
@@ -96,4 +96,10 @@ test('the bound status line puts an open question and a running turn before the 
   assert.equal(boundStatus({ request: false, busy: false, runtime: { ...runtime, status: 'starting' } }), 'starting')
   assert.equal(boundStatus({ request: false, busy: false, runtime: { ...runtime, status: 'error' } }), 'failed')
   assert.equal(boundStatus({ request: false, busy: false, runtime: undefined }), 'ready')
+})
+
+test('a split pane picker leaves out the sessions other panes show and keeps saved ones', () => {
+  const options = targetOptions(context())
+  assert.deepEqual(withoutRuntimes(options, ['live']).map((option) => option.key), ['saved:project:/sessions/saved'])
+  assert.deepEqual(withoutRuntimes(options, []).map((option) => option.key), options.map((option) => option.key))
 })

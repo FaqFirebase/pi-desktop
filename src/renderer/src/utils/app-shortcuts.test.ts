@@ -590,3 +590,22 @@ test('push to talk holds and releases from inside the code editor and the termin
   assert.deepEqual(commands, ['hold', 'release', 'hold', 'release', 'hold', 'release', 'hold', 'release', 'hold', 'release'])
   unsubscribe()
 })
+
+test('inside a split pane, new session and the model picker are left to the pane; other shortcuts still run', async () => {
+  let created = 0
+  useAppStore.setState({ createNewSession: async () => { created++ } })
+  const inPane = (change: Record<string, unknown>): KeyboardEvent => keyEvent({ target: new Target(['[data-chat-scope="pane"]']), ...change })
+  const newSession = inPane({ key: 'n', code: 'KeyN' })
+  press(newSession)
+  const models = inPane({ key: 'M', code: 'KeyM', shiftKey: true })
+  press(models)
+  await settle()
+  assert.equal(created, 0)
+  assert.equal(newSession.defaultPrevented, false)
+  assert.equal(models.defaultPrevented, false)
+  useAppStore.setState({ currentView: 'chat' })
+  const settings = inPane({ key: ',', code: 'Comma' })
+  press(settings)
+  assert.equal(settings.defaultPrevented, true)
+  assert.equal(useAppStore.getState().currentView, 'settings')
+})

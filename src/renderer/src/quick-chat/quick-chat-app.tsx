@@ -26,7 +26,7 @@ import { messageColumnClass } from '../utils/chat-width'
 import { agentEngineLabel } from '../../../shared/agent-engine-label'
 import { PI_DESKTOP_PRODUCT_NAME } from '../../../shared/product-name'
 import piLogo from '../assets/pi-logo.svg'
-import { boundStatus, quickChatKeyAction, selectedTarget, targetOptions, targetStatusLabel, transcriptMessages } from './presentation'
+import { boundStatus, quickChatKeyAction, selectedTarget, targetOptions, withoutRuntimes, targetStatusLabel, transcriptMessages } from './presentation'
 import './quick-chat.css'
 
 // Within this distance of the end, the transcript keeps following new output.
@@ -40,6 +40,8 @@ export interface QuickChatPane {
   onClose(): void
   /** The runtime the pane shows now, so its session tab can say so. */
   onRuntime(runtimeId: string | null): void
+  /** Runtimes the other panes show; the session picker leaves them out. */
+  otherRuntimeIds: readonly string[]
 }
 
 export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickChatApi; pane?: QuickChatPane }): React.JSX.Element {
@@ -71,7 +73,7 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
   const workspace = context?.workspaces.find((item) => item.id === state.workspaceId)
   const options = useMemo(() => context ? targetOptions(context, t) : [], [context, t])
   const selected = selectedTarget(options, state.binding)
-  const matching = options.filter((item) => `${item.title} ${item.workspace} ${item.path}`.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))
+  const matching = withoutRuntimes(options, pane?.otherRuntimeIds ?? []).filter((item) => `${item.title} ${item.workspace} ${item.path}`.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))
   // The main window shows every session's activity itself.
   const activeTasks = pane ? [] : context?.runtimes.filter((item) => !item.closed && isRuntimeBusy(item.activity)) ?? []
   const target = useMemo<QuickChatQueryTarget | null>(() => version !== undefined
@@ -295,8 +297,10 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
       <ReadOnlyChatContext.Provider value={renderView}>
         <main
           ref={dropZone}
-          className={pane ? 'relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sm' : 'quick-chat'}
+          className={pane ? 'relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sm outline-none' : 'quick-chat'}
           data-chat-scope={pane ? 'pane' : undefined}
+          // a click anywhere in the pane focuses it, so Escape stops this pane, not the main chat
+          tabIndex={pane ? -1 : undefined}
           aria-label={pane ? t('splitPane.label', { title: state.mode === 'new' ? t('quickChat.newTask') : selected?.title ?? t('quickChat.untitledSession') }) : undefined}
           onKeyDown={onKeyDown}
         >

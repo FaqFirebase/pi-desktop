@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo } from 'react'
 import { SPLIT_PANE_SLOTS, type SplitPaneSlot } from '../../../shared/split-pane'
 import { ResizeHandle } from './resize-handle'
 import { QuickChatApp } from '../quick-chat/quick-chat-app'
-import { useAppStore } from '../store'
+import { useAppStore, type SplitPaneEntry } from '../store'
 import { ErrorBoundary } from './error-boundary'
 import { SplitColumnHeader } from './split-column-header'
 import { useTranslation } from 'react-i18next'
@@ -72,7 +72,10 @@ export function SplitPanes({ hidden }: { hidden: boolean }): React.JSX.Element |
             <ErrorBoundary>
               <QuickChatApp
                 api={window.piDesktop.splitPanes[pane.slot]}
-                pane={{ target: pane.target, focus: pane.focus, onClose: () => closeSplitPane(pane.slot), onRuntime: reportRuntime[pane.slot] }}
+                pane={{
+                  target: pane.target, focus: pane.focus, onClose: () => closeSplitPane(pane.slot), onRuntime: reportRuntime[pane.slot],
+                  otherRuntimeIds: runtimesOutside(panes, pane.slot),
+                }}
               />
             </ErrorBoundary>
           </section>
@@ -80,6 +83,10 @@ export function SplitPanes({ hidden }: { hidden: boolean }): React.JSX.Element |
       ))}
     </div>
   )
+}
+
+function runtimesOutside(panes: readonly SplitPaneEntry[], slot: SplitPaneSlot): string[] {
+  return panes.flatMap((pane) => pane.slot !== slot && pane.runtimeId ? [pane.runtimeId] : [])
 }
 
 /** Matches the panes' `min-w-[320px]`; the main chat keeps the same minimum while panes are open. */

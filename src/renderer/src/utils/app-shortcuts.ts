@@ -7,6 +7,7 @@ import { useAppStore } from '../store'
 import { requestCommitPushDialog } from './commit-push-shortcut'
 import { adjacentTabIndex, projectTabs, sessionTabs } from './tab-navigation'
 import { emitVoiceShortcut } from '../voice/voice-shortcut'
+import { CHAT_PANE_SELECTOR, PANE_SHORTCUT_ACTIONS } from '../quick-chat/presentation'
 
 /** In-app commands exclude hold-to-talk and the main process's system-wide actions. */
 type CommandShortcutAction = Exclude<ShortcutAction, 'pushToTalk' | 'globalDictation' | 'quickChat'>
@@ -150,6 +151,8 @@ function dispatchAppShortcut(event: KeyboardEvent, phase: ShortcutListenerPhase)
   const action = SHORTCUT_ACTIONS.find((candidate) => matchesShortcut(event, shortcuts[candidate], platform))
   // The main process owns the system-wide dictation key.
   if (!action || action === 'globalDictation') return
+  // a split pane runs these for its own session
+  if (PANE_SHORTCUT_ACTIONS.has(action) && targetIsWithin(event, CHAT_PANE_SELECTOR)) return
   if (shortcutPhase(event, action) !== phase) return
   event.preventDefault()
   event.stopPropagation()
