@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { detectNodeDirection, detectTextDirection, isolateText, type DirectionNode } from './text-direction'
+import { detectNodeDirection, detectTextDirection, isolateText, latestPromptDirection, type DirectionNode } from './text-direction'
 
 const text = (value: string): DirectionNode => ({ type: 'text', value })
 const el = (tagName: string, children: DirectionNode[]): DirectionNode => ({ type: 'element', tagName, children })
@@ -115,6 +115,53 @@ describe('detectTextDirection', () => {
 
     const englishWithPersian = 'Fix the bug where "سلام" is misaligned in markdown lists.'
     assert.equal(detectTextDirection(englishWithPersian), 'ltr')
+  })
+})
+
+describe('fallback direction', () => {
+  it('gives a block with few letters the fallback direction', () => {
+    assert.equal(detectNodeDirection(el('p', [text('Done.')]), 'rtl'), 'rtl')
+    assert.equal(detectTextDirection('Python', 'rtl'), 'rtl')
+    assert.equal(detectTextDirection('سلام', 'ltr'), 'ltr')
+  })
+
+  it('lets a block with enough letters decide its own direction', () => {
+    assert.equal(detectNodeDirection(el('p', [text('No commit was made today.')]), 'rtl'), 'ltr')
+    assert.equal(detectTextDirection('کامیـتی انجام ندادم امروز', 'ltr'), 'rtl')
+  })
+
+  it('ignores an auto fallback', () => {
+    assert.equal(detectNodeDirection(el('p', [text('Done.')]), 'auto'), 'ltr')
+    assert.equal(detectTextDirection('سلام', 'auto'), 'rtl')
+  })
+
+  it('keeps a streamed Persian reply on one side from its first word', () => {
+    const reply = 'Python نسخه جدید را نصب کن و بعد تست‌ها را دوباره اجرا کن.'
+    const words = reply.split(' ')
+    const hint = latestPromptDirection([{ role: 'user', content: 'چطور تست‌ها را اجرا کنم؟' }])
+    for (let count = 1; count <= words.length; count++) {
+      const streamed = words.slice(0, count).join(' ')
+      const fallback = detectTextDirection(streamed, hint)
+      assert.equal(detectNodeDirection(el('p', [text(streamed)]), fallback), 'rtl', streamed)
+    }
+  })
+})
+
+describe('latestPromptDirection', () => {
+  it('reads the direction of the latest user message', () => {
+    const messages = [
+      { role: 'user', content: 'Please check this code' },
+      { role: 'assistant', content: 'Sure, here it is.' },
+      { role: 'user', content: 'سلام، این کد رو بررسی کن' },
+      { role: 'assistant', content: 'Python' },
+    ]
+    assert.equal(latestPromptDirection(messages), 'rtl')
+    assert.equal(latestPromptDirection(messages.slice(0, 2)), 'ltr')
+  })
+
+  it('returns auto without a user message', () => {
+    assert.equal(latestPromptDirection([]), 'auto')
+    assert.equal(latestPromptDirection([{ role: 'assistant', content: 'Hello there' }]), 'auto')
   })
 })
 

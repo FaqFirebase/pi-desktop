@@ -47,6 +47,7 @@ import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
 import piLogo from '../assets/pi-logo.svg'
 import { X, ChevronDown, Loader2 } from 'lucide-react'
+import { latestPromptDirection } from '../utils/text-direction'
 
 // Fallback padding when the composer has not measured yet (~idle pill + gradient).
 const DEFAULT_COMPOSER_PAD_PX = 144
@@ -146,6 +147,7 @@ export function ChatPanel(): React.JSX.Element {
   )
   const nextSteps = useMemo(() => latestNextSteps(messages), [messages])
   const turnStopped = useMemo(() => latestTurnStopped(messages), [messages])
+  const promptDirection = useMemo(() => latestPromptDirection(messages), [messages])
 
   const handleRetry = useCallback(async (messageId: string) => {
     // Read from the store so this callback stays referentially stable, keeping
@@ -439,6 +441,7 @@ export function ChatPanel(): React.JSX.Element {
                                 content={streamingContent}
                                 thinking={streamingThinking}
                                 toolCalls={streamingToolCalls}
+                                directionHint={promptDirection}
                               />
                             )}
                           </div>

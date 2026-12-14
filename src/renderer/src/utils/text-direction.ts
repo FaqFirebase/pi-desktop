@@ -13,6 +13,8 @@ const RTL_CHAR_CLASS = '[\\u0590-\\u05FF\\u0600-\\u06FF\\u0700-\\u074F\\u0750-\\
 const RTL_CHAR_RE = new RegExp(RTL_CHAR_CLASS, 'gu')
 // any other letter (accented Latin, Cyrillic, Greek, CJK) reads ltr
 const LTR_CHAR_RE = new RegExp(`(?!${RTL_CHAR_CLASS})\\p{L}`, 'gu')
+// fewer letters than this cannot settle a block's direction on their own
+const MIN_LETTERS_TO_DECIDE = 12
 const FENCED_OR_INLINE_CODE_RE = /```[\s\S]*?```|`[^`\n]*`/g
 const URL_RE = /https?:\/\/\S+/gi
 
@@ -23,7 +25,8 @@ function countTextChars(text: string, counts: { rtl: number; ltr: number }): voi
   if (ltr) counts.ltr += ltr.length
 }
 
-function resolveCounts(counts: { rtl: number; ltr: number }): TextDirection {
+function resolveCounts(counts: { rtl: number; ltr: number }, fallback: TextDirection): TextDirection {
+  if (fallback !== 'auto' && counts.rtl + counts.ltr < MIN_LETTERS_TO_DECIDE) return fallback
   if (counts.rtl === 0 && counts.ltr === 0) return 'auto'
   return counts.rtl >= counts.ltr ? 'rtl' : 'ltr'
 }
@@ -48,24 +51,34 @@ function countDirectionChars(nodes: readonly DirectionNode[], counts: { rtl: num
  * Unlike HTML `dir="auto"` (which checks only the very first strong
  * character), counting characters handles mixed Persian/Arabic prose and lists
  * that begin with a short Latin label such as "Python: ۱۶ تست سبز".
+ * A block with too few letters to decide takes `fallback`, unless it is 'auto'.
  */
-export function detectNodeDirection(node: DirectionNode | undefined): TextDirection {
+export function detectNodeDirection(node: DirectionNode | undefined, fallback: TextDirection = 'auto'): TextDirection {
   if (!node?.children) return 'auto'
   const counts = { rtl: 0, ltr: 0 }
   countDirectionChars(node.children, counts)
-  return resolveCounts(counts)
+  return resolveCounts(counts, fallback)
 }
 
 /**
  * Determine the base reading direction of plain user message text, ignoring
  * fenced code blocks, inline backtick code spans, and raw URLs.
+ * Text with too few letters to decide takes `fallback`, unless it is 'auto'.
  */
-export function detectTextDirection(text: string): TextDirection {
-  if (!text) return 'auto'
+export function detectTextDirection(text: string, fallback: TextDirection = 'auto'): TextDirection {
+  if (!text) return fallback
   const stripped = text.replace(FENCED_OR_INLINE_CODE_RE, '').replace(URL_RE, '')
   const counts = { rtl: 0, ltr: 0 }
   countTextChars(stripped, counts)
-  return resolveCounts(counts)
+  return resolveCounts(counts, fallback)
+}
+
+/** Direction of the latest user message: a reply usually starts in the language it answers. */
+export function latestPromptDirection(messages: readonly { role: string; content: string }[]): TextDirection {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    if (messages[index].role === 'user') return detectTextDirection(messages[index].content)
+  }
+  return 'auto'
 }
 
 const FIRST_STRONG_ISOLATE = '⁨'

@@ -28,6 +28,7 @@ import { PI_DESKTOP_PRODUCT_NAME } from '../../../shared/product-name'
 import piLogo from '../assets/pi-logo.svg'
 import { boundStatus, quickChatKeyAction, selectedTarget, targetOptions, withoutRuntimes, targetStatusLabel, transcriptMessages } from './presentation'
 import './quick-chat.css'
+import { latestPromptDirection } from '../utils/text-direction'
 
 // Within this distance of the end, the transcript keeps following new output.
 const FOLLOW_TAIL_THRESHOLD_PX = 60
@@ -186,6 +187,7 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
     provider: state.model?.provider,
   }), [settings.showThinking, settings.singleDollarMath, state.model?.provider])
   const renderItems = useMemo(() => groupToolMessages(prepareChatMessages(transcriptMessages(state.messages, state.tools)), t, state.busy), [state.messages, state.tools, state.busy, t])
+  const promptDirection = useMemo(() => latestPromptDirection(state.messages), [state.messages])
 
   useEffect(() => {
     controller.start()
@@ -375,7 +377,7 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
             {state.mode === 'session' && !state.binding && !state.loading && <p className="py-6 text-center text-xs text-muted">{t('quickChat.targetUnavailable')}</p>}
             {state.mode === 'session' && state.binding && !state.loading && !state.messages.length && !state.busy && <p className="py-6 text-center text-xs text-muted">{t('quickChat.startConversation')}</p>}
             {renderItems.map((item) => item.kind === 'toolGroup' ? <ToolGroupBubble key={item.id} title={item.title} messages={item.messages} /> : <MessageBubble key={item.message.id} message={item.message} readOnly />)}
-            {(state.busy || state.content || state.thinking || state.tools.size > 0) && <StreamingBubble content={state.content} thinking={state.thinking} toolCalls={state.tools} />}
+            {(state.busy || state.content || state.thinking || state.tools.size > 0) && <StreamingBubble content={state.content} thinking={state.thinking} toolCalls={state.tools} directionHint={promptDirection} />}
             {!atBottom && <button className="sticky bottom-1 mx-auto flex rounded-full border border-border bg-surface p-2 text-secondary shadow-md" title={t('chat.scrollToBottom')} aria-label={t('chat.scrollToBottom')} onClick={scrollToBottom}><ArrowDown size={14} /></button>}
           </div>}
           {!paneNewTask && <div className="shrink-0 pb-3 pt-2">

@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
 import ReactMarkdown, { type Components } from 'react-markdown'
@@ -24,15 +24,30 @@ import { ErrorBoundary } from './error-boundary'
 import { useAppStore } from '../store'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
 import { MathSpan, markdownRehypePlugins, markdownRemarkPlugins, normalizeMathDelimiters } from '../utils/markdown-math'
-import { detectNodeDirection } from '../utils/text-direction'
+import { detectNodeDirection, detectTextDirection, type DirectionNode, type TextDirection } from '../utils/text-direction'
 import { Code2, Eye } from 'lucide-react'
 import { ReadOnlyChatContext } from './read-only-chat-context'
 
 interface MarkdownRendererProps {
   content: string
+  /** Direction for blocks too short to decide their own; defaults to the content's own direction. */
+  fallbackDirection?: TextDirection
 }
 
-export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.Element {
+// Read in each block, so the components keep their identity when it changes.
+const FallbackDirectionContext = createContext<TextDirection>('auto')
+
+type DirectionalBlockTag = 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'ul' | 'ol' | 'blockquote' | 'td' | 'th' | 'table'
+
+function DirectionalBlock({ as: Tag, node, ...props }: React.HTMLAttributes<HTMLElement> & {
+  as: DirectionalBlockTag
+  node?: DirectionNode
+}): React.JSX.Element {
+  const fallback = useContext(FallbackDirectionContext)
+  return <Tag dir={detectNodeDirection(node, fallback)} {...props} />
+}
+
+export function MarkdownRenderer({ content, fallbackDirection }: MarkdownRendererProps): React.JSX.Element {
   const { show, ContextMenuComponent } = useContextMenu()
   const view = useContext(ReadOnlyChatContext)
   const singleDollarMath = useAppStore(
@@ -41,6 +56,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
       : state.settingsDraft.singleDollarMath ?? state.settings?.singleDollarMath ?? DEFAULT_SETTINGS.singleDollarMath
   )
   const markdown = useMemo(() => normalizeMathDelimiters(content, singleDollarMath), [content, singleDollarMath])
+  const blockFallback = useMemo(() => fallbackDirection ?? detectTextDirection(markdown), [fallbackDirection, markdown])
 
   // Component identity must survive token updates or React remounts code
   // blocks, images and their local controls on every chunk.
@@ -103,18 +119,18 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
     // strong character only), this keeps Persian prose and lists RTL even when
     // they begin with a short Latin label like "Python: ۱۶ تست سبز", while
     // leaving English/LTR blocks untouched. `li` inherits from its parent list.
-    p: ({ node, children, ...props }) => <p dir={detectNodeDirection(node)} {...props}>{children}</p>,
-    h1: ({ node, children, ...props }) => <h1 dir={detectNodeDirection(node)} {...props}>{children}</h1>,
-    h2: ({ node, children, ...props }) => <h2 dir={detectNodeDirection(node)} {...props}>{children}</h2>,
-    h3: ({ node, children, ...props }) => <h3 dir={detectNodeDirection(node)} {...props}>{children}</h3>,
-    h4: ({ node, children, ...props }) => <h4 dir={detectNodeDirection(node)} {...props}>{children}</h4>,
-    h5: ({ node, children, ...props }) => <h5 dir={detectNodeDirection(node)} {...props}>{children}</h5>,
-    h6: ({ node, children, ...props }) => <h6 dir={detectNodeDirection(node)} {...props}>{children}</h6>,
-    ul: ({ node, children, ...props }) => <ul dir={detectNodeDirection(node)} {...props}>{children}</ul>,
-    ol: ({ node, children, ...props }) => <ol dir={detectNodeDirection(node)} {...props}>{children}</ol>,
-    blockquote: ({ node, children, ...props }) => <blockquote dir={detectNodeDirection(node)} {...props}>{children}</blockquote>,
-    td: ({ node, children, ...props }) => <td dir={detectNodeDirection(node)} {...props}>{children}</td>,
-    th: ({ node, children, ...props }) => <th dir={detectNodeDirection(node)} {...props}>{children}</th>,
+    p: (props) => <DirectionalBlock as="p" {...props} />,
+    h1: (props) => <DirectionalBlock as="h1" {...props} />,
+    h2: (props) => <DirectionalBlock as="h2" {...props} />,
+    h3: (props) => <DirectionalBlock as="h3" {...props} />,
+    h4: (props) => <DirectionalBlock as="h4" {...props} />,
+    h5: (props) => <DirectionalBlock as="h5" {...props} />,
+    h6: (props) => <DirectionalBlock as="h6" {...props} />,
+    ul: (props) => <DirectionalBlock as="ul" {...props} />,
+    ol: (props) => <DirectionalBlock as="ol" {...props} />,
+    blockquote: (props) => <DirectionalBlock as="blockquote" {...props} />,
+    td: (props) => <DirectionalBlock as="td" {...props} />,
+    th: (props) => <DirectionalBlock as="th" {...props} />,
 
     // Inline code — right-click to copy
     code: (props) => {
@@ -202,7 +218,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
     // Tables
     table: ({ node, children, ...props }) => (
       <div className="overflow-x-auto">
-        <table dir={detectNodeDirection(node)} {...props}>{children}</table>
+        <DirectionalBlock as="table" node={node} {...props}>{children}</DirectionalBlock>
       </div>
     ),
   }), [show, view])
@@ -211,13 +227,15 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
     <ErrorBoundary
       fallback={<pre className="whitespace-pre-wrap break-words text-secondary">{content}</pre>}
     >
-      <ReactMarkdown
-        remarkPlugins={markdownRemarkPlugins(singleDollarMath)}
-        rehypePlugins={markdownRehypePlugins}
-        components={components}
-      >
-        {markdown}
-      </ReactMarkdown>
+      <FallbackDirectionContext.Provider value={blockFallback}>
+        <ReactMarkdown
+          remarkPlugins={markdownRemarkPlugins(singleDollarMath)}
+          rehypePlugins={markdownRehypePlugins}
+          components={components}
+        >
+          {markdown}
+        </ReactMarkdown>
+      </FallbackDirectionContext.Provider>
       {ContextMenuComponent}
     </ErrorBoundary>
   )

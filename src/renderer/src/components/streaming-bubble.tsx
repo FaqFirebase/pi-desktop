@@ -8,6 +8,7 @@ import { mayBeNextStepsCall } from '../next-steps'
 import { toolCallIconFor } from './tool-call-icon'
 import { useAppStore } from '../store'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
+import type { TextDirection } from '../utils/text-direction'
 import { Brain, Bot, Loader2 } from 'lucide-react'
 import { clsx } from 'clsx'
 
@@ -26,9 +27,11 @@ interface StreamingBubbleProps {
       durationMs?: number
     }
   >
+  /** Direction of the prompt this answers; the answer starts on that side. */
+  directionHint: TextDirection
 }
 
-export function StreamingBubble({ content: rawContent, thinking, toolCalls }: StreamingBubbleProps): React.JSX.Element {
+export function StreamingBubble({ content: rawContent, thinking, toolCalls, directionHint }: StreamingBubbleProps): React.JSX.Element {
   const { t } = useTranslation()
   const view = useContext(ReadOnlyChatContext)
   const provider = useAppStore((state) => (view ? view.provider : state.sessionState?.model?.provider))
@@ -152,7 +155,7 @@ export function StreamingBubble({ content: rawContent, thinking, toolCalls }: St
             // streaming-md places the caret ::after the last markdown block so it
             // sits at the end of the current chunk (not on a line below it).
             <div className="markdown-body streaming-md min-w-0 text-sm break-words [overflow-wrap:anywhere]">
-              <StreamingMarkdown content={content} />
+              <StreamingMarkdown content={content} directionHint={directionHint} />
             </div>
           )}
 
