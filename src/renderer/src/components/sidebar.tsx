@@ -63,6 +63,8 @@ interface RecentSessionGroup {
 
 // Group path of sessions whose project folder is not known.
 const UNKNOWN_PROJECT_PATH = 'unknown'
+const SIDEBAR_SECTION_STORAGE_PREFIX = 'pi-desktop.sidebar.'
+const COLLAPSED_STORAGE_SUFFIX = '.collapsed'
 
 function SidebarSection({ section, label, action, children }: {
   section: 'project' | 'workspace' | 'activity' | 'recent' | 'archived' | 'tools'
@@ -71,7 +73,7 @@ function SidebarSection({ section, label, action, children }: {
   children: React.ReactNode
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const key = `pi-desktop.sidebar.${section}.collapsed`
+  const key = SIDEBAR_SECTION_STORAGE_PREFIX + section + COLLAPSED_STORAGE_SUFFIX
   const [open, setOpen] = useState(() => {
     const defaultOpen = section !== 'archived'
     try {

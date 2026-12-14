@@ -563,6 +563,9 @@ interface PiDesktopAPI {
 
 // ─── Implementation ──────────────────────────────────────────────────────────
 
+// same calls as preload/quick-chat.ts on the pane's channels. kept apart on purpose:
+// a sandboxed preload can't require a shared chunk, and QuickChatApi plus the
+// split-pane channel record make a missing call a compile error in both
 function splitPaneApi(slot: SplitPaneSlot): QuickChatApi {
   const channel = splitPaneChannels(slot)
   return {

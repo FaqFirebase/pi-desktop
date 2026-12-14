@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 
+export const MODEL_FAVORITES_STORAGE_KEY = 'pi-desktop.model-favorites'
+export const MODEL_COLLAPSED_PROVIDERS_STORAGE_KEY = 'pi-desktop.model-collapsed-providers'
+
 export function toggled(values: ReadonlySet<string>, value: string): ReadonlySet<string> {
   const next = new Set(values)
   if (!next.delete(value)) next.add(value)

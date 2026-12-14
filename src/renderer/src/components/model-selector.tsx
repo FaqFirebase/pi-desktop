@@ -11,7 +11,7 @@ import { clsx } from 'clsx'
 import { ArrowLeft, ArrowRight, Cpu, ChevronUp, ChevronRight, Check, Loader2, Search, Star } from 'lucide-react'
 import { isImeComposing } from '../utils/ime-composing'
 import { modelCatalog, modelGroups } from './model-selector-groups'
-import { toggled, usePickerPreference } from './model-selector-preferences'
+import { MODEL_COLLAPSED_PROVIDERS_STORAGE_KEY, MODEL_FAVORITES_STORAGE_KEY, toggled, usePickerPreference } from './model-selector-preferences'
 import { ProviderMark } from './model-selector-provider'
 
 const NO_COLLAPSED_PROVIDERS: ReadonlySet<string> = new Set()
@@ -41,8 +41,8 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null)
-  const [favorites, toggleFavorite] = usePickerPreference('pi-desktop.model-favorites')
-  const [collapsed, toggleCollapsed] = usePickerPreference('pi-desktop.model-collapsed-providers')
+  const [favorites, toggleFavorite] = usePickerPreference(MODEL_FAVORITES_STORAGE_KEY)
+  const [collapsed, toggleCollapsed] = usePickerPreference(MODEL_COLLAPSED_PROVIDERS_STORAGE_KEY)
   const [searchCollapsed, setSearchCollapsed] = useState(NO_COLLAPSED_PROVIDERS)
   const listId = useId()
   const [effortDraft, setEffortDraft] = useState<{ model: ModelInfo; level: string } | null>(null)

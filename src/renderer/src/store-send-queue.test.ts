@@ -360,7 +360,7 @@ test('the activity clock starts with the turn and moves with every agent event',
   assert.equal(lastEventAt, startedAt)
 
   await new Promise((resolve) => setTimeout(resolve, 5))
-  emit({ type: 'queue_update', steering: [], followUp: [] })
+  useAppStore.getState().receivePiEvent({ type: 'queue_update', steering: [], followUp: [] })
   assert.ok(turnActivityTimes().lastEventAt > startedAt)
   assert.equal(turnActivityTimes().startedAt, startedAt)
 })
