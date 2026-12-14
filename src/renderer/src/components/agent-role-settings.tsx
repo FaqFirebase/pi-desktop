@@ -6,6 +6,7 @@ import {
   AUXILIARY_ROLES,
   ROLE_THINKING_LEVELS,
   parseRoleSelector,
+  reselectRoleModel,
   roleSelector,
   type RoleSelectors,
 } from '../../../shared/agent-roles'
@@ -77,8 +78,7 @@ export function AgentRoleSettings(): React.JSX.Element {
   }
 
   const chooseModel = async (role: AuxiliaryRole, model: ModelChoice): Promise<void> => {
-    const thinking = parseRoleSelector(saved[role] ?? '')?.thinking ?? null
-    if (await save(role, roleSelector(model, thinking))) closePicker()
+    if (await save(role, reselectRoleModel(model, saved[role]))) closePicker()
   }
 
   return (

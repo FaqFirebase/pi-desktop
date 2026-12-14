@@ -6,6 +6,7 @@ import { createAgentLedgerReader } from './agent-ledger'
 import { engineForSessionPath } from './pi-paths'
 import { advisorCommand, advisorEnabled, hasAdvisorCommand, modelAvailable, pickerRoles, settledState } from './agent-advisor'
 import { modelChoice, readRoleOverrides, saveRoleOverrides } from './agent-roles'
+import { reselectRoleModel } from '../shared/agent-roles'
 import { createBackgroundSubagentRuns } from './background-subagent-runs'
 import { applyDefaultArgs, applyModelDefaults, applyPermissionModeToStartOptions } from './ipc/pi-start-options'
 import { loadAppSettings } from './ipc/settings'
@@ -148,7 +149,7 @@ export function createAgentMonitor(workspaces: WorkspaceManager) {
       if (!workspace || workspace.id !== runtime.workspaceId || !idle()) return false
       const [previous, settings] = await Promise.all([readRoleOverrides(workspace.id), loadAppSettings(workspaces)])
       const next = { ...previous }
-      if (change.model) next[change.role] = `${change.model.provider}/${change.model.id}`
+      if (change.model) next[change.role] = reselectRoleModel(change.model, previous[change.role] ?? settings.ompModelRoles[change.role])
       else delete next[change.role]
       if (previous[change.role] === next[change.role]) return idle()
       if (!idle()) return false

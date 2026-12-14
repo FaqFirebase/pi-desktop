@@ -58,13 +58,7 @@ function launchFile(workspaceId: string): string {
 
 /** One merged overlay, so the result does not depend on how OMP layers repeated --config flags. */
 export async function roleArgs(workspaceId: string, args: string[] | undefined): Promise<string[] | undefined> {
-  let overrides: RoleOverrides = {}
-  try {
-    overrides = await readRoleOverrides(workspaceId)
-  } catch {
-    // A damaged project file must not block the session; the Settings choice still applies.
-  }
-  const modelRoles = { ...roleDefaults, ...overrides }
+  const modelRoles = { ...roleDefaults, ...await readRoleOverrides(workspaceId) }
   if (!Object.keys(modelRoles).length) return args
   const file = launchFile(workspaceId)
   await writeJsonFileAtomic(file, { modelRoles })
@@ -74,21 +68,26 @@ export async function roleArgs(workspaceId: string, args: string[] | undefined):
   return next
 }
 
+// a missing or damaged project file reads as no project choice; the Settings choice still applies
 export async function readRoleOverrides(workspaceId: string): Promise<RoleOverrides> {
+  let data: unknown
   try {
-    const data: unknown = JSON.parse(await readFile(roleFile(workspaceId), 'utf8'))
-    if (!record(data) || !record(data.modelRoles)) throw new Error('Invalid role settings')
-    return normalizeRoleSelectors(data.modelRoles)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
-    throw error
+    data = JSON.parse(await readFile(roleFile(workspaceId), 'utf8'))
+  } catch {
+    return {}
   }
+  return record(data) ? normalizeRoleSelectors(data.modelRoles) : {}
 }
 
 export async function saveRoleOverrides(workspaceId: string, modelRoles: RoleOverrides): Promise<void> {
   const file = roleFile(workspaceId)
   if (!Object.keys(modelRoles).length) await rm(file, { force: true })
   else await writeJsonFileAtomic(file, { modelRoles })
+}
+
+// a closed project leaves no role files behind
+export async function removeRoleFiles(workspaceId: string): Promise<void> {
+  await Promise.all([roleFile(workspaceId), launchFile(workspaceId)].map(file => rm(file, { force: true })))
 }
 
 const MAX_SHOWN_SELECTOR = 300

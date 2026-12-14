@@ -117,6 +117,7 @@ export function SettingsPanel(): React.JSX.Element {
   // The setting above may be 'auto'; this is the engine that actually resolved,
   // which is what any sentence naming the running agent has to say.
   const runningEngineLabel = useAppStore((state) => agentEngineLabel(state.piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL)
+  const runningEngine = useAppStore((state) => state.piEngine)
   const [customAgentPathMode, setCustomAgentPathMode] = useState(() => {
     const normalized = initialPiPath.trim().toLowerCase()
     return Boolean(initialPiPath.trim()) && normalized !== 'pi' && normalized !== 'omp'
@@ -833,7 +834,8 @@ export function SettingsPanel(): React.JSX.Element {
               )}
             </div>
           </SettingsRow>
-          <AgentRoleSettings />
+          {/* role models need OMP; its catalog probe fails without it */}
+          {(piEngine === 'omp' || (piEngine === 'auto' && runningEngine === 'omp')) && <AgentRoleSettings />}
         </SettingsSection>
 
         {/* Appearance */}

@@ -213,3 +213,26 @@ test('missing journals and session switches cannot replay cached data', async t 
   await rm(next)
   assert.deepEqual(await read(next), { usage: {}, tasks: {}, advisors: [], notes: [], partial: true })
 })
+
+test('reads a session whose parent folder is a link, but not a linked journal in it', async t => {
+  const { root, file, dir } = await fixture(t)
+  await writeFile(file, jsonl(session, assistant('main', 8, 0)))
+  await mkdir(dir)
+  await writeFile(join(dir, '__advisor.jsonl'), jsonl({ type: 'session', id: 'default' }, assistant('a', 6, 0.125)))
+  const linkedRoot = join(root, 'linked-home')
+  await mkdir(linkedRoot)
+  const sessions = join(linkedRoot, 'sessions')
+  await symlink(root, sessions, process.platform === 'win32' ? 'junction' : 'dir')
+  const read = createAgentLedgerReader()
+  const viaLink = await read(join(sessions, 'session.jsonl'))
+  assert.equal(viaLink.partial, false)
+  assert.equal(viaLink.usage.main?.tokens, 8)
+  assert.deepEqual(viaLink.advisors.map(({ name, tokens }) => ({ name, tokens })), [{ name: 'Advisor', tokens: 6 }])
+
+  // a file link needs extra rights on Windows
+  if (process.platform === 'win32') return
+  await symlink(file, join(root, 'linked.jsonl'))
+  const rejected = await createAgentLedgerReader()(join(sessions, 'linked.jsonl'))
+  assert.equal(rejected.partial, true)
+  assert.deepEqual(rejected.usage, {})
+})

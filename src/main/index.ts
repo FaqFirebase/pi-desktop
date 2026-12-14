@@ -11,6 +11,7 @@ import { isBrowserPaneUrl } from '../shared/browser-pane'
 import { WorkspaceManager } from './workspace-manager'
 import { councilRuns } from './council-manager'
 import { registerIpcHandlers, loadAppSettings, saveAppSettings, type IpcRegistration } from './ipc-handlers'
+import { setRoleDefaults } from './agent-roles'
 import { LAUNCH_WORKSPACE_ENV_VAR, launchWorkspaceData, launchWorkspacePathFromData, resolveLaunchWorkspace } from './launch-workspace'
 import { installLinuxApplicationEntry } from './linux-application-entry'
 import { setPiExecutableOverride, cleanupPiChildTempDir } from './pi-rpc-manager'
@@ -674,6 +675,7 @@ app.whenReady().then(async () => {
   // The agent runs under the profile OMP_PROFILE or a `--profile` in the
   // default args selects, and the app reads that profile's files.
   applyOmpLaunchArgs(settings.defaultArgs)
+  setRoleDefaults(settings.ompModelRoles)
 
   // Before the menu, window, and tray exist, so they are built in the saved language.
   applyLanguageSetting(settings.language)

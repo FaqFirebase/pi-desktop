@@ -25,6 +25,7 @@ import { t } from '../shared/i18n'
 import { appLog } from './app-log'
 import { TEMP_FILE_SUFFIX } from './atomic-file-write'
 import { makeTempDir } from '../shared/temp-dir.test-helper'
+import { readRoleOverrides, roleArgs, saveRoleOverrides } from './agent-roles'
 
 async function freshDataDir(): Promise<void> {
   configureGuiDataDir(makeTempDir('pi-ws-'))
@@ -256,6 +257,30 @@ test('closing two tabs fast removes exactly those two tabs', async () => {
     await closingBeta
 
     assert.deepEqual(mgr.getWorkspaces().map((w) => w.id), [gamma.id])
+  })
+})
+
+test('closing a tab removes its OMP role files and keeps those of other tabs', async () => {
+  await freshDataDir()
+  const roles = { smol: 'test/fast:high' }
+
+  await withManager(async (mgr) => {
+    const closed = await mgr.createWorkspace('Closed', await project())
+    const kept = await mgr.createWorkspace('Kept', await project())
+    const launchFiles: string[] = []
+    for (const workspace of [closed, kept]) {
+      await saveRoleOverrides(workspace.id, roles)
+      const args = await roleArgs(workspace.id, undefined)
+      assert.ok(args, 'a project choice writes a launch file')
+      launchFiles.push(args[1])
+    }
+
+    await mgr.removeWorkspace(closed.id)
+
+    assert.deepEqual(await readRoleOverrides(closed.id), {})
+    assert.equal(existsSync(launchFiles[0]), false)
+    assert.deepEqual(await readRoleOverrides(kept.id), roles)
+    assert.equal(existsSync(launchFiles[1]), true)
   })
 })
 

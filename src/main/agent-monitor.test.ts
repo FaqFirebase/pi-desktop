@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { createRequire } from 'node:module'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import type { WorkspaceManager } from './workspace-manager'
 import type { PiStartOptions, SessionRuntimeInfo } from '../shared/ipc-contracts'
@@ -9,7 +10,7 @@ import { configureGuiDataDir } from './app-data-paths'
 import { makeTempDir } from '../shared/temp-dir.test-helper'
 import { captureAdvisorOutput, pickerRoles } from './agent-advisor'
 import { normalizeRoleSelectors, parseRoleSelector, roleSelector } from '../shared/agent-roles'
-import { parseAgentChange, roleArgs, readRoleOverrides, setRoleDefaults } from './agent-roles'
+import { parseAgentChange, roleArgs, readRoleOverrides, saveRoleOverrides, setRoleDefaults } from './agent-roles'
 
 const model = { provider: 'test', id: 'fast' }
 const role = { role: 'smol', model } as const
@@ -50,6 +51,7 @@ test('an OMP monitor stays bound to one process and cannot restart a live turn',
   t.after(() => { entry.exports = original })
   // Settings resolves packaged resource paths on import, after the Electron test boundary above.
   const { createAgentMonitor } = await import('./agent-monitor')
+  const { saveAppSettings } = await import('./ipc/settings')
   const root = makeTempDir('pi-monitor-')
   configureGuiDataDir(root)
   const runtime: SessionRuntimeInfo = { runtimeId: 'A', sessionId: 'one', sessionPath: null, active: true,
@@ -139,4 +141,21 @@ test('an OMP monitor stays bound to one process and cannot restart a live turn',
   assert.deepEqual(JSON.parse(await readFile(fallback[1], 'utf8')), { modelRoles: { smol: 'test/global:high', slow: 'test/deep' } })
   setRoleDefaults({})
   assert.equal(await roleArgs('workspace', undefined), undefined)
+
+  // a project pick keeps the level of the project choice, else of the Settings choice
+  await saveAppSettings({ ompModelRoles: { smol: 'test/global:high' } })
+  assert.equal(await service.change('A', role), true)
+  assert.deepEqual(await readRoleOverrides('workspace'), { smol: 'test/fast:high' })
+  await saveRoleOverrides('workspace', { smol: 'test/other:low' })
+  assert.equal(await service.change('A', role), true)
+  assert.deepEqual(await readRoleOverrides('workspace'), { smol: 'test/fast:low' })
+
+  // a damaged project file reads as no project choice and a change replaces it
+  const [projectFile] = (await readdir(join(root, 'agent-roles'))).filter(name => name.endsWith('.yml'))
+  await writeFile(join(root, 'agent-roles', projectFile), '{ damaged')
+  assert.deepEqual(await readRoleOverrides('workspace'), {})
+  assert.deepEqual((await service.read('A', true))?.overrides, [])
+  assert.equal(await roleArgs('workspace', undefined), undefined)
+  assert.equal(await service.change('A', role), true)
+  assert.deepEqual(await readRoleOverrides('workspace'), { smol: 'test/fast:high' })
 })

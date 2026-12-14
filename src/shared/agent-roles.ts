@@ -34,6 +34,11 @@ export function roleSelector(model: ModelChoice, thinking: string | null): strin
   return `${model.provider}/${model.id}${thinking ? `:${thinking}` : ''}`
 }
 
+// a new model keeps the thinking level of the role's current selector
+export function reselectRoleModel(model: ModelChoice, current: string | undefined): string {
+  return roleSelector(model, current ? parseRoleSelector(current)?.thinking ?? null : null)
+}
+
 /** Keep only the roles a desktop build writes; a hand edit cannot reach OMP's argv malformed. */
 export function normalizeRoleSelectors(value: unknown): RoleSelectors {
   const roles: RoleSelectors = {}

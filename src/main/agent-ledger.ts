@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { constants, type BigIntStats } from 'node:fs'
 import { lstat, open, opendir, realpath } from 'node:fs/promises'
-import { isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import type { AdvisorNote, AgentLedger, AgentUsage, MonitorRole } from '../shared/agent-monitor'
 import { totalTokenUsage } from '../shared/token-usage'
@@ -225,10 +225,16 @@ function sameFile(a: BigIntStats, b: BigIntStats): boolean {
   return a.dev === b.dev && a.ino === b.ino && a.birthtimeNs === b.birthtimeNs
 }
 
+// the entry itself is no link; linked parent folders (/home -> /var/home, a linked ~/.omp) are fine
+async function isOwnEntry(path: string): Promise<boolean> {
+  const [target, parent] = await Promise.all([realpath(path), realpath(dirname(path))])
+  return pathsEqual(target, join(parent, basename(path)))
+}
+
 interface Budget { remaining: number; deferred: boolean }
 async function readJournal(source: Source, owner: Owner | undefined, cached: Journal | undefined, budget: Budget): Promise<Journal | undefined> {
   const stat = await lstat(source.path, { bigint: true })
-  if (!stat.isFile() || stat.nlink !== 1n || !pathsEqual(await realpath(source.path), source.path)) return
+  if (!stat.isFile() || stat.nlink !== 1n || !await isOwnEntry(source.path)) return
   const size = Number(stat.size)
   if (cached) {
     const same = sameFile(cached.stat, stat)
@@ -275,7 +281,7 @@ async function artifacts(path: string, ledger: AgentLedger): Promise<Source[]> {
   const directory = path.slice(0, -JSONL_EXTENSION.length)
   const items: Source[] = []
   try {
-    if (!(await lstat(directory)).isDirectory() || !pathsEqual(await realpath(directory), directory)) {
+    if (!(await lstat(directory)).isDirectory() || !await isOwnEntry(directory)) {
       ledger.partial = true
       return items
     }

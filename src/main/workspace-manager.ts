@@ -33,7 +33,7 @@ import {
   type SessionRuntimeCloseResult,
 } from '../shared/ipc-contracts'
 import { getGuiDataPath } from './app-data-paths'
-import { roleArgs } from './agent-roles'
+import { removeRoleFiles, roleArgs } from './agent-roles'
 import { engineForBoundSession, isWithinSessionRoots } from './pi-paths'
 import { pathsEqual, pathGroupKey } from './session-paths'
 import { isPathWithin, resolveRealPath } from '../../resources/path-within'
@@ -1351,6 +1351,7 @@ export class WorkspaceManager {
       this.focusedRepoByWorkspace.delete(workspaceId)
       await rm(this.repoMapPath(workspaceId), { force: true })
     }
+    await removeRoleFiles(workspaceId)
 
     const result: WorkspaceRemoveResult = {
       worktreeRemoved,
