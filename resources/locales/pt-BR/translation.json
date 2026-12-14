@@ -1942,6 +1942,7 @@
     "close": "Fechar painel",
     "full": "Todos os painéis divididos estão em uso",
     "label": "Painel dividido: {{title}}",
+    "move": "Arraste para mover a visão ou selecione o título e use as setas para a esquerda e para a direita",
     "openBeside": "Abrir ao lado",
     "showInMain": "Mostrar na visualização principal",
     "shownBeside": "Exibido ao lado. Clique para ir até o painel"

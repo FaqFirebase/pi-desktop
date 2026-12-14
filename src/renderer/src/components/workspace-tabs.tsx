@@ -12,6 +12,7 @@ import { activeShortcuts } from '../utils/app-shortcuts'
 import { formatShortcut } from '../../../shared/keyboard-shortcuts'
 import { pathsEqual } from '../../../shared/path-compare'
 import { SessionRuntimeIndicator } from './session-runtime-indicator'
+import { endSplitDrag, startSplitDrag } from './split-drag'
 import { SessionNameInput } from './session-name-input'
 import { useContextMenu } from './context-menu'
 import type { Workspace } from '../../../shared/ipc-contracts'
@@ -365,6 +366,12 @@ function SessionTabRow(): React.JSX.Element | null {
             >
               <button
                 type="button"
+                draggable
+                onDragStart={(event) => {
+                  const slot = splitPanes.find((pane) => pane.runtimeId === runtime.runtimeId)?.slot
+                  startSplitDrag(event, slot ?? (active && splitPanes.length ? 'main' : { runtimeId: runtime.runtimeId }))
+                }}
+                onDragEnd={endSplitDrag}
                 onClick={() => {
                   if (paneSlot !== undefined) {
                     setCurrentView('chat')

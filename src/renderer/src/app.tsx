@@ -19,6 +19,7 @@ import { ExtensionUiDialog, AppConfirmDialog } from './components/extension-ui-d
 import { ChatToolRail } from './components/chat-tool-rail'
 import { WorkspaceTabs } from './components/workspace-tabs'
 import { MainColumnHeader, SplitPanes } from './components/split-panes'
+import { splitDropTargets } from './components/split-drag'
 import { RepoBar } from './components/repo-bar'
 import { GitMissingBanner } from './components/git-missing-banner'
 import { LinkedTaskDialog } from './components/linked-task-dialog'
@@ -175,11 +176,12 @@ export function App(): React.JSX.Element {
           {showChrome && <WorkspaceTabs />}
           {showChrome && <RepoBar />}
           {showChrome && <GitMissingBanner placement="workspace" />}
-          <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+          <div className="flex min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
             <main
               data-split-column="main"
-              className="flex min-w-0 flex-1 flex-col overflow-hidden"
-              style={splitOpen ? { flex: `${mainSplitWeight} 1 0%` } : undefined}
+              {...(currentView === 'chat' && !globalWorkflowOpen && splitDropTargets.main)}
+              className="relative flex min-w-0 flex-1 flex-col overflow-hidden"
+              style={splitOpen && currentView === 'chat' && !globalWorkflowOpen ? { flex: `${mainSplitWeight} 1 0%`, minWidth: 320 } : undefined}
             >
               <div className={globalWorkflowOpen ? 'hidden' : 'contents'}>
                 {currentView === 'home' && <HomeScreen />}

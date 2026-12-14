@@ -354,6 +354,9 @@ function sessionNamePatch(
  */
 export type LinkedTaskDialogView = { view: 'start'; setId?: string } | { view: 'edit'; setId: string | null }
 
+export type SplitColumn = 'main' | SplitPaneSlot
+export type SplitPlacement = 'before' | 'after' | 'swap'
+
 /** One open split pane; `target` and `focus` apply when it mounts. */
 export interface SplitPaneEntry {
   slot: SplitPaneSlot
@@ -427,8 +430,9 @@ interface AppState extends WorkspaceLayout {
   // in the chat workspace. Lifted into the store so it survives navigating
   // away from chat (e.g. into Settings) and back.
   chatSidePanel: ChatSidePanel | null
-  /** Chat columns beside the main chat, left to right; each binds one session (split-panes.tsx). */
+  /** Keep mounted slots stable; only the visual order changes on a move. */
   splitPanes: SplitPaneEntry[]
+  splitOrder: SplitColumn[]
   /** The main chat's share of the row while panes are open. */
   mainSplitWeight: number
   terminalOpen: boolean
@@ -711,12 +715,13 @@ interface AppActions {
   // that hides the preview asks).
   setChatSidePanel: (panel: ChatSidePanel | null) => Promise<boolean>
   /** Open a pane showing `target`, or a new task; false when every slot is in use. */
-  openSplitPane: (target?: QuickChatTarget) => boolean
+  openSplitPane: (target?: QuickChatTarget, index?: number) => boolean
+  placeSplitColumn: (source: SplitColumn | { runtimeId: string }, target: SplitColumn, placement: SplitPlacement) => void
   /** Close a pane. Its session keeps running; one the pane only looked at closes. */
   closeSplitPane: (slot: SplitPaneSlot) => void
   setSplitPaneRuntime: (slot: SplitPaneSlot, runtimeId: string | null) => void
   /** Split the combined share of two neighbouring columns; `leftShare` is the left one's fraction. */
-  resizeSplitColumns: (left: 'main' | SplitPaneSlot, right: SplitPaneSlot, leftShare: number) => void
+  resizeSplitColumns: (left: SplitColumn, right: SplitColumn, leftShare: number) => void
   toggleSidebar: () => void
   toggleLayout: (item: keyof WorkspaceLayout) => void
   toggleTerminal: () => void
@@ -1624,6 +1629,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   chatScrollBottomNonce: 0,
   chatSidePanel: null,
   splitPanes: [],
+  splitOrder: ['main'],
   mainSplitWeight: 1,
   ...readWorkspaceLayout(),
   terminalOpen: false,
@@ -2895,19 +2901,52 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     return true
   },
 
-  openSplitPane: (target) => {
-    const used = new Set(get().splitPanes.map((pane) => pane.slot))
-    const slot = SPLIT_PANE_SLOTS.find((candidate) => !used.has(candidate))
+  openSplitPane: (target, index) => {
+    const { splitOrder, splitPanes } = get()
+    const slot = SPLIT_PANE_SLOTS.find((candidate) => !splitOrder.includes(candidate))
     if (slot === undefined) return false
-    set((state) => ({ splitPanes: [...state.splitPanes, { slot, target: target ?? null, focus: true, runtimeId: null, weight: 1 }] }))
-    get().setCurrentView('chat')
+    const order = splitOrder.slice()
+    order.splice(index ?? order.length, 0, slot)
+    set({
+      currentView: 'chat',
+      splitOrder: order,
+      splitPanes: [...splitPanes, { slot, target: target ?? null, focus: true, runtimeId: null, weight: 1 }],
+    })
     return true
+  },
+  placeSplitColumn: (source, target, placement) => {
+    const { splitOrder, splitPanes, sessionRuntimes, openSplitPane } = get()
+    const to = splitOrder.indexOf(target)
+    if (to < 0) return
+    let column: SplitColumn
+    if (typeof source === 'object') {
+      const runtime = sessionRuntimes[source.runtimeId]
+      if (!runtime || runtime.closed) return
+      const pane = splitPanes.find((item) => item.runtimeId === runtime.runtimeId)
+      if (!pane) {
+        openSplitPane(source, to + (placement === 'before' ? 0 : 1))
+        return
+      }
+      column = pane.slot
+    } else column = source
+    const from = splitOrder.indexOf(column)
+    if (from < 0 || from === to) return
+    const order = splitOrder.slice()
+    if (placement === 'swap') {
+      order[from] = target
+      order[to] = column
+    } else {
+      order.splice(from, 1)
+      order.splice(order.indexOf(target) + (placement === 'after' ? 1 : 0), 0, column)
+    }
+    if (order[from] !== column) set({ splitOrder: order })
   },
   closeSplitPane: (slot) => {
     set((state) => {
       const splitPanes = state.splitPanes.filter((pane) => pane.slot !== slot)
       // The next split starts from equal columns again.
-      return splitPanes.length > 0 ? { splitPanes } : { splitPanes, mainSplitWeight: 1 }
+      const splitOrder = state.splitOrder.filter((column) => column !== slot)
+      return { splitPanes, splitOrder, ...(splitPanes.length ? {} : { mainSplitWeight: 1 }) }
     })
     // Unbinding releases the session; main closes it only if the pane merely looked at it.
     window.piDesktop.splitPanes[slot].newDraft().catch((error: unknown) => console.error('[split-pane] Failed to release a pane:', error))
@@ -2918,7 +2957,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     const total = weightOf(left) + weightOf(right)
     const leftWeight = total * leftShare
     return {
-      ...(left === 'main' ? { mainSplitWeight: leftWeight } : {}),
+      mainSplitWeight: left === 'main' ? leftWeight : right === 'main' ? total - leftWeight : state.mainSplitWeight,
       splitPanes: state.splitPanes.map((pane) =>
         pane.slot === left ? { ...pane, weight: leftWeight } : pane.slot === right ? { ...pane, weight: total - leftWeight } : pane),
     }

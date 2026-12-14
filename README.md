@@ -298,6 +298,8 @@ Launching again with the same folder brings that window to the front. Only one w
 
 The layout menu in the status bar hides the sidebar, project tabs, or session tabs, each on its own, and remembers your choice after a restart. **Focus mode** (`Ctrl/Cmd+Shift+B` by default) hides all navigation for a while. The same shortcut or the status bar brings your layout back; projects stay open and sessions keep running.
 
+Drag a session tab onto the left or right half of a chat to open it beside that chat. Drag an existing view by its title to an edge to move it, or to the center of another view to swap them. You can also focus a title and press Left or Right. Moving a view keeps its draft, width and running session. Up to four views fit in one row.
+
 **+ Open project** in the tab bar or sidebar opens another folder without leaving Chat. It stays visible when the project tabs scroll. With both navigation areas hidden, use the **+** in the status bar. In an SSH window, pick a remote project, the home folder or a folder under it, or enter any absolute path on that server.
 
 Click **Workspace**, **Activity**, **Recent**, **Archived**, or **Tools** to fold that section to the bottom of the sidebar, and click again to put it back. **Project** folds in place. Each section remembers its state.
