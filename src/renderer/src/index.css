@@ -153,6 +153,12 @@
     margin-bottom: 0;
   }
 
+  .markdown-body .katex,
+  .markdown-body .katex-display {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
   /* Wide display math scrolls inside the message instead of widening it. */
   .markdown-body .katex-display {
     overflow-x: auto;
@@ -187,6 +193,8 @@
   }
 
   .markdown-body code {
+    direction: ltr;
+    unicode-bidi: isolate;
     font-family: var(--ui-font-family, 'Inter Variable', system-ui, sans-serif);
     font-size: 1em;
     color: var(--color-md-code);
@@ -205,6 +213,8 @@
   }
 
   .markdown-body pre {
+    direction: ltr;
+    unicode-bidi: isolate;
     margin: 0.75em 0;
     border-radius: 8px;
     overflow-x: auto;
@@ -225,7 +235,7 @@
   .markdown-body ul,
   .markdown-body ol {
     margin: 0.5em 0;
-    padding-left: 1.5em;
+    padding-inline-start: 1.75em;
   }
 
   /* Tailwind's preflight strips list markers; chat Markdown needs them back. */
@@ -247,8 +257,8 @@
   }
 
   .markdown-body blockquote {
-    border-left: 3px solid var(--color-border);
-    padding-left: 1em;
+    border-inline-start: 3px solid var(--color-border);
+    padding-inline-start: 1em;
     margin: 0.75em 0;
     color: var(--color-secondary);
   }
@@ -274,7 +284,7 @@
   .markdown-body td {
     padding: 0.25em 0.5em;
     border: 1px solid var(--color-border);
-    text-align: left;
+    text-align: start;
   }
 
   .markdown-body th {

@@ -346,6 +346,7 @@ function NoteForm({
           <label className="mb-1 block text-xs font-medium text-muted">{t('notes.form.titleLabel')}</label>
           <input
             type="text"
+            dir="auto"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={t('notes.form.titlePlaceholder')}
@@ -357,6 +358,7 @@ function NoteForm({
         <div>
           <label className="mb-1 block text-xs font-medium text-muted">{t('notes.form.bodyLabel')}</label>
           <textarea
+            dir="auto"
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder={t('notes.form.bodyPlaceholder')}

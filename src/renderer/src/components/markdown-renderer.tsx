@@ -24,6 +24,7 @@ import { ErrorBoundary } from './error-boundary'
 import { useAppStore } from '../store'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
 import { MathSpan, markdownRehypePlugins, markdownRemarkPlugins, normalizeMathDelimiters } from '../utils/markdown-math'
+import { detectNodeDirection } from '../utils/text-direction'
 import { Code2, Eye } from 'lucide-react'
 import { ReadOnlyChatContext } from './read-only-chat-context'
 
@@ -83,6 +84,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
 
       return (
         <pre
+          dir="ltr"
           className="relative"
           onContextMenu={(e) => {
             if (codeText && !view) {
@@ -95,6 +97,24 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
         </pre>
       )
     },
+
+    // Prose blocks — detect direction per block by counting RTL vs Latin
+    // characters outside `<code>`/`<pre>`. Unlike HTML `dir="auto"` (first
+    // strong character only), this keeps Persian prose and lists RTL even when
+    // they begin with a short Latin label like "Python: ۱۶ تست سبز", while
+    // leaving English/LTR blocks untouched. `li` inherits from its parent list.
+    p: ({ node, children, ...props }) => <p dir={detectNodeDirection(node)} {...props}>{children}</p>,
+    h1: ({ node, children, ...props }) => <h1 dir={detectNodeDirection(node)} {...props}>{children}</h1>,
+    h2: ({ node, children, ...props }) => <h2 dir={detectNodeDirection(node)} {...props}>{children}</h2>,
+    h3: ({ node, children, ...props }) => <h3 dir={detectNodeDirection(node)} {...props}>{children}</h3>,
+    h4: ({ node, children, ...props }) => <h4 dir={detectNodeDirection(node)} {...props}>{children}</h4>,
+    h5: ({ node, children, ...props }) => <h5 dir={detectNodeDirection(node)} {...props}>{children}</h5>,
+    h6: ({ node, children, ...props }) => <h6 dir={detectNodeDirection(node)} {...props}>{children}</h6>,
+    ul: ({ node, children, ...props }) => <ul dir={detectNodeDirection(node)} {...props}>{children}</ul>,
+    ol: ({ node, children, ...props }) => <ol dir={detectNodeDirection(node)} {...props}>{children}</ol>,
+    blockquote: ({ node, children, ...props }) => <blockquote dir={detectNodeDirection(node)} {...props}>{children}</blockquote>,
+    td: ({ node, children, ...props }) => <td dir={detectNodeDirection(node)} {...props}>{children}</td>,
+    th: ({ node, children, ...props }) => <th dir={detectNodeDirection(node)} {...props}>{children}</th>,
 
     // Inline code — right-click to copy
     code: (props) => {
@@ -131,6 +151,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
       if (fileScope === 'workspace') {
         return (
           <code
+            dir="ltr"
             className="chat-file-link"
             onClick={() => {
               void openFileFromChat(inlineText)
@@ -155,6 +176,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
 
       return (
         <code
+          dir="ltr"
           onClick={() => {
             if (inlineText) navigator.clipboard.writeText(inlineText)
           }}
@@ -178,9 +200,9 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
     span: MathSpan,
 
     // Tables
-    table: ({ children, ...props }) => (
+    table: ({ node, children, ...props }) => (
       <div className="overflow-x-auto">
-        <table {...props}>{children}</table>
+        <table dir={detectNodeDirection(node)} {...props}>{children}</table>
       </div>
     ),
   }), [show, view])
