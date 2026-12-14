@@ -1,5 +1,6 @@
 import { useAppStore } from '../store'
 import { getSessionTitle } from '../utils/session-title'
+import { detectTextDirection } from '../utils/text-direction'
 import { FolderOpen, Plus, Search, ChevronRight, ChevronDown, FolderTree, Tag, X, MoreVertical, Archive, ArchiveRestore, Trash2, Sparkles, Workflow as WorkflowIcon } from 'lucide-react'
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
@@ -493,6 +494,7 @@ function SessionEntry({
     }
   }
 
+  const title = getSessionTitle(session.name, session.sessionId, session.preview)
   const { show: showCtx, ContextMenuComponent: RowMenu } = useContextMenu()
   const handleRightClick = (e: React.MouseEvent): void => {
     // Stop the document-level default menu from also firing
@@ -540,8 +542,8 @@ function SessionEntry({
       >
         <SessionRowIcon pinned={session.sessionId in pinnedSessions} className="text-faint" />
         <div className="min-w-0 flex-1">
-          <div className={clsx('text-sm truncate', isActive ? 'text-accent-fg' : 'text-muted')}>
-            {getSessionTitle(session.name, session.sessionId, session.preview)}
+          <div dir={detectTextDirection(title)} className={clsx('text-sm truncate', isActive ? 'text-accent-fg' : 'text-muted')}>
+            {title}
           </div>
           {(tags.length > 0 || autoTag) && (
             <div className="flex flex-wrap gap-1 mt-1">
