@@ -25,6 +25,11 @@ export const NOTIFY_TOAST_Z_INDEX = 60
 // How long a notification stays up before it dismisses itself.
 const NOTIFY_TOAST_TIMEOUT_MS = 5000
 
+// Top-right, below the tab and header bars and left of the chat tool rail.
+// The bottom corner sits on the composer: an extension that notifies on every
+// session start (a memory banner, for example) would cover the model picker.
+export const NOTIFY_TOAST_POSITION_CLASS = 'fixed right-14 top-24'
+
 const KEY_LISTENER_OPTIONS: AddEventListenerOptions = { capture: true }
 
 export function ExtensionUiDialog(): React.JSX.Element | null {
@@ -175,8 +180,7 @@ function SessionExtensionUiDialog(): React.JSX.Element | null {
 
 // ─── Hidden Prompt Pill ──────────────────────────────────────────────────────
 
-// Stand-in for a temporarily hidden prompt. Bottom-centre keeps it clear of
-// the bottom-right notify toast.
+// Stand-in for a temporarily hidden prompt, at the bottom centre.
 function HiddenPromptPill({ onShow }: { onShow: () => void }): React.JSX.Element {
   const { t } = useTranslation()
   return (
@@ -218,8 +222,8 @@ function NotifyToast({
   }
 
   return (
-    <div className="fixed bottom-10 right-4 animate-fade-in" style={{ zIndex: NOTIFY_TOAST_Z_INDEX }}>
-      <div className="flex items-center gap-3 rounded-lg border border-border-strong bg-surface px-4 py-3 shadow-lg">
+    <div className={`${NOTIFY_TOAST_POSITION_CLASS} animate-fade-in`} style={{ zIndex: NOTIFY_TOAST_Z_INDEX }}>
+      <div className="flex max-w-md items-center gap-3 rounded-lg border border-border-strong bg-surface px-4 py-3 shadow-lg">
         {iconMap[request.notifyType ?? 'info'] ?? iconMap.info}
         <span className="text-sm text-primary">{request.message ?? t('chat.extensionUi.notificationFallback')}</span>
         <button onClick={onDismiss} className="ml-2 text-dim hover:text-secondary">

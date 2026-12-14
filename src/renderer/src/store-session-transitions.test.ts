@@ -289,6 +289,7 @@ let sidePanelHidesPreview: typeof import('./store')['sidePanelHidesPreview']
 let openFileFromChat: typeof import('./components/chat-file-link')['openFileFromChat']
 let DIALOG_OVERLAY_Z_INDEX: number
 let NOTIFY_TOAST_Z_INDEX: number
+let NOTIFY_TOAST_POSITION_CLASS: string
 
 // The store reaches for `window.piDesktop` inside its actions, so the bridge has
 // to exist before the module body runs — hence the deferred import.
@@ -296,7 +297,7 @@ before(async () => {
   ;(globalThis as unknown as { window: unknown }).window = { piDesktop: piDesktopStub }
   ;({ useAppStore, countPromptsWaitingElsewhere, formatPromptsWaiting, sidePanelHidesPreview } = await import('./store'))
   ;({ openFileFromChat } = await import('./components/chat-file-link'))
-  ;({ DIALOG_OVERLAY_Z_INDEX, NOTIFY_TOAST_Z_INDEX } = await import('./components/extension-ui-dialog'))
+  ;({ DIALOG_OVERLAY_Z_INDEX, NOTIFY_TOAST_Z_INDEX, NOTIFY_TOAST_POSITION_CLASS } = await import('./components/extension-ui-dialog'))
 })
 
 // A turn in flight: streaming flag set, partial buffers filled, and a queue
@@ -3060,6 +3061,16 @@ test('the notify toast sits above the blocking dialog backdrop', () => {
     NOTIFY_TOAST_Z_INDEX > DIALOG_OVERLAY_Z_INDEX,
     'a toast at or below the backdrop tier turns a toast click into a hard deny'
   )
+})
+
+// The bottom corner is the composer. A toast that an extension sends on every
+// session start would sit on the model picker there.
+test('the notify toast sits at the top right, clear of the composer', () => {
+  const classes = NOTIFY_TOAST_POSITION_CLASS.split(' ')
+  assert.ok(classes.includes('fixed'))
+  assert.ok(classes.some((c) => c.startsWith('top-')), 'the toast is anchored to the top')
+  assert.ok(classes.some((c) => c.startsWith('right-')), 'the toast is anchored to the right')
+  assert.equal(classes.some((c) => c.startsWith('bottom-')), false, 'a bottom anchor covers the composer')
 })
 
 // ─── View scopes (sessions + workflow panel) ─────────────────────────────────
