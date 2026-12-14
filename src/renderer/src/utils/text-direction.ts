@@ -9,8 +9,10 @@ export type TextDirection = 'rtl' | 'ltr' | 'auto'
 
 // Strong RTL script character ranges (Hebrew, Arabic/Persian, Syriac, Thaana,
 // Arabic Presentation Forms).
-const RTL_CHAR_RE = /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g
-const LTR_CHAR_RE = /[A-Za-z]/g
+const RTL_CHAR_CLASS = '[\\u0590-\\u05FF\\u0600-\\u06FF\\u0700-\\u074F\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF]'
+const RTL_CHAR_RE = new RegExp(RTL_CHAR_CLASS, 'gu')
+// any other letter (accented Latin, Cyrillic, Greek, CJK) reads ltr
+const LTR_CHAR_RE = new RegExp(`(?!${RTL_CHAR_CLASS})\\p{L}`, 'gu')
 const FENCED_OR_INLINE_CODE_RE = /```[\s\S]*?```|`[^`\n]*`/g
 const URL_RE = /https?:\/\/\S+/gi
 

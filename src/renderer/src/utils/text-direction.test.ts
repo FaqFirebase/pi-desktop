@@ -91,6 +91,14 @@ describe('detectNodeDirection', () => {
 })
 
 describe('detectTextDirection', () => {
+  it('counts non-Latin LTR letters against RTL letters', () => {
+    assert.equal(detectTextDirection('Привет, это слово "سلام" по-персидски'), 'ltr')
+    assert.equal(detectTextDirection('Καλημέρα κόσμε שלום'), 'ltr')
+    assert.equal(detectTextDirection('こんにちは世界 مرحبا'), 'ltr')
+    assert.equal(detectTextDirection('Café, élève, garçon — مرحبا'), 'ltr')
+    assert.equal(detectTextDirection('שלום עולם, привет'), 'rtl')
+  })
+
   it('handles plain Persian and English user messages', () => {
     assert.equal(detectTextDirection('سلام، این کد رو بررسی کن'), 'rtl')
     assert.equal(detectTextDirection('Please check this code'), 'ltr')
