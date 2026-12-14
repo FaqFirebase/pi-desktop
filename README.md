@@ -10,6 +10,7 @@ Pi Desktop is in alpha, so expect rough edges.
 
 - Streaming chat with thinking blocks and tool calls. Consecutive tool calls fold into groups, file reads show as line-numbered code, and edits show as diffs. SVG blocks and LaTeX math render inline, and file names in replies open a preview pane
 - Composer with `@` file mentions, prompt recall with `Up`/`Down`, a model picker you can drive from the keyboard, and file or image attachments (pick, paste, or drop them)
+- Models are grouped by provider. Star a model to pin it at the top, or collapse providers you rarely use. Search still finds models in collapsed groups. Pins and collapsed groups are saved on this device.
 - While a turn runs, new messages wait in a queue and send when it ends. The composer shows how long the turn has run, and offers Stop when the model has sent nothing for 30 seconds. After a reply, the agent can suggest up to three next steps; click one to put it in the message box
 - Find in the conversation (`Ctrl/Cmd+F`) and a quick switcher (`Ctrl/Cmd+K`) for commands, skills, prompt templates, workspaces, sessions, and files
 - Multiple workspaces with project tabs you can drag to reorder. Each live session runs its own agent process, so a turn keeps running after you switch away. Mission Control and sidebar activity dots show background work, and desktop notifications tell you when a session finishes, fails, or waits for approval
@@ -61,6 +62,16 @@ Under OMP, the status popover also lists your usage limits per provider and acco
 OMP named profiles work too. The app uses the profile OMP runs under: `--profile` in `defaultArgs` in `settings.json` first, then `OMP_PROFILE`. Sessions, models, skills, MCP servers, and plugins all come from that profile.
 
 If `~/.pi/.env` exists, its variables (provider API keys, for example) are passed to every Pi or OMP process and to the terminal. A variable already set in the environment wins.
+
+### OMP agent monitor
+
+Open **Subagents** on the right rail of a running OMP chat. The panel shows the main model, the Smol and Slow workloads, the Advisor, and the chat's tasks. Smol and Slow are on-demand model roles, not always-running agents. Matching a model name is not proof that a specific role ran.
+
+- The panel refreshes while open. It shows recorded usage and costs for the current session, individual advisors and tasks, and delivered advisor recommendations. Missing usage is not a zero bill. Calls without explicit role attribution are not assigned to Smol or Slow.
+- Switch the main model just as in the composer. Override an auxiliary model for this project or reset it to OMP's choice. Confirming restarts the idle session; other sessions pick up the project choice on their next start. Overrides stay in the desktop data directory, not in the repository or OMP's own settings.
+- Enable or disable Advisor for the current OMP process when its built-in command is available. An explicit model in a named `WATCHDOG.yml` roster can take precedence over the Advisor role. Running turns and pending work must settle before changing roles.
+
+In SSH windows these operations and usage reads happen on the server. The remote helper must be built from the same version as the client.
 
 ## Linked tasks
 
@@ -238,6 +249,28 @@ Download the **installer** (`…-win-x64-setup.exe`, recommended) or the **porta
 
 Quick Chat opens a compact window for a new task or an existing session, using the same chat controls as the main window. Open it from the command palette, the **Quick Chat** button under **Tools** in the sidebar, or the tray menu. You can also set an optional global shortcut in **Settings > Keyboard shortcuts**.
 
+## Remote Linux projects over SSH
+
+**Connect via SSH** on Home or the sidebar opens a separate local window. The remote account runs Pi or OMP, the terminal, Git, file operations and session storage. No checkout, agent installation or provider credentials are copied from your PC. The UI receives the files, diffs, messages and terminal output it displays. Use a trusted host and a dedicated, unprivileged account.
+
+1. Install Node.js 22+, npm, Python, make, a C++ compiler, `flock`, Git and Pi or OMP on the server. Configure the agent on the server. The non-interactive shell must find Node and the agent (`~/.local/bin` and `~/.bun/bin` are also searched).
+2. Set up OpenSSH on the PC. Verify the server's host key independently and confirm `ssh -T -o BatchMode=yes my-server true` works. Use SSH config aliases for nonstandard ports and jump hosts. No passwords or private keys go into the app.
+3. In **Connect via SSH**, choose a literal `Host` from `~/.ssh/config`, enter `user@host`, or paste `ssh my-server` and choose **Test connection**. OpenSSH resolves the actual settings. By default the server reopens the projects it had open last time; to open another folder as well, choose one under the remote home or enter an absolute path. Recent destinations are remembered locally; remove one with ×.
+4. If the helper is missing, choose **Install and connect** and confirm the destination. If it is from another Pi Desktop build (its `build-id` differs from the client's), choose **Update and connect**; an outdated helper does not know newer actions, such as split panes. The client sends its bundled helper over SSH and runs `npm ci` in a private staging directory. The server needs `tar` and access to npm. An existing installation is replaced only after you confirm, and only while no remote window uses it.
+
+For manual installation, close the remote window and run the following in a matching source checkout with development dependencies installed. Use a binary-safe shell such as Bash for the pipe.
+
+```bash
+node scripts/build-ssh-server.mjs
+tar -C out/ssh -czf - server.cjs package.json package-lock.json resources build-id | ssh -T my-server 'umask 077; mkdir -p ~/.local/share/pi-desktop-ssh && cd ~/.local/share/pi-desktop-ssh && tar xzf - && npm ci --omit=dev --no-audit --no-fund'
+```
+
+Open more server folders from that window using absolute paths. Each server keeps its own window layout, so project tabs you closed stay closed on the next connection.
+
+Home and the sidebar list servers under **Connect via SSH**: the ones you pin with the pin button in the dialog, or, until you pin any, the ones you connected to before. A click connects and reopens the server's projects from last time; the dialog opens only when the helper needs installing or updating. A server with no saved projects opens an empty window: choose **+ Open project** there to pick a folder.
+
+The helper runs over SSH stdio, not a listening port. One window per server account owns `~/.config/pi-desktop-ssh`. Closing the connection shuts down its managed terminals and agents, not independently detached jobs. There is no local fallback or automatic command replay. If disconnected, copy unsaved edits before reopening. Desktop-only features such as Quick Chat, native file dialogs, system apps, browser and embedded HTML/PDF previews are not available in remote windows.
+
 ## Several windows
 
 Pi Desktop keeps its settings, workspaces, and notes in one data folder, and normally only one copy runs. To run separate copies side by side, for example one per account, start each one with its own folder in `PI_DESKTOP_USER_DATA_DIR`. `PI_DESKTOP_WINDOW_TITLE` adds a label to its window title and tray tooltip:
@@ -249,6 +282,12 @@ PI_DESKTOP_USER_DATA_DIR="$HOME/.config/pi-desktop-work" PI_DESKTOP_WINDOW_TITLE
 Launching again with the same folder brings that window to the front. Only one window at a time runs an agent on a session, so opening a session that another window is using shows an error. Only the copy on the normal data folder can start at login. To keep accounts apart under OMP, give each copy its own `OMP_PROFILE` as well.
 
 ## Keyboard shortcuts
+
+Use the layout menu in the status bar to hide the sidebar, project tabs or session tabs independently. These choices survive a restart. **Focus mode** (`Ctrl/Cmd+Shift+B` by default) hides navigation temporarily. Use the same shortcut or the status bar to restore your layout without closing projects or stopping sessions.
+
+Choose **+ Open project** in the tab bar or sidebar to open another folder without leaving Chat. The button stays visible as project tabs scroll. When both navigation areas are hidden, use the **+** in the status bar. In an SSH window, select a remote project, the home directory or one of its visible subfolders, or enter any absolute path on that server.
+
+Click **Workspace**, **Activity**, **Recent**, **Archived** or **Tools** to collapse that section to the bottom of the sidebar. Click again to restore it to its original position. Each section remembers its own state.
 
 You can change the app shortcuts in **Settings > Keyboard shortcuts**, or turn any of them off. `Mod` is `Cmd` on macOS and `Ctrl` elsewhere. A shortcut is `Cmd` or `Ctrl` with a letter, number, punctuation key, `Space`, or `F1`–`F12`. Your system may keep some of them for itself, such as `Cmd+Space` (Spotlight) on macOS or `Ctrl+Space` (input language switch) on some desktops; the app never sees those. The defaults:
 
@@ -286,8 +325,11 @@ These shortcuts are fixed:
 | `Ctrl+P` (composer focused) | Cycle model |
 | `Ctrl/Cmd+F` | Find in conversation |
 | `Ctrl/Cmd+Shift+F` | Search workspace files |
-| `Ctrl/Cmd+Shift+N` | New workspace |
+| `Ctrl/Cmd+Shift+N` | Open another project |
 | `Ctrl/Cmd+O` | Open project |
+| `Ctrl/Cmd` + `=` or `+` | Zoom in (also accepts the numeric keypad `+`) |
+| `Ctrl/Cmd` + `-` | Zoom out |
+| `Ctrl/Cmd` + `0` | Reset zoom |
 
 ## Build it yourself
 

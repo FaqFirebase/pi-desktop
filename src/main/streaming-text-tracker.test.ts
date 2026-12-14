@@ -4,7 +4,7 @@ import type { PiMessageUpdateEvent, PiRpcEvent } from '../shared/ipc-contracts'
 import { StreamingTextTracker } from './streaming-text-tracker'
 
 function delta(type: string, text: string): PiMessageUpdateEvent {
-  return { type: 'message_update', message: { role: 'assistant' }, assistantMessageEvent: { type, delta: text } }
+  return { type: 'message_update', assistantMessageEvent: { type, delta: text } }
 }
 
 test('stamps each text and thinking delta with its offset and keeps the text so far', () => {

@@ -3,6 +3,7 @@ import { agentEngineLabel } from '../../../shared/agent-engine-label'
 import { PI_DESKTOP_PRODUCT_NAME } from '../../../shared/product-name'
 import { ChatComposerDock } from './chat-composer-dock'
 import { ChatProjectPicker } from './chat-project-picker'
+import { examplePrompts } from './example-prompts'
 import { CouncilPanels } from './council-panels'
 import { isEmptyChatView } from './chat-empty-view'
 import { MessageBubble, ToolGroupBubble } from './message-bubble'
@@ -357,12 +358,7 @@ export function ChatPanel(): React.JSX.Element {
                   </div>
                   {piStatus === 'running' && (
                     <div className={clsx('mb-4 flex w-full flex-wrap justify-center gap-2 px-4', messageColumn)}>
-                      {[
-                        t('chat.examples.structure'),
-                        t('chat.examples.todos'),
-                        t('chat.examples.tests'),
-                        t('chat.examples.debug'),
-                      ].map((prompt) => (
+                      {examplePrompts(t).map((prompt) => (
                         <button
                           key={prompt}
                           type="button"
@@ -492,4 +488,3 @@ export function ChatPanel(): React.JSX.Element {
     </div>
   )
 }
-

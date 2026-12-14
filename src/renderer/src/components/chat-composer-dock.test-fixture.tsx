@@ -40,8 +40,9 @@ function mount(accept: boolean) {
     engine: 'pi', settings: DEFAULT_SETTINGS, permissionMode: 'ask-edits',
     models: {
       scopeKey: 'A', status: 'running', model: null, thinkingLevel: null,
+      fastModeEnabled: null, fastModeActive: null,
       pendingModel: null, pendingThinkingLevel: null, useDefaults: false, locked: false, open: false,
-      setOpen: () => {}, list: async () => [], select: async () => {}, selectThinking: async () => {}, cycle: async () => {},
+      setOpen: () => {}, list: async () => [], select: async () => {}, selectThinking: async () => {}, selectFastMode: async () => {}, cycle: async () => {},
     },
     composer: {
       scopeKey: 'A', active: true, loading: false, streaming: false, sending: false,

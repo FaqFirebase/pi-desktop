@@ -1,11 +1,8 @@
 {
   "activity": {
     "completed": "已在后台完成",
-    "completedInAnotherWorkspace": "已在另一个工作区的后台完成",
     "failed": "因错误停止",
-    "failedInAnotherWorkspace": "在另一个工作区因错误停止",
-    "working": "Pi 正在工作",
-    "workingInAnotherWorkspace": "Pi 正在另一个工作区工作"
+    "working": "Pi 正在工作"
   },
   "app": {
     "crashScreen": {
@@ -177,6 +174,34 @@
       "finished": "已完成",
       "liveViewUnavailable": "此运行没有实时视图。",
       "loading": "正在加载…",
+      "monitor": {
+        "advisor": "Advisor",
+        "advisorToggle": "为本次会话启用 Advisor",
+        "advisorUnavailable": "本次会话不支持开启或关闭 Advisor。",
+        "allProjects": "为所有项目设置模型",
+        "busy": "会话空闲时可以更改设置。",
+        "changeFailed": "无法应用更改。请刷新后重试。",
+        "chooseModel": "为 {{role}} 选择模型",
+        "confirmModel": "在此工作区中为 {{role}} 使用 {{model}}？",
+        "confirmReset": "移除此工作区中为 {{role}} 单独指定的模型？",
+        "lastUsed": "上次使用：{{value}}",
+        "main": "主智能体",
+        "noModels": "没有可用的模型。",
+        "off": "已关闭",
+        "onDemand": "按需调用",
+        "partial": "部分会话用量数据缺失。",
+        "piHint": "要管理 Smol、Slow 和 Advisor，请在设置中选择 {{agent}}，然后新建会话。",
+        "recommendations": "建议",
+        "reset": "重置",
+        "resetModel": "重置此工作区中的 {{role}} 模型",
+        "restart": "当前对话处于空闲状态，将立即为此对话重启 {{agent}}。此工作区的其他对话将在下次启动时应用更改。",
+        "reviewing": "正在审查",
+        "sessionUsage": "会话用量",
+        "slow": "Slow",
+        "smol": "Smol",
+        "unavailable": "无法加载智能体详情。请尝试刷新。",
+        "unknownModel": "模型未知"
+      },
       "progressOnly": "此运行结束后会显示完整记录。",
       "refreshFailed": "无法刷新。",
       "running": "正在运行",
@@ -1416,6 +1441,18 @@
       "scanningStatus": "正在扫描常见安装位置和 PATH…",
       "selectDialogTitle": "选择智能体可执行文件或目录"
     },
+    "agentRoles": {
+      "advisorDescription": "Advisor 开启时审查主代理的工作。",
+      "change": "更改…",
+      "intro": "每个新的 {{agent}} 会话在各角色上使用的模型。Subagents 面板中的项目选择优先于此处。",
+      "modelThinking": "模型默认",
+      "ompDefaultModel": "{{agent}} 默认：{{model}}",
+      "ompDefaultUnset": "{{agent}} 默认（未设置）",
+      "saveFailed": "无法保存模型，请重试。",
+      "slowDescription": "细致的工作：深度审查、规划和难题。",
+      "smolDescription": "快速、低成本的工作：标题、摘要和简单查询。",
+      "useOmpDefault": "使用 {{agent}} 默认"
+    },
     "autoScroll": {
       "description": "自动滚动到新消息",
       "label": "自动滚动"
@@ -1771,7 +1808,6 @@
       "ariaLabel": "打开项目文件夹",
       "titleWithShortcut": "打开项目文件夹（Ctrl/Cmd+O）"
     },
-    "promptsWaitingInOtherWorkspaces_other": "其他工作区有 {{count}} 个 Pi 询问待回应",
     "recentSessions": {
       "emptyInProject": "此项目中还没有会话。",
       "emptyNoProject": "打开一个项目以查看其会话。",
@@ -1836,6 +1872,41 @@
     "refreshAriaLabel": "刷新技能",
     "runButton": "运行",
     "selectPrompt": "选择一个技能以查看其 SKILL.md"
+  },
+  "splitPane": {
+    "add": "分屏：在旁边打开一个聊天",
+    "close": "关闭窗格",
+    "full": "所有分屏窗格都已占用",
+    "label": "分屏窗格：{{title}}",
+    "openBeside": "在旁边打开",
+    "showInMain": "在主视图中显示",
+    "shownBeside": "已在旁边打开。点击转到该窗格"
+  },
+  "ssh": {
+    "auth": "SSH 身份验证失败。请检查账户并将密钥加载到 SSH 代理中。",
+    "busy": "此账户已有远程窗口。请在该窗口中打开其他文件夹。",
+    "connect": "通过 SSH 连接",
+    "disconnected": "SSH 已断开。请先复制未保存的修改，再从本地窗口重新连接。",
+    "failed": "无法启动远程会话。请检查助手和远程 Shell。",
+    "folder": "服务器上的绝对路径",
+    "folderOptional": "可选：另外打开的文件夹",
+    "hint": "从 SSH 配置中选择可信主机或输入地址。也可以粘贴 ssh 加别名。",
+    "host": "SSH 别名或用户@主机",
+    "installConnect": "安装并连接",
+    "installDetail": "将使用 npm 在 ~/.local/share/pi-desktop-ssh 中安装助手和 node-pty，不会开放端口。",
+    "installPrompt": "要在 {{host}} 上安装或更新 Pi Desktop 助手吗？",
+    "invalidFolder": "远程文件夹不存在或无法访问。",
+    "lastProjects": "重新打开上次的项目",
+    "network": "无法连接主机。请检查别名、网络和 OpenSSH 安装。",
+    "openServer": "连接到 {{host}} 并重新打开上次的项目",
+    "pin": "在主页和侧边栏显示 {{host}}",
+    "runtime": "服务器需要 Linux、Node.js 22+ 和 flock。安装还需要 npm 和 tar。",
+    "setup": "安装失败。请检查编译器、npm 访问权限及现有助手目录。",
+    "test": "测试连接",
+    "trust": "SSH 主机密钥未知或已更改。请先在终端中验证指纹。",
+    "unpin": "不再在主页和侧边栏显示 {{host}}",
+    "updateConnect": "更新并连接",
+    "updateDetail": "此服务器上的助手来自其他版本的 Pi Desktop，部分操作会失败。更新会通过 npm 替换 ~/.local/share/pi-desktop-ssh 中的助手。请先关闭此服务器的远程窗口。"
   },
   "stats": {
     "heatmap": {
@@ -2151,7 +2222,9 @@
   },
   "thinking": {
     "effort": "思考强度",
-    "effortWithLevel": "思考强度：{{level}}"
+    "effortWithFastMode": "思考强度：{{level}}；快速模式已开启",
+    "effortWithLevel": "思考强度：{{level}}",
+    "fastMode": "快速模式"
   },
   "time": {
     "justNow": "刚刚"
@@ -2372,6 +2445,13 @@
       "stepResultLabel": "步骤结果",
       "subtitle": "{{phase}} · {{source}}"
     }
+  },
+  "workspaceLayout": {
+    "exitFocusMode": "退出专注模式",
+    "focusMode": "专注模式",
+    "layout": "布局",
+    "projectTabs": "项目标签页",
+    "sessionTabs": "会话标签页"
   },
   "workspaceTabs": {
     "closeSessionTab": "关闭会话标签页",

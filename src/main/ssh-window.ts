@@ -1,0 +1,154 @@
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { createHash } from 'node:crypto'
+import {
+  SSH_ALIASES, SSH_ARGUMENT, SSH_CONNECT, SSH_DISCONNECTED, SSH_INSPECT, SSH_INSTALL,
+  isSshHost, isSshTarget, type SshTarget, type SshProblem,
+} from '../shared/ssh'
+import { inspectSsh, installSshHelper, localSshAliases } from './ssh-setup'
+import { IPC_CHANNELS } from '../shared/ipc-contracts'
+import { t } from '../shared/i18n'
+import { createEditorGuard } from './editor-guard'
+import { assertTrustedSender } from './ipc/validation'
+import { SshClient } from './ssh-client'
+import { remoteCalls } from './ssh-wire'
+import { watchWindowZoomKeys } from './window-zoom'
+
+export function registerSshWindows(getMain: () => BrowserWindow | null, preload: string, renderer: string): void {
+  function localWindow(event: IpcMainInvokeEvent): BrowserWindow {
+    assertTrustedSender(event)
+    const window = getMain()
+    if (!window || event.sender !== window.webContents || event.senderFrame !== event.sender.mainFrame) {
+      throw new Error('Invalid SSH connection request')
+    }
+    return window
+  }
+  ipcMain.handle(SSH_ALIASES, event => {
+    localWindow(event)
+    return localSshAliases()
+  })
+  ipcMain.handle(SSH_INSPECT, (event, host: unknown) => {
+    localWindow(event)
+    if (!isSshHost(host)) throw new Error('Invalid SSH host')
+    return inspectSsh(host, app.getAppPath())
+  })
+  ipcMain.handle(SSH_INSTALL, async (event, host: unknown) => {
+    const window = localWindow(event)
+    if (!isSshHost(host)) throw new Error('Invalid SSH host')
+    const { response } = await dialog.showMessageBox(window, {
+      type: 'question', message: t('ssh.installPrompt', { host }),
+      detail: t('ssh.installDetail'), buttons: [t('common.cancel'), t('common.install')],
+      defaultId: 0, cancelId: 0,
+    })
+    if (response !== 1) return 'cancelled'
+    return installSshHelper(host, app.getAppPath())
+  })
+  ipcMain.handle(SSH_CONNECT, async (event, target: unknown): Promise<SshProblem | null> => {
+    localWindow(event)
+    if (!isSshTarget(target)) throw new Error('Invalid SSH connection request')
+    try {
+      await openRemoteWindow(target, preload, renderer)
+      return null
+    } catch (error) {
+      if (error instanceof Error && error.message === 'busy') return 'busy'
+      if (error instanceof Error && /^(ENOENT|ENOTDIR|EACCES):|^Not a directory/.test(error.message)) return 'folder'
+      return 'failed'
+    }
+  })
+}
+
+/** The window storage of one server, the same on every connection to it. */
+function sshPartition(host: string): string {
+  return `persist:ssh-${createHash('sha256').update(host.toLowerCase()).digest('hex').slice(0, 16)}`
+}
+
+// A server's session outlives its window, so it is hardened once, not per connection.
+const hardenedSessions = new WeakSet<Electron.Session>()
+function hardenSession(session: Electron.Session): void {
+  if (hardenedSessions.has(session)) return
+  hardenedSessions.add(session)
+  session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+  session.setPermissionCheckHandler(() => false)
+  session.on('will-download', event => event.preventDefault())
+}
+
+async function openRemoteWindow(target: SshTarget, preload: string, renderer: string): Promise<void> {
+  const title = `SSH · ${target.host} — Pi Desktop`
+  const win = new BrowserWindow({
+    title, width: 1240, height: 840, show: false,
+    webPreferences: {
+      preload, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false,
+      // One window per server account at a time (the helper's lock), so a
+      // partition per host keeps its tab order, closed project tabs and layout.
+      partition: sshPartition(target.host), additionalArguments: [SSH_ARGUMENT + target.host],
+    },
+  })
+  win.setMenu(null)
+  win.on('page-title-updated', event => event.preventDefault())
+  const contents = win.webContents
+  watchWindowZoomKeys(contents)
+  // SSH windows have no native menu. Keep the same project shortcuts as the local window.
+  contents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.isAutoRepeat || input.isComposing || input.alt) return
+    if (!(process.platform === 'darwin' ? input.meta : input.control)) return
+    if (input.code !== (input.shift ? 'KeyN' : 'KeyO')) return
+    event.preventDefault()
+    contents.send('menu:open-project')
+  })
+  contents.on('will-navigate', event => event.preventDefault())
+  contents.on('will-redirect', event => event.preventDefault())
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  hardenSession(contents.session)
+  const guard = createEditorGuard()
+  win.on('close', event => {
+    if (!guard.needsPrompt()) return
+    const answer = dialog.showMessageBoxSync(win, {
+      type: 'warning', title: t('editorGuard.title'), message: guard.promptMessage(),
+      buttons: [t('editorGuard.discardButton'), t('editorGuard.keepEditing')], defaultId: 1, cancelId: 1,
+    })
+    if (answer !== 0) event.preventDefault()
+    else guard.confirmDiscard()
+  })
+  contents.ipc.on(IPC_CHANNELS.UI_EDITOR_DIRTY_SET, (event, dirty, file) => {
+    if (event.senderFrame === contents.mainFrame) guard.setDirty(dirty === true, typeof file === 'string' ? file : null)
+  })
+
+  // WebContents-scoped handlers win over ipcMain. The local sender guard deliberately
+  // excludes this window: a missing remote method can never execute on the desktop.
+  let disconnected = false
+  const client = new SshClient(target, (channel, data) => {
+    if (!contents.isDestroyed()) contents.send(channel, data)
+  }, () => {
+    disconnected = true
+    if (!contents.isDestroyed()) {
+      win.setTitle(`${title} — ${t('ssh.disconnected')}`)
+      contents.send(SSH_DISCONNECTED)
+    }
+  })
+  win.once('closed', () => client.close())
+  contents.ipc.handle(SSH_INSPECT, (event, host: unknown) => {
+    assertTrustedSender(event)
+    if (event.senderFrame !== contents.mainFrame || disconnected || host !== target.host) {
+      throw new Error('Invalid SSH inspection request')
+    }
+    return inspectSsh(target.host, app.getAppPath())
+  })
+  for (const channel of remoteCalls) {
+    contents.ipc.handle(channel, (event, ...args) => {
+      assertTrustedSender(event)
+      if (event.senderFrame !== contents.mainFrame) throw new Error('Unauthorized SSH sender')
+      return client.call(channel, args)
+    })
+  }
+  try {
+    await client.start(target.folder)
+    win.on('focus', () => { void client.call('focus', [true]).catch(() => client.close()) })
+    win.on('blur', () => { void client.call('focus', [false]).catch(() => client.close()) })
+    await win.loadURL(renderer)
+    if (disconnected) throw new Error('SSH disconnected during startup')
+    win.show()
+  } catch (error) {
+    client.close()
+    if (!win.isDestroyed()) win.destroy()
+    throw error
+  }
+}

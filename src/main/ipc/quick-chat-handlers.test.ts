@@ -145,7 +145,7 @@ async function fixture(wm: WorkspaceManager, root: string): Promise<BridgeFixtur
     onFocusChange: (listener) => { focusChange = listener },
   })
   const router = createPiEventRouter({
-    ...bridge.routing,
+    secondaryViews: [bridge.routing],
     getActiveManager: () => wm.getActivePiManager(),
     workspaceIdFor: (manager) => wm.workspaceIdFor(manager),
     broadcastEvent: (event) => broadcasts.push({ channel: IPC_CHANNELS.EVENT_PI, data: event }),
@@ -515,6 +515,35 @@ test('pickWorkspace never moves the main active pointers and keeps the popup ope
   })
 })
 
+test('pickWorkspace with a path argument skips the dialog, validates the folder and never activates', async () => {
+  await withBridge(async (h) => {
+    const activeWorkspace = h.wm.getActiveWorkspaceId()
+    // The SSH path form never consults the native dialog.
+    pickerResult.canceled = true
+    pickerResult.filePaths = []
+
+    const pickedDir = makeTempDir('quick-chat-pick-arg-')
+    const workspace = await h.invoke(QUICK_CHAT_CHANNELS.pickWorkspace, pickedDir) as Workspace
+    assert.ok(workspace.id, 'a new workspace is returned for a real folder')
+    assert.equal(h.wm.getActiveWorkspaceId(), activeWorkspace, 'the path form does not activate the workspace')
+    assert.ok(h.wm.getWorkspaces().some((ws) => ws.id === workspace.id), 'the workspace is persisted')
+    assert.ok(h.updates.some((u) => u.type === 'runtimes'), 'creation emits a runtimes update')
+
+    // A duplicate path resolves to the same workspace.
+    const duplicate = await h.invoke(QUICK_CHAT_CHANNELS.pickWorkspace, pickedDir) as Workspace
+    assert.equal(duplicate.id, workspace.id)
+
+    // Typed paths are validated the way the connect flow validates its folder.
+    const file = join(pickedDir, 'file.txt')
+    await writeFile(file, 'x')
+    await assert.rejects(h.invoke(QUICK_CHAT_CHANNELS.pickWorkspace, file), /Not a directory/)
+    await assert.rejects(h.invoke(QUICK_CHAT_CHANNELS.pickWorkspace, join(pickedDir, 'missing')), /ENOENT/)
+    await assert.rejects(h.invoke(QUICK_CHAT_CHANNELS.pickWorkspace, ''), /Invalid Quick Chat workspace path/)
+    await assert.rejects(h.invoke(QUICK_CHAT_CHANNELS.pickWorkspace, 7), /Invalid Quick Chat workspace path/)
+    assert.equal(h.wm.getActiveWorkspaceId(), activeWorkspace, 'rejected picks change nothing')
+  })
+})
+
 test('pickWorkspace on a fresh manager creates the first workspace without activating it', async () => {
   // Static imports cannot work here: like withBridge below, these modules bind
   // Electron names at load time, so they must load only after the stub above
@@ -539,7 +568,7 @@ test('pickWorkspace on a fresh manager creates the first workspace without activ
       onFocusChange: () => {},
     })
     const router = createPiEventRouter({
-      ...bridge.routing,
+      secondaryViews: [bridge.routing],
       getActiveManager: () => fresh.getActivePiManager(),
       workspaceIdFor: (manager) => fresh.workspaceIdFor(manager),
       broadcastEvent: () => {},
@@ -611,7 +640,7 @@ test('a rejected Stop surfaces the engine error and leaves the target and main s
   })
 })
 
-test('a snapshot carries the runtime model/thinking from get_state and the recorded permission mode', async () => {
+test('a snapshot carries the runtime model/thinking/fast-mode state and the recorded permission mode', async () => {
   await withBridge(async (h) => {
     const binding = await h.invoke(QUICK_CHAT_CHANNELS.select, { runtimeId: h.alpha.runtimeId }) as QuickChatBinding
     // The fixture runtime is mocked as already running, so it never passes
@@ -620,12 +649,16 @@ test('a snapshot carries the runtime model/thinking from get_state and the recor
     let snapshot = await h.invoke(QUICK_CHAT_CHANNELS.snapshot, binding.version) as QuickChatSnapshot
     assert.equal(snapshot.model, null, 'no model yet: get_state has none')
     assert.equal(snapshot.thinkingLevel, null)
+    assert.equal(snapshot.fastModeEnabled, null)
+    assert.equal(snapshot.fastModeActive, null)
     assert.equal(snapshot.permissionMode, null, 'never started through the app startup path is unconfirmed')
-    // get_state now reports a model and thinking level.
-    h.setStateData({ model: { provider: 'deepseek', id: 'deepseek-v4-flash', name: 'DeepSeek V4 Flash' }, thinkingLevel: 'high' })
+    // get_state now reports a model, thinking level and OMP fast mode.
+    h.setStateData({ model: { provider: 'deepseek', id: 'deepseek-v4-flash', name: 'DeepSeek V4 Flash' }, thinkingLevel: 'high', fastModeEnabled: true, fastModeActive: true })
     snapshot = await h.invoke(QUICK_CHAT_CHANNELS.snapshot, binding.version) as QuickChatSnapshot
     assert.deepEqual(snapshot.model, { provider: 'deepseek', id: 'deepseek-v4-flash', name: 'DeepSeek V4 Flash' })
     assert.equal(snapshot.thinkingLevel, 'high')
+    assert.equal(snapshot.fastModeEnabled, true)
+    assert.equal(snapshot.fastModeActive, true)
     assert.equal(snapshot.permissionMode, null)
   })
 })
@@ -702,6 +735,22 @@ test('an idle running session switches its model through the bound manager', asy
     assert.ok(result && typeof result === 'object' && 'success' in result && result.success === true)
     const setModel = h.commands.find((item) => item.command.type === 'set_model')!
     assert.deepEqual(setModel.command, { type: 'set_model', provider: 'deepseek', modelId: 'deepseek-v4-flash' })
+  })
+})
+
+test('fast mode toggles through the bound manager and surfaces model refusal', async () => {
+  await withBridge(async (h) => {
+    const binding = await h.invoke(QUICK_CHAT_CHANNELS.select, { runtimeId: h.alpha.runtimeId }) as QuickChatBinding
+    const result = await h.invoke(QUICK_CHAT_CHANNELS.setRuntimeFastMode, { version: binding.version, enabled: true })
+    assert.ok(result && typeof result === 'object' && 'success' in result && result.success === true)
+    const setFastMode = h.commands.find((item) => item.command.type === 'set_fast_mode')!
+    assert.deepEqual(setFastMode.command, { type: 'set_fast_mode', enabled: true })
+    const manager = h.wm.getSessionRuntimeManager(h.alpha.runtimeId)!
+    manager.sendCommand = async () => ({ type: 'response', command: 'set_fast_mode', success: false, error: 'Fast mode is unavailable for the current model.' })
+    await assert.rejects(
+      h.invoke(QUICK_CHAT_CHANNELS.setRuntimeFastMode, { version: binding.version, enabled: true }),
+      { message: 'Fast mode is unavailable for the current model.' },
+    )
   })
 })
 

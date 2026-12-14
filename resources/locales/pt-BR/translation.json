@@ -1,11 +1,8 @@
 {
   "activity": {
     "completed": "Concluído em segundo plano",
-    "completedInAnotherWorkspace": "Concluído em segundo plano em outro espaço de trabalho",
     "failed": "Interrompido por um erro",
-    "failedInAnotherWorkspace": "Interrompido por um erro em outro espaço de trabalho",
-    "working": "O Pi está trabalhando",
-    "workingInAnotherWorkspace": "O Pi está trabalhando em outro espaço de trabalho"
+    "working": "O Pi está trabalhando"
   },
   "app": {
     "crashScreen": {
@@ -181,6 +178,34 @@
       "finished": "Concluído",
       "liveViewUnavailable": "A visualização ao vivo não está disponível para esta execução.",
       "loading": "Carregando…",
+      "monitor": {
+        "advisor": "Advisor",
+        "advisorToggle": "Ativar o Advisor nesta sessão",
+        "advisorUnavailable": "Não é possível ativar ou desativar o Advisor nesta sessão.",
+        "allProjects": "Definir modelos para todos os projetos",
+        "busy": "Você pode fazer alterações quando esta sessão estiver ociosa.",
+        "changeFailed": "Não foi possível aplicar a alteração. Atualize e tente novamente.",
+        "chooseModel": "Escolha um modelo para {{role}}",
+        "confirmModel": "Usar {{model}} para {{role}} neste espaço de trabalho?",
+        "confirmReset": "Remover a substituição do modelo {{role}} neste espaço de trabalho? Ele volta ao padrão de todos os projetos.",
+        "lastUsed": "Último uso: {{value}}",
+        "main": "Principal",
+        "noModels": "Nenhum modelo disponível.",
+        "off": "Desativado",
+        "onDemand": "Sob demanda",
+        "partial": "Parte do uso da sessão está faltando.",
+        "piHint": "Escolha {{agent}} nas Configurações e inicie uma nova sessão para gerenciar Smol, Slow e Advisor.",
+        "recommendations": "Recomendações",
+        "reset": "Redefinir",
+        "resetModel": "Redefinir o modelo {{role}} neste espaço de trabalho",
+        "restart": "Isto reinicia o {{agent}} agora no chat ocioso atual. Os outros chats deste espaço de trabalho usam a alteração na próxima vez que iniciarem.",
+        "reviewing": "Revisando",
+        "sessionUsage": "Uso da sessão",
+        "slow": "Slow",
+        "smol": "Smol",
+        "unavailable": "Não foi possível carregar os detalhes do agente. Tente atualizar.",
+        "unknownModel": "Modelo indisponível"
+      },
       "progressOnly": "A transcrição completa aparecerá quando esta execução terminar.",
       "refreshFailed": "Não foi possível atualizar.",
       "running": "Em execução",
@@ -1472,6 +1497,18 @@
       "scanningStatus": "Buscando nos locais de instalação mais comuns e no PATH…",
       "selectDialogTitle": "Selecionar executável ou pasta do agente"
     },
+    "agentRoles": {
+      "advisorDescription": "Revisa o trabalho do agente principal enquanto o Advisor está ativado.",
+      "change": "Alterar…",
+      "intro": "Modelos que cada nova sessão do {{agent}} usa para cada função. Uma escolha de projeto no painel Subagentes tem prioridade sobre esta.",
+      "modelThinking": "Padrão do modelo",
+      "ompDefaultModel": "Padrão do {{agent}}: {{model}}",
+      "ompDefaultUnset": "Padrão do {{agent}} (não definido)",
+      "saveFailed": "Não foi possível salvar o modelo. Tente novamente.",
+      "slowDescription": "Trabalho minucioso: revisões profundas, planejamento e problemas difíceis.",
+      "smolDescription": "Trabalho rápido e barato: títulos, resumos e consultas rápidas.",
+      "useOmpDefault": "Usar o padrão do {{agent}}"
+    },
     "autoScroll": {
       "description": "Rolar automaticamente até as novas mensagens",
       "label": "Rolagem automática"
@@ -1837,9 +1874,6 @@
       "ariaLabel": "Abrir pasta do projeto",
       "titleWithShortcut": "Abrir pasta do projeto (Ctrl/Cmd+O)"
     },
-    "promptsWaitingInOtherWorkspaces_one": "{{count}} prompt do Pi pendente em outros espaços de trabalho",
-    "promptsWaitingInOtherWorkspaces_many": "{{count}} prompts do Pi pendentes em outros espaços de trabalho",
-    "promptsWaitingInOtherWorkspaces_other": "{{count}} prompts do Pi pendentes em outros espaços de trabalho",
     "recentSessions": {
       "emptyInProject": "Ainda não há sessões neste projeto.",
       "emptyNoProject": "Abra um projeto para ver as sessões dele.",
@@ -1904,6 +1938,41 @@
     "refreshAriaLabel": "Atualizar skills",
     "runButton": "Executar",
     "selectPrompt": "Selecione uma skill para ver o arquivo SKILL.md"
+  },
+  "splitPane": {
+    "add": "Visualização dividida: abrir um chat ao lado deste",
+    "close": "Fechar painel",
+    "full": "Todos os painéis divididos estão em uso",
+    "label": "Painel dividido: {{title}}",
+    "openBeside": "Abrir ao lado",
+    "showInMain": "Mostrar na visualização principal",
+    "shownBeside": "Exibido ao lado. Clique para ir até o painel"
+  },
+  "ssh": {
+    "auth": "A autenticação SSH falhou. Verifique a conta e carregue a chave no seu agente SSH.",
+    "busy": "Esta conta já tem uma janela remota. Abra outra pasta nessa janela.",
+    "connect": "Conectar via SSH",
+    "disconnected": "SSH desconectado. Copie as edições não salvas antes de reabrir pela janela local.",
+    "failed": "Não foi possível iniciar a sessão remota. Verifique o auxiliar e o shell remoto.",
+    "folder": "Caminho absoluto no servidor",
+    "folderOptional": "Opcional: uma pasta para abrir também",
+    "hint": "Escolha um host confiável da sua configuração SSH ou digite um destino. Você pode colar ssh seguido do alias.",
+    "host": "Alias SSH ou usuário@host",
+    "installConnect": "Instalar e conectar",
+    "installDetail": "Isto instala o auxiliar e o node-pty em ~/.local/share/pi-desktop-ssh usando o npm. Nenhuma porta é aberta.",
+    "installPrompt": "Instalar ou atualizar o auxiliar do Pi Desktop em {{host}}?",
+    "invalidFolder": "A pasta remota não existe ou não está acessível.",
+    "lastProjects": "Reabrir os projetos da última vez",
+    "network": "Não é possível acessar este host. Verifique o alias, a rede e a instalação do OpenSSH.",
+    "openServer": "Conectar a {{host}} e reabrir os projetos da última vez",
+    "pin": "Mostrar {{host}} no Início e na barra lateral",
+    "runtime": "O servidor precisa de Linux, Node.js 22+ e flock. A instalação também requer npm e tar.",
+    "setup": "A instalação falhou. Verifique o compilador, o acesso ao npm e o diretório existente do auxiliar.",
+    "test": "Testar conexão",
+    "trust": "A chave de host SSH é desconhecida ou mudou. Verifique a impressão digital em um terminal primeiro.",
+    "unpin": "Parar de mostrar {{host}} no Início e na barra lateral",
+    "updateConnect": "Atualizar e conectar",
+    "updateDetail": "O auxiliar neste servidor é de outra versão do Pi Desktop, então algumas ações falham. A atualização o substitui em ~/.local/share/pi-desktop-ssh usando o npm. Feche antes qualquer janela remota neste servidor."
   },
   "stats": {
     "heatmap": {
@@ -2243,7 +2312,9 @@
   },
   "thinking": {
     "effort": "Esforço de raciocínio",
-    "effortWithLevel": "Esforço de raciocínio: {{level}}"
+    "effortWithFastMode": "Esforço de raciocínio: {{level}}; modo rápido ativado",
+    "effortWithLevel": "Esforço de raciocínio: {{level}}",
+    "fastMode": "Modo rápido"
   },
   "time": {
     "justNow": "agora mesmo"
@@ -2514,6 +2585,13 @@
       "stepResultLabel": "Resultado da etapa",
       "subtitle": "{{phase}} · {{source}}"
     }
+  },
+  "workspaceLayout": {
+    "exitFocusMode": "Sair do modo foco",
+    "focusMode": "Modo foco",
+    "layout": "Layout",
+    "projectTabs": "Abas de projeto",
+    "sessionTabs": "Abas de sessão"
   },
   "workspaceTabs": {
     "closeSessionTab": "Fechar aba da sessão",

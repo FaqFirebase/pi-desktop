@@ -87,6 +87,17 @@ test('saved remappings and disabled actions survive normalization; missing actio
   assert.equal(normalizeStoredSettings({ shortcuts: { diff: 42 } }, ['en']).shortcuts.diff, DEFAULT_SETTINGS.shortcuts.diff)
 })
 
+test('adding focus mode keeps an older custom binding usable, including primary-modifier aliases', () => {
+  for (const [platform, binding] of [['win32', 'Ctrl+Shift+B'], ['darwin', 'Meta+Shift+B'], ['linux', 'Mod+Shift+B']]) {
+    const { shortcuts } = normalizeStoredSettings({ shortcuts: { files: binding } }, ['en'])
+    assert.equal(shortcuts.files, binding)
+    assert.equal(shortcuts.focusMode, null)
+    assert.equal(shortcutProblem(shortcuts, platform), null)
+  }
+  const saved = normalizeStoredSettings({ shortcuts: { focusMode: 'Mod+Alt+L' } }, ['en'])
+  assert.equal(saved.shortcuts.focusMode, 'Mod+Alt+L')
+})
+
 test('push to talk ends when its key or one of its modifiers comes up, not another key', () => {
   const binding = DEFAULT_SETTINGS.shortcuts.pushToTalk!
   const release = (key: string, code: string) => ({ key, code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false })

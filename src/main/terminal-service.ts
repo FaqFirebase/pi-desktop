@@ -1,6 +1,6 @@
 import { existsSync } from 'fs'
 import os from 'os'
-import pty, { type IPty } from 'node-pty'
+import { spawn as spawnPty, type IPty } from 'node-pty'
 import type { TerminalStartOptions, TerminalStartResult } from '../shared/ipc-contracts'
 import { loadPiDotenv } from './pi-dotenv'
 import { childProcessEnv } from './windows-exe-search'
@@ -43,7 +43,7 @@ export class TerminalService {
     // node-pty's `encoding` option calls setEncoding() under the hood,
     // which Windows (conpty/winpty) does not support and logs a warning
     // for. Only pass it on POSIX platforms.
-    const terminal = pty.spawn(program.file, program.args, {
+    const terminal = spawnPty(program.file, program.args, {
       name: TERMINAL_TYPE,
       cols: options.cols ?? DEFAULT_TERMINAL_COLS,
       rows: options.rows ?? DEFAULT_TERMINAL_ROWS,

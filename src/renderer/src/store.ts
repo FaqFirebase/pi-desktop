@@ -12,11 +12,13 @@ import { withEditorTerminal, withoutEditorTerminal } from './editor-terminal-sta
 import type { TerminalSlot } from '../../shared/terminal-slot'
 import type { ExtensionStatuses } from '../../shared/extension-status'
 import { hiddenTabsAfterActivation, moveProjectTab, projectTabs, readHiddenProjectTabs, readProjectTabOrder, rememberHiddenProjectTabs, rememberProjectTabOrder } from './utils/tab-navigation'
+import { readWorkspaceLayout, toggleWorkspaceLayout, type WorkspaceLayout } from './utils/focus-mode'
 import type { DisplayAttachment, DisplayMessage } from './message-parsing'
 import { appendPromptHistory, applyChatStreamUpdate, applyChatToolExecution, chatEventNotice, parseChatMessage, retainChatMessageIdentity, turnErrorText, type ChatToolCall } from './chat-session-state'
 import { isStoppedAnswer } from '../../shared/stopped-answer'
 import { createStaleGuard } from './utils/stale-guard'
 import { formatIpcError } from './utils/ipc-error'
+import { createFrameBatch } from './frame-batch'
 import { splitClaudeCliMarkers } from './claude-cli-markers'
 import { markUnansweredToolCallsRunning, settleRunningToolCall } from './reattached-tool-calls'
 import { normalizePiCommands, type PiCommand } from '../../shared/pi-command'
@@ -28,6 +30,8 @@ import { clampSidebarWidth } from '../../shared/sidebar-width'
 import { workspaceNameFromFolderPath } from '../../shared/folder-drop'
 import { pathsEqual } from '../../shared/path-compare'
 import { isBrowserPaneUrl } from '../../shared/browser-pane'
+import { SPLIT_PANE_SLOTS, type SplitPaneSlot } from '../../shared/split-pane'
+import type { QuickChatTarget } from '../../shared/quick-chat'
 import { EDITED_TITLE_MAX_CHARS, sessionPreview, stripInjectedPreamble, truncateTitle } from '../../shared/session-preview'
 import { validateModelsConfig, mergeModelsConfig, type ModelsConfig } from '../../shared/models-config'
 import {
@@ -349,7 +353,18 @@ function sessionNamePatch(
  */
 export type LinkedTaskDialogView = { view: 'start'; setId?: string } | { view: 'edit'; setId: string | null }
 
-interface AppState {
+/** One open split pane; `target` and `focus` apply when it mounts. */
+export interface SplitPaneEntry {
+  slot: SplitPaneSlot
+  target: QuickChatTarget | null
+  focus: boolean
+  /** The runtime the pane shows now; its session tab is marked as shown beside. */
+  runtimeId: string | null
+  /** Share of the row (flex grow), against the main chat's `mainSplitWeight`. */
+  weight: number
+}
+
+interface AppState extends WorkspaceLayout {
   // Pi process
   piStatus: PiProcessStatus
   /** Non-null only while piStatus is 'starting'. */
@@ -411,7 +426,10 @@ interface AppState {
   // in the chat workspace. Lifted into the store so it survives navigating
   // away from chat (e.g. into Settings) and back.
   chatSidePanel: ChatSidePanel | null
-  sidebarOpen: boolean
+  /** Chat columns beside the main chat, left to right; each binds one session (split-panes.tsx). */
+  splitPanes: SplitPaneEntry[]
+  /** The main chat's share of the row while panes are open. */
+  mainSplitWeight: number
   terminalOpen: boolean
   // Workspaces with a terminal editor in their editor slot, and the slot each
   // workspace's terminal panel shows (see editor-terminal-state.ts).
@@ -672,9 +690,10 @@ interface AppActions {
   cycleModel: () => Promise<void>
   listModels: () => Promise<ModelInfo[]>
 
-  // Thinking
+  // Thinking and model speed
   setThinkingLevel: (level: string) => Promise<boolean>
   cycleThinkingLevel: () => Promise<void>
+  setFastMode: (enabled: boolean) => Promise<void>
 
   // Context compaction
   compactContext: () => Promise<void>
@@ -690,7 +709,15 @@ interface AppActions {
   // Resolves false when a dirty-editor discard was declined (only a panel
   // that hides the preview asks).
   setChatSidePanel: (panel: ChatSidePanel | null) => Promise<boolean>
+  /** Open a pane showing `target`, or a new task; false when every slot is in use. */
+  openSplitPane: (target?: QuickChatTarget) => boolean
+  /** Close a pane. Its session keeps running; one the pane only looked at closes. */
+  closeSplitPane: (slot: SplitPaneSlot) => void
+  setSplitPaneRuntime: (slot: SplitPaneSlot, runtimeId: string | null) => void
+  /** Split the combined share of two neighbouring columns; `leftShare` is the left one's fraction. */
+  resizeSplitColumns: (left: 'main' | SplitPaneSlot, right: SplitPaneSlot, leftShare: number) => void
   toggleSidebar: () => void
+  toggleLayout: (item: keyof WorkspaceLayout) => void
   toggleTerminal: () => void
   // Show the editor slot of a workspace's terminal panel in the chat view.
   showEditorTerminal: (workspaceId: string) => void
@@ -707,10 +734,15 @@ interface AppActions {
   // Remember the last Browser pane page of a workspace (http/https only).
   saveBrowserPaneUrl: (workspacePath: string, url: string) => Promise<void>
   updateSkillGroups: (change: (groups: SkillGroup[]) => SkillGroup[]) => Promise<void>
+  /** Pins or unpins SSH servers shown on Home and in the sidebar; saved at once. */
+  updateSshHosts: (change: (hosts: string[]) => string[]) => Promise<void>
   saveSidebarWidth: (width: number) => Promise<void>
   loadCommands: () => Promise<void>
 
   // Events
+  /** An event from main: streamed text waits for the next frame, the rest applies now. */
+  receivePiEvent: (event: PiRpcEvent) => void
+  /** Applies one event to the shown chat. */
   handlePiEvent: (event: PiRpcEvent) => void
   handlePendingPromptCounts: (counts: PendingPromptCounts) => void
   handleWorkspaceActivity: (map: WorkspaceActivityMap) => void
@@ -1089,6 +1121,17 @@ let lastAgentEventAt = 0
 export function turnActivityTimes(): { startedAt: number; lastEventAt: number } {
   return { startedAt: turnStartedAt, lastEventAt: lastAgentEventAt }
 }
+
+// Streamed text waits for the next frame (createFrameBatch). A held update
+// belongs to the chat shown when it arrived: one that comes due after a switch
+// is dropped, and the chat now shown fills its stream from main.
+const streamUpdates = createFrameBatch<{ event: PiRpcEvent; runtimeId: string | null }>(
+  ({ event, runtimeId }) => {
+    const state = useAppStore.getState()
+    if (runtimeId === state.activeSessionRuntimeId) state.handlePiEvent(event)
+  },
+  ({ event }) => event.type === 'message_update',
+)
 
 // Whether the last finished assistant message of the running turn carried an
 // error. A later message (an automatic retry that worked) clears it.
@@ -1575,7 +1618,9 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   workflowPanelWorkspaceId: null,
   chatScrollBottomNonce: 0,
   chatSidePanel: null,
-  sidebarOpen: true,
+  splitPanes: [],
+  mainSplitWeight: 1,
+  ...readWorkspaceLayout(),
   terminalOpen: false,
   editorTerminalWorkspaces: [],
   shownTerminalSlot: {},
@@ -2743,6 +2788,12 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     return true
   },
 
+  setFastMode: async (enabled) => {
+    const response = await window.piDesktop.fastMode.set(enabled) as { success?: boolean; error?: string } | null
+    if (!response?.success) throw new Error(response?.error || t('store.messages.unknownError'))
+    await get().refreshSessionState()
+  },
+
   cycleThinkingLevel: async () => {
     try {
       const response = await window.piDesktop.thinking.cycleLevel() as { success?: boolean } | null
@@ -2840,7 +2891,41 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     return true
   },
 
-  toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
+  openSplitPane: (target) => {
+    const used = new Set(get().splitPanes.map((pane) => pane.slot))
+    const slot = SPLIT_PANE_SLOTS.find((candidate) => !used.has(candidate))
+    if (slot === undefined) return false
+    set((state) => ({ splitPanes: [...state.splitPanes, { slot, target: target ?? null, focus: true, runtimeId: null, weight: 1 }] }))
+    get().setCurrentView('chat')
+    return true
+  },
+  closeSplitPane: (slot) => {
+    set((state) => {
+      const splitPanes = state.splitPanes.filter((pane) => pane.slot !== slot)
+      // The next split starts from equal columns again.
+      return splitPanes.length > 0 ? { splitPanes } : { splitPanes, mainSplitWeight: 1 }
+    })
+    // Unbinding releases the session; main closes it only if the pane merely looked at it.
+    window.piDesktop.splitPanes[slot].newDraft().catch((error: unknown) => console.error('[split-pane] Failed to release a pane:', error))
+  },
+  resizeSplitColumns: (left, right, leftShare) => set((state) => {
+    const weightOf = (column: 'main' | SplitPaneSlot): number =>
+      column === 'main' ? state.mainSplitWeight : state.splitPanes.find((pane) => pane.slot === column)?.weight ?? 1
+    const total = weightOf(left) + weightOf(right)
+    const leftWeight = total * leftShare
+    return {
+      ...(left === 'main' ? { mainSplitWeight: leftWeight } : {}),
+      splitPanes: state.splitPanes.map((pane) =>
+        pane.slot === left ? { ...pane, weight: leftWeight } : pane.slot === right ? { ...pane, weight: total - leftWeight } : pane),
+    }
+  }),
+  setSplitPaneRuntime: (slot, runtimeId) => set((state) => {
+    if (!state.splitPanes.some((pane) => pane.slot === slot && pane.runtimeId !== runtimeId)) return state
+    return { splitPanes: state.splitPanes.map((pane) => pane.slot === slot ? { ...pane, runtimeId } : pane) }
+  }),
+
+  toggleSidebar: () => get().toggleLayout('sidebarOpen'),
+  toggleLayout: (item) => set((state) => toggleWorkspaceLayout(state, item)),
 
   toggleTerminal: () => set((state) => ({ terminalOpen: !state.terminalOpen })),
 
@@ -2925,6 +3010,19 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     }
   },
 
+  updateSshHosts: async (change) => {
+    const current = get().settings
+    if (!current) return
+    const sshHosts = change(current.sshHosts)
+    set({ settings: { ...current, sshHosts } })
+    try {
+      const updated = await window.piDesktop.settings.save({ sshHosts })
+      if (get().settings?.sshHosts === sshHosts) set({ settings: updated })
+    } catch {
+      await get().loadSettings()
+    }
+  },
+
   saveSidebarWidth: async (width) => {
     // Called once when a drag ends, never per mousemove — the live width is local
     // to the sidebar so dragging does not write settings.json on every pixel.
@@ -2960,8 +3058,12 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
 
   // ─── Event Handling ───────────────────────────────────────────────────
 
-  handlePiEvent: (event) => {
+  receivePiEvent: (event) => {
     lastAgentEventAt = Date.now()
+    streamUpdates.push({ event, runtimeId: get().activeSessionRuntimeId })
+  },
+
+  handlePiEvent: (event) => {
     if ((event.type === 'message_update' || event.type === 'tool_execution_start' || event.type === 'tool_execution_update') && !get().isStreaming) {
       // An attach can miss agent_start. Live output is stronger evidence than
       // a runtime snapshot that is still loading.

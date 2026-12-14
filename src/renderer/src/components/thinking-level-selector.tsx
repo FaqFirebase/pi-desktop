@@ -37,7 +37,10 @@ function SessionThinkingLevelSelector({ className }: ThinkingLevelSelectorProps)
   const loadError = !model && catalogResult?.key === modelKey && catalogResult.error
   const levels = thinkingLevels(model)
   const currentLevel = binding.pendingThinkingLevel ?? binding.thinkingLevel ?? (binding.useDefaults ? settings.defaultThinkingLevel : null)
-  const effortLabel = currentLevel ? t('thinking.effortWithLevel', { level: currentLevel }) : t('thinking.effort')
+  const fastActive = binding.fastModeActive === true
+  const effortLabel = fastActive
+    ? currentLevel ? t('thinking.effortWithFastMode', { level: currentLevel }) : t('thinking.fastMode')
+    : currentLevel ? t('thinking.effortWithLevel', { level: currentLevel }) : t('thinking.effort')
 
   useEffect(() => {
     mounted.current = true
@@ -57,13 +60,13 @@ function SessionThinkingLevelSelector({ className }: ThinkingLevelSelectorProps)
     return () => { cancelled = true }
   }, [isOpen, unresolved, modelKey, listModels])
 
-  const select = async (level: string): Promise<void> => {
-    if (binding.locked || pending.current || unresolved || loadError) return
+  const runAction = async (action: () => Promise<void>, needsModel: boolean): Promise<void> => {
+    if (binding.locked || pending.current || (needsModel && (unresolved || loadError))) return
     pending.current = true
     setSaving(true)
     setActionError(null)
     try {
-      await binding.selectThinking(level)
+      await action()
       if (!mounted.current) return
       setIsOpen(false)
       composer.requestFocus()
@@ -101,8 +104,8 @@ function SessionThinkingLevelSelector({ className }: ThinkingLevelSelectorProps)
         aria-label={effortLabel}
         aria-expanded={isOpen}
       >
-        <Zap size={12} className="shrink-0 text-accent-fg" />
-        <span className="whitespace-nowrap @max-sm/composer:hidden">{currentLevel ?? t('thinking.effort')}</span>
+        <Zap size={12} className={clsx('shrink-0', fastActive ? 'text-success' : 'text-accent-fg')} />
+        <span className="whitespace-nowrap @max-sm/composer:hidden">{currentLevel ?? t('thinking.effort')}{fastActive ? ' · fast' : ''}</span>
         <ChevronUp
           size={10}
           className={clsx('shrink-0 transition-transform @max-lg/composer:hidden', isOpen && 'rotate-180')}
@@ -122,7 +125,7 @@ function SessionThinkingLevelSelector({ className }: ThinkingLevelSelectorProps)
               key={level}
               type="button"
               disabled={binding.locked || saving}
-              onClick={() => void select(level)}
+              onClick={() => void runAction(() => binding.selectThinking(level), true)}
               className={clsx(
                 'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover',
                 currentLevel === level ? 'text-primary' : 'text-muted',
@@ -132,6 +135,21 @@ function SessionThinkingLevelSelector({ className }: ThinkingLevelSelectorProps)
               <span>{level}</span>
             </button>
           ))}
+          {binding.fastModeEnabled !== null && (
+            <button
+              type="button"
+              aria-pressed={binding.fastModeEnabled}
+              disabled={binding.locked || saving}
+              onClick={() => void runAction(() => binding.selectFastMode(!binding.fastModeEnabled), false)}
+              className={clsx(
+                'mt-1 flex w-full items-center gap-2 border-t border-border px-3 py-1.5 pt-2.5 text-left text-xs transition-colors hover:bg-surface-hover',
+                binding.fastModeEnabled ? 'text-primary' : 'text-muted',
+              )}
+            >
+              {binding.fastModeEnabled ? <Check size={11} className="text-success" /> : <span className="w-[11px]" />}
+              <span>{t('thinking.fastMode')}</span>
+            </button>
+          )}
         </div>
       )}
     </div>

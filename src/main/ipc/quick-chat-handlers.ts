@@ -1,8 +1,10 @@
 import { dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { existsSync } from 'fs'
+import { realpath, stat } from 'node:fs/promises'
 import { basename } from 'path'
 import type { QuickChatAttachmentBatch, QuickChatBinding, QuickChatContext, QuickChatSnapshot, QuickChatUpdate } from '../../shared/quick-chat'
 import { QUICK_CHAT_CHANNELS } from '../../shared/quick-chat'
+import type { BoundChatChannels } from '../../shared/split-pane'
 import { IPC_CHANNELS, isRuntimeBusy, promptRefusal, type ModelInfo, type PiExtensionUiRequest, type PiResponseEvent, type PiRpcEvent, type PromptImage, type SessionRuntimeInfo, type UserThemeRecord, type Workspace } from '../../shared/ipc-contracts'
 import { buildPlanningPrompt } from '../../shared/planning-prompt'
 import { isContinueShortcut } from '../../shared/continue-turn'
@@ -11,7 +13,7 @@ import { pathsEqual } from '../../shared/path-compare'
 import { differsInExtensionStatusesOnly } from '../../shared/extension-status'
 import { t } from '../../shared/i18n'
 import { getConfiguredEngineKind, type PiRpcManager } from '../pi-rpc-manager'
-import type { PiEventRouter, PiEventRouterDeps } from '../pi-event-router'
+import type { PiEventRouter, SecondaryView } from '../pi-event-router'
 import { getQuickChatWindow, hideQuickChatWindow, setQuickChatFocusHandler, setQuickChatVisibilityHandler } from '../quick-chat-window'
 import { getI18nEnvironment } from '../i18n'
 import { listUserThemes } from '../theme-store'
@@ -80,7 +82,26 @@ function requireApplied(response: PiResponseEvent | null): void {
   if (!response?.success) throw new Error(response?.error ?? t('quickChat.errors.stateUnavailable'))
 }
 
-/** Main owns the only binding. No popup operation changes the main active session. */
+/**
+ * Where one bound chat lives: the Quick Chat popup, or a split pane of the
+ * main window. Each surface has its own channels and router owner key.
+ */
+export interface BoundChatSurface {
+  key: string
+  channels: BoundChatChannels
+  windowAccess: QuickChatWindowAccess
+  send(update: QuickChatUpdate): void
+  assertSender(event: IpcMainInvokeEvent): void
+  /** The surface takes a runtime's approval even while main shows that runtime. */
+  prefersView(): boolean
+}
+
+export interface BoundChatHandlers {
+  routing: SecondaryView
+  register(router: PiEventRouter): void
+  updateThemes(themes: UserThemeRecord[]): void
+}
+
 export function createQuickChatHandlers(
   ctx: IpcContext,
   windowControls: WindowControls,
@@ -90,11 +111,34 @@ export function createQuickChatHandlers(
     onVisibility: setQuickChatVisibilityHandler,
     onFocusChange: setQuickChatFocusHandler,
   },
-): {
-  routing: Pick<PiEventRouterDeps, 'getSecondaryManager' | 'preferSecondaryView' | 'sendSecondaryEvent' | 'sendSecondaryApproval'>
-  register(router: PiEventRouter): void
-  updateThemes(themes: UserThemeRecord[]): void
-} {
+): BoundChatHandlers {
+  return createBoundChatHandlers(ctx, windowControls, {
+    key: 'quick-chat',
+    channels: QUICK_CHAT_CHANNELS,
+    windowAccess,
+    send: (update) => {
+      const window = windowAccess.getWindow()
+      if (window && !window.isDestroyed()) window.webContents.send(QUICK_CHAT_CHANNELS.update, update)
+    },
+    assertSender: (event) => {
+      assertTrustedSender(event)
+      const window = windowAccess.getWindow()
+      if (!window || window.isDestroyed() || event.sender !== window.webContents || event.senderFrame !== event.sender.mainFrame) {
+        throw new Error('Unauthorized Quick Chat sender')
+      }
+    },
+    // The window in use owns a shared runtime's approval, so a popup behind
+    // the main window never takes a dialog the user cannot see.
+    prefersView: () => {
+      const window = windowAccess.getWindow()
+      return !!window && window.isVisible() && window.isFocused()
+    },
+  })
+}
+
+/** Main owns each surface's only binding. No surface operation changes the main active session. */
+export function createBoundChatHandlers(ctx: IpcContext, windowControls: WindowControls, surface: BoundChatSurface): BoundChatHandlers {
+  const { channels, windowAccess, send } = surface
   const wm = ctx.workspaceManager
   let binding: QuickChatBinding | null = null
   let version = 0
@@ -113,11 +157,6 @@ export function createQuickChatHandlers(
   const runtimeUpdatedAt = new Map<string, number>()
   const lastRuntimeSnapshots = new Map<string, SessionRuntimeInfo>()
   for (const runtime of wm.getSessionRuntimes()) stampRuntime(runtime)
-
-  function send(update: QuickChatUpdate): void {
-    const window = windowAccess.getWindow()
-    if (window && !window.isDestroyed()) window.webContents.send(QUICK_CHAT_CHANNELS.update, update)
-  }
 
   function runtimeTimestamps(): Record<string, number> {
     return Object.fromEntries(runtimeUpdatedAt)
@@ -249,21 +288,13 @@ export function createQuickChatHandlers(
     // A config pick never starts a stopped runtime or interrupts work/approval.
     if (manager.getStatus().status !== 'running') throw new Error(t('quickChat.errors.runtimeBusy'))
     const current = wm.getSessionRuntime(captured.runtime.runtimeId)
-    if (isRuntimeBusy(current?.activity) || router!.getSecondaryRequest()) {
+    if (isRuntimeBusy(current?.activity) || router!.getSecondaryRequest(surface.key)) {
       throw new Error(t('quickChat.errors.runtimeBusy'))
     }
     const response = await manager.sendCommand(command)
     if (!response?.success) throw new Error(response?.error ?? t('quickChat.errors.stateUnavailable'))
     ctx.broadcast(IPC_CHANNELS.EVENT_RUNTIME_STATE_CHANGED, { runtimeId: captured.runtime.runtimeId })
     return response
-  }
-
-  function assertPopup(event: IpcMainInvokeEvent): void {
-    assertTrustedSender(event)
-    const window = windowAccess.getWindow()
-    if (!window || window.isDestroyed() || event.sender !== window.webContents || event.senderFrame !== event.sender.mainFrame) {
-      throw new Error('Unauthorized Quick Chat sender')
-    }
   }
 
   wm.onSessionRuntime((runtime) => {
@@ -293,19 +324,15 @@ export function createQuickChatHandlers(
 
   return {
     routing: {
-      getSecondaryManager: () => binding ? wm.getSessionRuntimeManager(binding.runtime.runtimeId) : null,
-      // The window in use owns a shared runtime's approval, so a popup behind
-      // the main window never takes a dialog the user cannot see.
-      preferSecondaryView: () => {
-        const window = windowAccess.getWindow()
-        return !!window && window.isVisible() && window.isFocused()
-      },
-      sendSecondaryEvent: (manager: PiRpcManager, event: PiRpcEvent) => {
+      key: surface.key,
+      getManager: () => binding ? wm.getSessionRuntimeManager(binding.runtime.runtimeId) : null,
+      prefersView: surface.prefersView,
+      sendEvent: (manager: PiRpcManager, event: PiRpcEvent) => {
         if (binding && wm.runtimeIdFor(manager) === binding.runtime.runtimeId) {
           send({ type: 'event', version: binding.version, runtimeId: binding.runtime.runtimeId, event })
         }
       },
-      sendSecondaryApproval: (manager: PiRpcManager, request: PiExtensionUiRequest | null) => {
+      sendApproval: (manager: PiRpcManager, request: PiExtensionUiRequest | null) => {
         if (binding && wm.runtimeIdFor(manager) === binding.runtime.runtimeId) {
           send({ type: 'approval', version: binding.version, request })
         }
@@ -321,11 +348,11 @@ export function createQuickChatHandlers(
       windowAccess.onFocusChange(() => router?.refreshOwners())
       const handle = (channel: string, handler: (...args: unknown[]) => unknown): void => {
         ipcMain.handle(channel, async (event, ...args: unknown[]) => {
-          assertPopup(event)
+          surface.assertSender(event)
           return handler(...args)
         })
       }
-      handle(QUICK_CHAT_CHANNELS.context, async (): Promise<QuickChatContext> => {
+      handle(channels.context, async (): Promise<QuickChatContext> => {
         const [sessions, settings, themeList] = await Promise.all([
           listSessions(''), loadAppSettings(wm), listUserThemes(themesDir()),
         ])
@@ -346,7 +373,7 @@ export function createQuickChatHandlers(
           themes: themeList.themes,
         }
       })
-      handle(QUICK_CHAT_CHANNELS.select, async (target): Promise<QuickChatBinding> => {
+      handle(channels.select, async (target): Promise<QuickChatBinding> => {
         if (!isObject(target)) throw new Error('Invalid Quick Chat target')
         const attempt = ++targetAttempt
         let runtime: SessionRuntimeInfo | null
@@ -375,7 +402,7 @@ export function createQuickChatHandlers(
       })
       // A snapshot is a background read, so a selection change while it is in
       // flight is normal: it answers null (nothing to apply), not an error.
-      handle(QUICK_CHAT_CHANNELS.snapshot, async (input): Promise<QuickChatSnapshot | null> => {
+      handle(channels.snapshot, async (input): Promise<QuickChatSnapshot | null> => {
         if (!binding || input !== binding.version) return null
         const captured = requireBinding(input)
         const manager = requireManager(captured.runtime.runtimeId)
@@ -386,8 +413,9 @@ export function createQuickChatHandlers(
           if (isStale(capturedSelection, captured.version)) return null
           // A silent runtime's last model and thinking level are unconfirmed; its permission mode is the one it last started with.
           return {
-            binding: requireBinding(binding.version), messages, streaming: null, request: router!.getSecondaryRequest(),
-            model: null, thinkingLevel: null, permissionMode: wm.getSessionRuntimePermissionMode(captured.runtime.runtimeId),
+            binding: requireBinding(binding.version), messages, streaming: null, request: router!.getSecondaryRequest(surface.key),
+            model: null, thinkingLevel: null, fastModeEnabled: null, fastModeActive: null,
+            permissionMode: wm.getSessionRuntimePermissionMode(captured.runtime.runtimeId),
           }
         }
         let target: Awaited<ReturnType<typeof ready>>
@@ -404,13 +432,15 @@ export function createQuickChatHandlers(
         const data = isObject(response) && isObject(response.data) ? response.data : null
         const stateData = isObject(state?.data) ? state.data : null
         return {
-          binding: requireBinding(binding.version), messages: Array.isArray(data?.messages) ? data.messages : [], streaming: stateData?.isStreaming === true ? target.manager.getStreamingText() : null, request: router!.getSecondaryRequest(),
+          binding: requireBinding(binding.version), messages: Array.isArray(data?.messages) ? data.messages : [], streaming: stateData?.isStreaming === true ? target.manager.getStreamingText() : null, request: router!.getSecondaryRequest(surface.key),
           model: isObject(stateData?.model) ? (stateData.model as unknown as ModelInfo) : null,
           thinkingLevel: typeof stateData?.thinkingLevel === 'string' ? stateData.thinkingLevel : null,
+          fastModeEnabled: typeof stateData?.fastModeEnabled === 'boolean' ? stateData.fastModeEnabled : null,
+          fastModeActive: typeof stateData?.fastModeActive === 'boolean' ? stateData.fastModeActive : null,
           permissionMode: wm.getSessionRuntimePermissionMode(captured.runtime.runtimeId),
         }
       })
-      handle(QUICK_CHAT_CHANNELS.submit, async (input) => {
+      handle(channels.submit, async (input) => {
         const { version: inputVersion, text, images, model: modelChoice, thinkingLevel: thinkingChoice } = parseSubmission(input)
         const captured = requireBinding(inputVersion)
         const id = captured.runtime.runtimeId
@@ -450,7 +480,7 @@ export function createQuickChatHandlers(
           throw error
         } finally { submitting.delete(id) }
       })
-      handle(QUICK_CHAT_CHANNELS.listModels, async (input): Promise<ModelInfo[]> => {
+      handle(channels.listModels, async (input): Promise<ModelInfo[]> => {
         const target = resolveQueryTarget(input)
         const live = target.manager?.getStatus().status === 'running' ? target.manager : null
         if (live) {
@@ -466,7 +496,7 @@ export function createQuickChatHandlers(
         assertQueryCurrent(target)
         return models
       })
-      handle(QUICK_CHAT_CHANNELS.searchFiles, async (input) => {
+      handle(channels.searchFiles, async (input) => {
         if (!isObject(input) || !isString(input.query)) throw new Error('Invalid Quick Chat file query')
         const target = resolveQueryTarget(input.target)
         const files = wm.getFileService(target.workspace.id)
@@ -475,7 +505,7 @@ export function createQuickChatHandlers(
         assertQueryCurrent(target)
         return results
       })
-      handle(QUICK_CHAT_CHANNELS.listCommands, async (input): Promise<unknown[]> => {
+      handle(channels.listCommands, async (input): Promise<unknown[]> => {
         const target = resolveQueryTarget(input)
         // A stopped target has no available RPC catalog; passive completion
         // never starts or resumes an agent.
@@ -484,9 +514,9 @@ export function createQuickChatHandlers(
         assertQueryCurrent(target)
         return commands
       })
-      handle(QUICK_CHAT_CHANNELS.voiceStatus, () => buildVoiceStatus(wm))
-      handle(QUICK_CHAT_CHANNELS.voiceTranscribe, (audio) => transcribeVoiceClip(wm, audio))
-      handle(QUICK_CHAT_CHANNELS.openSettings, () => {
+      handle(channels.voiceStatus, () => buildVoiceStatus(wm))
+      handle(channels.voiceTranscribe, (audio) => transcribeVoiceClip(wm, audio))
+      handle(channels.openSettings, () => {
         windowControls.showWindow()
         const window = windowControls.getWindow()
         if (!window || window.isDestroyed()) return
@@ -496,15 +526,19 @@ export function createQuickChatHandlers(
           })
         } else window.webContents.send(MENU_SETTINGS_CHANNEL)
       })
-      handle(QUICK_CHAT_CHANNELS.setRuntimeModel, async (input) => {
+      handle(channels.setRuntimeModel, async (input) => {
         if (!isObject(input) || typeof input.provider !== 'string' || typeof input.modelId !== 'string') throw new Error('Invalid Quick Chat model config')
         return changeRuntimeConfig(input.version, { type: 'set_model', provider: input.provider, modelId: input.modelId })
       })
-      handle(QUICK_CHAT_CHANNELS.setRuntimeThinking, async (input) => {
+      handle(channels.setRuntimeThinking, async (input) => {
         if (!isObject(input) || typeof input.level !== 'string' || !input.level.trim()) throw new Error('Invalid Quick Chat thinking level')
         return changeRuntimeConfig(input.version, { type: 'set_thinking_level', level: input.level })
       })
-      handle(QUICK_CHAT_CHANNELS.createSession, async (workspaceId): Promise<QuickChatBinding> => {
+      handle(channels.setRuntimeFastMode, async (input) => {
+        if (!isObject(input) || typeof input.enabled !== 'boolean') throw new Error('Invalid Quick Chat fast mode setting')
+        return changeRuntimeConfig(input.version, { type: 'set_fast_mode', enabled: input.enabled })
+      })
+      handle(channels.createSession, async (workspaceId): Promise<QuickChatBinding> => {
         if (!isString(workspaceId)) throw new Error('Invalid Quick Chat workspace')
         if (!wm.getWorkspaces().some((ws) => ws.id === workspaceId)) throw new Error(t('quickChat.errors.targetUnavailable'))
         ++targetAttempt
@@ -517,28 +551,37 @@ export function createQuickChatHandlers(
         bind(runtime)
         return binding!
       })
-      handle(QUICK_CHAT_CHANNELS.newDraft, () => {
+      handle(channels.newDraft, () => {
         ++targetAttempt
         createdRuntimeId = null
         // Unbind only: the runtime keeps running and a pending approval stays unanswered.
         if (binding) bind(null)
       })
-      handle(QUICK_CHAT_CHANNELS.pickWorkspace, async (): Promise<Workspace | null> => {
-        const window = windowAccess.getWindow()
-        if (!window || window.isDestroyed()) throw new Error('Quick Chat window unavailable')
-        const result = await dialog.showOpenDialog(window, {
-          title: t('dialogs.openProject.title'),
-          properties: ['openDirectory', 'createDirectory'],
-        })
-        if (result.canceled || result.filePaths.length === 0) return null
-        const path = result.filePaths[0]
-        if (!path) return null
+      handle(channels.pickWorkspace, async (pickedPath): Promise<Workspace | null> => {
+        let path: string | null
+        if (pickedPath !== undefined && pickedPath !== null) {
+          // Over SSH the window picks the remote path itself (a headless server cannot show
+          // a dialog) and sends it here; validate it the way the connect flow does.
+          if (!isString(pickedPath) || !pickedPath) throw new Error('Invalid Quick Chat workspace path')
+          path = await realpath(pickedPath)
+          if (!(await stat(path)).isDirectory()) throw new Error('Not a directory')
+        } else {
+          const window = windowAccess.getWindow()
+          if (!window || window.isDestroyed()) throw new Error('Quick Chat window unavailable')
+          const result = await dialog.showOpenDialog(window, {
+            title: t('dialogs.openProject.title'),
+            properties: ['openDirectory', 'createDirectory'],
+          })
+          if (result.canceled || result.filePaths.length === 0) return null
+          path = result.filePaths[0]
+          if (!path) return null
+        }
         // Opening a project in the popup must not activate it in main.
         const created = await wm.createWorkspace(basename(path) || path, path, { activate: false })
         emitRuntimes()
         return created
       })
-      handle(QUICK_CHAT_CHANNELS.pickAttachment, async (): Promise<QuickChatAttachmentBatch> => {
+      handle(channels.pickAttachment, async (): Promise<QuickChatAttachmentBatch> => {
         const window = windowAccess.getWindow()
         if (!window || window.isDestroyed()) throw new Error('Quick Chat window unavailable')
         const result = await dialog.showOpenDialog(window, { ...attachmentDialogOptions(), properties: ['openFile', 'multiSelections'] })
@@ -553,7 +596,7 @@ export function createQuickChatHandlers(
         }
         return batch
       })
-      handle(QUICK_CHAT_CHANNELS.stop, async (input) => {
+      handle(channels.stop, async (input) => {
         const captured = requireBinding(input)
         const manager = requireManager(captured.runtime.runtimeId)
         if (manager.getStatus().status !== 'running') return
@@ -561,15 +604,15 @@ export function createQuickChatHandlers(
         const refusal = promptRefusal(response)
         if (refusal) throw new Error(refusal.reason || t('quickChat.stopFailed'))
       })
-      handle(QUICK_CHAT_CHANNELS.respond, (input) => {
+      handle(channels.respond, (input) => {
         if (!isObject(input) || typeof input.id !== 'string' || !isObject(input.response)) throw new Error('Invalid Quick Chat response')
         requireBinding(input.version)
-        const request = router!.getSecondaryRequest()
+        const request = router!.getSecondaryRequest(surface.key)
         if (!request || request.id !== input.id) throw new Error(t('quickChat.errors.staleApproval'))
-        router!.respond(input.id, input.response, 'secondary')
+        router!.respond(input.id, input.response, surface.key)
       })
-      handle(QUICK_CHAT_CHANNELS.hide, () => windowAccess.hide())
-      handle(QUICK_CHAT_CHANNELS.openInMain, () => {
+      handle(channels.hide, () => windowAccess.hide())
+      handle(channels.openInMain, () => {
         if (binding) {
           const current = requireBinding(binding.version)
           requestWorkspaceActivation(ctx, windowControls, { workspaceId: current.runtime.workspaceId, runtimeId: current.runtime.runtimeId, ...(current.runtime.sessionPath ? { sessionPath: current.runtime.sessionPath } : {}) })

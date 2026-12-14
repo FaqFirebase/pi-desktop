@@ -1,15 +1,21 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import { useState, useEffect, useRef, useMemo, useCallback, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useChatSession } from '../chat-session-context'
 import { DEFAULT_AGENT_ENGINE_LABEL, agentEngineLabel } from '../../../shared/agent-engine-label'
 import { formatShortcut } from '../../../shared/keyboard-shortcuts'
 import type { ModelInfo } from '../../../shared/ipc-contracts'
-import { filterModels, sortModelsByRecency } from '../utils/model-search'
+import { normalizeModelSearchText } from '../utils/model-search'
 import { readModelRecency, recordModelUse } from '../utils/model-recency'
 import { thinkingLevels, stepThinkingLevel } from '../utils/thinking-levels'
 import { clsx } from 'clsx'
-import { ArrowLeft, ArrowRight, Cpu, ChevronUp, Check, Loader2, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Cpu, ChevronUp, ChevronRight, Check, Loader2, Search, Star } from 'lucide-react'
 import { isImeComposing } from '../utils/ime-composing'
+import { modelCatalog, modelGroups } from './model-selector-groups'
+import { toggled, usePickerPreference } from './model-selector-preferences'
+import { ProviderMark } from './model-selector-provider'
+
+const NO_COLLAPSED_PROVIDERS: ReadonlySet<string> = new Set()
+const FOCUS_RING = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus'
 
 interface ModelSelectorProps {
   className?: string
@@ -29,10 +35,16 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
   const listModels = binding.list
   const engineLabel = agentEngineLabel(engine) ?? DEFAULT_AGENT_ENGINE_LABEL
   const modelSelectorShortcut = settings.shortcuts.modelSelector
+  const pinLabel = t('contextMenu.pin')
+  const unpinLabel = t('contextMenu.unpin')
   const [models, setModels] = useState<ModelInfo[]>([])
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
-  const [highlighted, setHighlighted] = useState(0)
+  const [highlightedKey, setHighlightedKey] = useState<string | null>(null)
+  const [favorites, toggleFavorite] = usePickerPreference('pi-desktop.model-favorites')
+  const [collapsed, toggleCollapsed] = usePickerPreference('pi-desktop.model-collapsed-providers')
+  const [searchCollapsed, setSearchCollapsed] = useState(NO_COLLAPSED_PROVIDERS)
+  const listId = useId()
   const [effortDraft, setEffortDraft] = useState<{ model: ModelInfo; level: string } | null>(null)
   const [recency, setRecency] = useState(readModelRecency)
   // Keep errors as data: switching language must not restart the load.
@@ -79,6 +91,8 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
     let cancelled = false
     setEffortDraft(null)
     setQuery('')
+    setHighlightedKey(null)
+    setSearchCollapsed(NO_COLLAPSED_PROVIDERS)
     setModels([])
     setLoading(true)
     setLoadError(false)
@@ -113,21 +127,31 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
     return () => document.removeEventListener('mousedown', handleClick)
   }, [isOpen, close])
 
-  const filteredModels = useMemo(
-    () => filterModels(sortModelsByRecency(models, recency), query),
-    [models, recency, query],
+  const catalog = useMemo(() => modelCatalog(models, recency), [models, recency])
+  // A new search reveals every hit without changing which providers the user folded.
+  const searching = !!normalizeModelSearchText(query)
+  const folds = searching ? searchCollapsed : collapsed
+  const { groups, visible } = useMemo(
+    () => modelGroups(catalog, query, favorites, folds),
+    [catalog, query, favorites, folds],
   )
-
-  // The first match is preselected, so Enter picks it right after typing.
-  useEffect(() => setHighlighted(0), [query, models])
+  const highlighted = highlightedKey === null ? 0 : Math.max(0, visible.findIndex((row) => row.key === highlightedKey))
+  const highlightedModel = visible[highlighted]?.model
 
   useEffect(() => {
-    listRef.current
-      ?.querySelector<HTMLElement>(`[data-model-index="${highlighted}"]`)
-      ?.scrollIntoView({ block: 'nearest' })
-  }, [highlighted])
+    const list = listRef.current
+    // Keep a focused disclosure in place; otherwise reveal the active row even below many folded groups.
+    if (!list || list.contains(document.activeElement)) return
+    if (highlighted === 0) list.scrollTop = 0
+    list.querySelector<HTMLElement>(`[data-model-index="${highlighted}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [highlighted, highlightedKey, visible])
 
-  const highlightedModel = filteredModels[highlighted]
+  const toggleProvider = (provider: string): void => {
+    if (searching) setSearchCollapsed(toggled(searchCollapsed, provider))
+    else toggleCollapsed(provider)
+    if (highlightedModel?.provider === provider && !favorites.has(visible[highlighted].key)) setHighlightedKey(null)
+  }
+
   const draftFor = (model: ModelInfo | undefined): string | undefined =>
     model && effortDraft?.model.id === model.id && effortDraft.model.provider === model.provider
       ? effortDraft.level
@@ -156,13 +180,22 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
     }
   }
 
-  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+  const handlePickerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     if (isImeComposing(e.nativeEvent)) return
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (e.key === 'Escape') {
       e.preventDefault()
-      if (filteredModels.length === 0) return
+      e.stopPropagation()
+      close()
+      composer.requestFocus()
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      searchRef.current?.focus({ preventScroll: true })
+      if (!visible.length) return
       const step = e.key === 'ArrowDown' ? 1 : -1
-      setHighlighted((i) => (i + step + filteredModels.length) % filteredModels.length)
+      setHighlightedKey(visible[(highlighted + step + visible.length) % visible.length].key)
+    } else if (e.target !== searchRef.current) {
+      // Enter/Space on a disclosure or a star are native button actions.
+      return
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
       e.preventDefault()
@@ -174,13 +207,7 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
       setEffortDraft({ model: highlightedModel, level: next })
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      const model = filteredModels[highlighted]
-      if (model && !loading && !binding.locked && !selecting) void handleSelect(model)
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      close()
-      composer.requestFocus()
+      if (highlightedModel && !loading && !binding.locked && !selecting) void handleSelect(highlightedModel)
     }
   }
 
@@ -193,8 +220,8 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
         disabled={binding.locked || selecting}
         onClick={() => void open()}
         className={clsx(
-          'flex items-center gap-1 px-2 text-[11px] transition-colors active:scale-[0.98]',
-          isOpen ? 'bg-surface-hover text-primary' : 'text-dim hover:bg-surface-hover hover:text-secondary',
+          'flex items-center gap-1 px-2 text-[11px] transition-colors', FOCUS_RING,
+          isOpen ? 'bg-surface-hover text-primary' : 'text-secondary hover:bg-surface-hover hover:text-primary',
           // min-w-0: without it the button keeps its full label width and a
           // narrow toolbar draws it over the thinking selector.
           compact ? 'h-7 min-w-0 max-w-36 rounded-l-[7px] rounded-r-none' : 'h-6 max-w-52 rounded-md',
@@ -221,31 +248,44 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
       </button>
 
       {isOpen && (
-        <div className="absolute bottom-full right-0 z-50 mb-1 w-72 rounded-lg border border-border-strong bg-surface py-1 shadow-xl shadow-black/40 animate-fade-in">
+        <div
+          onKeyDown={handlePickerKeyDown}
+          className="absolute bottom-full right-0 z-50 mb-2 flex max-h-[65vh] w-[min(22rem,70vw)] flex-col overflow-hidden rounded-xl border border-border-strong bg-surface shadow-xl shadow-black/40 animate-fade-in motion-reduce:animate-none!"
+        >
           {selectedId && (
-            <div className="border-b border-border px-3 py-2">
-              <div className="text-xs text-muted">{t('models.selector.current')}</div>
-              <div className="text-sm font-medium text-primary">{fallbackLabel}</div>
-              <div className="mt-0.5 text-xs text-dim">
-                {selectedProvider} · {selectedId}
-              </div>
+            <div
+              className="flex items-center gap-2 bg-card px-3 py-2 text-xs"
+              title={selectedProvider ? `${selectedProvider}/${selectedId}` : selectedId}
+            >
+              <Check size={14} aria-hidden="true" className="shrink-0 text-primary" />
+              <span className="sr-only">{t('models.selector.current')}</span>
+              <span className="min-w-0 flex-1 truncate font-medium text-primary">
+                {pending?.name ?? currentModel?.name ?? selectedId}
+              </span>
+              <span className="max-w-[40%] truncate text-secondary">{selectedProvider}</span>
             </div>
           )}
 
-          <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-            <Search size={12} className="shrink-0 text-dim" />
+          <label className="flex items-center gap-2 border-b border-border px-3 py-2">
+            <Search size={15} aria-hidden="true" className="shrink-0 text-secondary" />
+            <span className="sr-only">{t('models.selector.searchPlaceholder')}</span>
             <input
               ref={searchRef}
               type="text"
+              aria-controls={listId}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={handleSearchKeyDown}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setHighlightedKey(null)
+                setSearchCollapsed(NO_COLLAPSED_PROVIDERS)
+              }}
               placeholder={t('models.selector.searchPlaceholder')}
-              className="min-w-0 flex-1 bg-transparent text-sm text-primary outline-none placeholder:text-faint"
+              className="min-w-0 flex-1 rounded-sm bg-transparent text-sm text-primary placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             />
-          </div>
+          </label>
           {highlightedModel && (
-            <div className="flex items-center gap-1 border-b border-border px-3 py-2 text-xs text-muted" aria-live="polite">
+            <div className="order-last flex items-center gap-1 border-t border-border bg-card px-3 py-2 text-xs text-secondary" aria-live="polite">
+              <span className="sr-only">{`${highlightedModel.provider}/${highlightedModel.id}`}</span>
               <span className="min-w-0 flex-1 truncate">
                 {t('thinking.effortWithLevel', { level: displayedEffort })}
               </span>
@@ -253,48 +293,110 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
               <ArrowRight size={12} aria-hidden="true" />
             </div>
           )}
-          <div ref={listRef} className="max-h-56 overflow-y-auto py-1">
+          <div id={listId} ref={listRef} className="min-h-0 max-h-80 overflow-y-auto overscroll-contain p-1">
             {actionError && (
               <div role="alert" className="px-3 py-2 text-xs text-error">{t('store.messages.error', { detail: actionError })}</div>
             )}
             {loading && (
-              <div className="flex items-center gap-2 px-3 py-2 text-xs text-dim">
-                <Loader2 size={12} className="animate-spin" />
+              <div role="status" className="flex items-center gap-2 px-3 py-2 text-xs text-secondary">
+                <Loader2 size={12} className="motion-safe:animate-spin" />
                 {t('common.loading')}
               </div>
             )}
             {loadError && (
               <div className="px-3 py-2 text-xs text-error">{t('models.selector.loadFailed')}</div>
             )}
-            {!loading && !loadError && filteredModels.length === 0 && (
-              <div className="px-3 py-2 text-xs text-dim">{t('models.selector.noModelsMatch')}</div>
+            {!loading && !loadError && groups.length === 0 && (
+              <div role="status" className="px-3 py-2 text-xs text-secondary">{t('models.selector.noModelsMatch')}</div>
             )}
-            {filteredModels.map((model, index) => {
-              const selected =
-                selectedId === model.id && selectedProvider === model.provider
-              return (
-                <button
-                  key={`${model.provider}/${model.id}`}
-                  type="button"
-                  data-model-index={index}
-                  onMouseEnter={() => setHighlighted(index)}
-                  onClick={() => void handleSelect(model)}
-                  disabled={loading || selecting || binding.locked}
-                  className={clsx(
-                    'flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-surface-hover transition-colors',
-                    index === highlighted ? 'bg-surface-hover' : selected && 'bg-card'
-                  )}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-primary">{model.name}</div>
-                    <div className="truncate text-xs text-dim">
-                      {model.provider} · {model.id}
-                    </div>
+            {groups.map(({ provider, options, expanded, start }) => (
+              <div key={provider === null ? 'favorites' : `provider:${provider}`} className="not-first:mt-1">
+                {provider === null ? (
+                  <div className="flex items-center gap-2 px-2 py-1.5 text-xs font-semibold text-primary">
+                    <Star size={16} aria-hidden="true" fill="currentColor" />
+                    <span>{t('sessions.pinnedBadge')}</span>
+                    <span className="text-secondary tabular-nums">{options.length}</span>
                   </div>
-                  {selected && <Check size={12} className="shrink-0 text-success" />}
-                </button>
-              )
-            })}
+                ) : (
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    aria-label={provider}
+                    title={provider}
+                    onClick={() => toggleProvider(provider)}
+                    className={clsx(
+                      'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs text-primary hover:bg-surface-hover',
+                      FOCUS_RING,
+                    )}
+                  >
+                    <ProviderMark provider={provider} />
+                    <span className="min-w-0 flex-1 truncate font-semibold">{provider}</span>
+                    <span className="text-secondary tabular-nums">{options.length}</span>
+                    <ChevronRight size={14} aria-hidden="true" className={clsx(expanded && 'rotate-90')} />
+                  </button>
+                )}
+                {expanded && options.map(({ model, key, showId }, offset) => {
+                  const index = start + offset
+                  const selected = selectedId === model.id && selectedProvider === model.provider
+                  const favorite = provider === null
+                  const favoriteAction = favorite ? unpinLabel : pinLabel
+                  const name = showId ? `${model.name} · ${model.id}` : model.name
+                  const label = `${model.provider} · ${name}`
+                  return (
+                    <div
+                      key={key}
+                      onMouseMove={() => setHighlightedKey(key)}
+                      onFocus={() => setHighlightedKey(key)}
+                      className={clsx(
+                        'flex items-center rounded-lg pe-0.5',
+                        index === highlighted ? 'bg-accent-bg' : selected && 'bg-card',
+                      )}
+                    >
+                      <button
+                        type="button"
+                        data-model-index={index}
+                        title={`${model.provider}/${model.id}`}
+                        aria-label={label}
+                        aria-pressed={selected}
+                        onClick={() => void handleSelect(model)}
+                        disabled={loading || selecting || binding.locked}
+                        className={clsx(
+                          'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-start text-sm text-primary',
+                          FOCUS_RING,
+                        )}
+                      >
+                        {favorite && <ProviderMark provider={model.provider} />}
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-baseline gap-2">
+                            <span className="min-w-0 flex-1 truncate">{model.name}</span>
+                            {favorite && <span className="max-w-[45%] truncate text-xs text-secondary">{model.provider}</span>}
+                          </span>
+                          {showId && <span className="block break-all font-mono text-xs text-secondary">{model.id}</span>}
+                        </span>
+                        {selected && <Check size={15} aria-hidden="true" className="shrink-0" />}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`${favoriteAction}: ${label}`}
+                        title={favoriteAction}
+                        aria-pressed={favorite}
+                        onClick={() => {
+                          toggleFavorite(key)
+                          setHighlightedKey(key)
+                          searchRef.current?.focus({ preventScroll: true })
+                        }}
+                        className={clsx(
+                          'flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-surface-hover',
+                          favorite ? 'text-primary' : 'text-muted hover:text-primary', FOCUS_RING,
+                        )}
+                      >
+                        <Star size={15} aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            ))}
           </div>
         </div>
       )}

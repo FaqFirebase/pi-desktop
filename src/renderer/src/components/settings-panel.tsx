@@ -24,6 +24,7 @@ import { shortcutProblem } from '../../../shared/keyboard-shortcuts'
 import { TypeSafeSettings } from './typesafe-settings'
 import { ChatImportSettings } from './chat-import-settings'
 import { EditorSettings } from './editor-settings'
+import { AgentRoleSettings } from './agent-role-settings'
 import { SelectField, SettingsRow } from './settings-controls'
 import { Settings, Save, RotateCcw, FolderOpen, RefreshCw, Check } from 'lucide-react'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
@@ -679,6 +680,7 @@ export function SettingsPanel(): React.JSX.Element {
     const defaults: Partial<AppSettings> = {
       piExecutablePath: DEFAULT_SETTINGS.piExecutablePath,
       piEngine: DEFAULT_SETTINGS.piEngine,
+      ompModelRoles: DEFAULT_SETTINGS.ompModelRoles,
       theme: DEFAULT_SETTINGS.theme,
       systemLightTheme: DEFAULT_SETTINGS.systemLightTheme,
       systemDarkTheme: DEFAULT_SETTINGS.systemDarkTheme,
@@ -831,6 +833,7 @@ export function SettingsPanel(): React.JSX.Element {
               )}
             </div>
           </SettingsRow>
+          <AgentRoleSettings />
         </SettingsSection>
 
         {/* Appearance */}

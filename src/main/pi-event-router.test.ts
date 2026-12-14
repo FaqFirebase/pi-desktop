@@ -459,10 +459,13 @@ function dualViewHarness(sameWorkspace = false) {
   const router = createPiEventRouter({
     getActiveManager: () => active,
     workspaceIdFor: (manager) => sameWorkspace || manager === alpha ? WS_A : WS_B,
-    getSecondaryManager: () => quick,
-    preferSecondaryView: () => visible,
-    sendSecondaryEvent: (manager, event) => { if (manager === quick) quickEvents.push(event) },
-    sendSecondaryApproval: (manager, request) => { if (manager === quick) approvals.push(request) },
+    secondaryViews: [{
+      key: 'secondary',
+      getManager: () => quick,
+      prefersView: () => visible,
+      sendEvent: (manager, event) => { if (manager === quick) quickEvents.push(event) },
+      sendApproval: (manager, request) => { if (manager === quick) approvals.push(request) },
+    }],
     broadcastEvent: (event) => mainEvents.push(event),
     broadcastPendingCounts: () => {},
     now: () => 0,
@@ -495,7 +498,7 @@ test('inactive popup session streams and approvals stay independent of the main 
   h.router.respond(request.id, { confirmed: true }, 'main')
   assert.deepEqual(h.responses, [], 'main cannot act on a popup-owned approval')
   h.show(false)
-  assert.equal(h.router.getSecondaryRequest()?.id, request.id)
+  assert.equal(h.router.getSecondaryRequest('secondary')?.id, request.id)
   assert.deepEqual(h.responses, [], 'hiding never answers or denies a pending request')
   h.router.respond(request.id, { confirmed: true }, 'secondary')
   h.router.respond(request.id, { confirmed: false }, 'secondary')
@@ -512,7 +515,7 @@ test('same-workspace runtime activation replays a hidden popup approval only to 
   // Hiding or flushing before successful activation cannot select the target.
   h.router.flush(WS_A)
   assert.deepEqual(h.mainEvents, [])
-  assert.equal(h.router.getSecondaryRequest()?.id, request.id)
+  assert.equal(h.router.getSecondaryRequest('secondary')?.id, request.id)
   h.router.respond(request.id, { confirmed: false }, 'main')
   assert.deepEqual(h.responses, [])
 
@@ -522,7 +525,7 @@ test('same-workspace runtime activation replays a hidden popup approval only to 
 
   assert.deepEqual(h.mainEvents, [request])
   assert.equal(h.approvals.at(-1), null)
-  assert.equal(h.router.getSecondaryRequest(), null)
+  assert.equal(h.router.getSecondaryRequest('secondary'), null)
   h.router.respond(request.id, { confirmed: false }, 'secondary')
   assert.deepEqual(h.responses, [], 'the hidden popup must no longer answer')
   h.router.respond(request.id, { confirmed: true }, 'main')
@@ -556,9 +559,79 @@ test('invalid approval response types do not consume the request and engine canc
   h.alpha.emit('event', request)
   assert.throws(() => h.router.respond(request.id, { confirmed: 'yes' }, 'secondary'), /Invalid extension UI response/)
   assert.throws(() => h.router.respond(request.id, { value: 'yes' }, 'secondary'), /Invalid extension UI response/)
-  assert.equal(h.router.getSecondaryRequest()?.id, request.id)
+  assert.equal(h.router.getSecondaryRequest('secondary')?.id, request.id)
   h.alpha.emit('event', { type: 'extension_ui_request', method: 'cancel', id: 'cancel', targetId: request.id })
-  assert.equal(h.router.getSecondaryRequest(), null)
+  assert.equal(h.router.getSecondaryRequest('secondary'), null)
   h.router.respond(request.id, { confirmed: true }, 'secondary')
   assert.deepEqual(h.responses, [])
+})
+
+test('two split panes each stream and answer only their own runtime while main shows a third', () => {
+  const [left, right, main] = [new PiRpcManager(), new PiRpcManager(), new PiRpcManager()]
+  const seen = new Map<string, Array<{ event?: PiRpcEvent; approval?: PiExtensionUiRequest | null }>>([['pane:1', []], ['pane:2', []]])
+  const responses: string[] = []
+  const pane = (key: string, manager: PiRpcManager) => ({
+    key,
+    getManager: () => manager,
+    prefersView: () => false,
+    sendEvent: (from: PiRpcManager, event: PiRpcEvent) => { if (from === manager) seen.get(key)!.push({ event }) },
+    sendApproval: (from: PiRpcManager, approval: PiExtensionUiRequest | null) => { if (from === manager) seen.get(key)!.push({ approval }) },
+  })
+  const mainEvents: PiRpcEvent[] = []
+  const router = createPiEventRouter({
+    getActiveManager: () => main,
+    workspaceIdFor: () => WS_A,
+    secondaryViews: [pane('pane:1', left), pane('pane:2', right)],
+    broadcastEvent: (event) => mainEvents.push(event),
+    broadcastPendingCounts: () => {},
+    now: () => 0,
+  })
+  for (const manager of [left, right, main]) {
+    manager.sendExtensionUiResponse = (id) => { responses.push(id) }
+    router.attachManager(manager)
+  }
+  const turn: PiRpcEvent = { type: 'turn_start' }
+  right.emit('event', turn)
+  const request = dialogRequest('left-approval')
+  left.emit('event', request)
+  assert.deepEqual(seen.get('pane:1'), [{ approval: request }])
+  assert.deepEqual(seen.get('pane:2'), [{ event: turn }])
+  assert.deepEqual(mainEvents, [], 'main shows neither pane session')
+  assert.equal(router.getSecondaryRequest('pane:2'), null)
+  router.respond(request.id, { confirmed: true }, 'pane:2')
+  router.respond(request.id, { confirmed: true }, 'main')
+  assert.deepEqual(responses, [], 'only the owning pane answers')
+  router.respond(request.id, { confirmed: true }, 'pane:1')
+  assert.deepEqual(responses, [request.id])
+  assert.deepEqual(seen.get('pane:1')?.at(-1), { approval: null })
+})
+
+test('a pane, not a hidden popup bound to the same runtime, takes its approval; a focused popup takes it back', () => {
+  const [shared, main] = [new PiRpcManager(), new PiRpcManager()]
+  let popupFocused = false
+  const approvals: Array<[string, string | null]> = []
+  const view = (key: string, prefers: () => boolean) => ({
+    key,
+    getManager: () => shared,
+    prefersView: prefers,
+    sendEvent: () => {},
+    sendApproval: (_manager: PiRpcManager, request: PiExtensionUiRequest | null) => { approvals.push([key, request?.id ?? null]) },
+  })
+  const router = createPiEventRouter({
+    getActiveManager: () => main,
+    workspaceIdFor: () => WS_A,
+    secondaryViews: [view('pane:1', () => false), view('quick-chat', () => popupFocused)],
+    broadcastEvent: () => {},
+    broadcastPendingCounts: () => {},
+    now: () => 0,
+  })
+  router.attachManager(shared)
+  const request = dialogRequest('shared-runtime')
+  shared.emit('event', request)
+  assert.deepEqual(approvals, [['pane:1', request.id]])
+  popupFocused = true
+  router.refreshOwners()
+  assert.deepEqual(approvals.slice(1), [['pane:1', null], ['quick-chat', request.id]])
+  assert.equal(router.getSecondaryRequest('pane:1'), null)
+  assert.equal(router.getSecondaryRequest('quick-chat')?.id, request.id)
 })

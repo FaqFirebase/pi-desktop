@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
-import { useAppStore, countPromptsWaitingElsewhere, formatPromptsWaiting } from '../store'
+import { useAppStore, formatPromptsWaiting } from '../store'
 import { DEFAULT_AGENT_ENGINE_LABEL, agentEngineLabel } from '../../../shared/agent-engine-label'
-import { summarizeBackgroundActivity, workspaceActivityIndicator } from './sidebar-activity'
+import { workspaceActivityIndicator } from './sidebar-activity'
 import { pathGroupKey, pathsEqual } from '../../../shared/path-compare'
 import { PI_DESKTOP_PRODUCT_NAME } from '../../../shared/product-name'
 import { clsx } from 'clsx'
@@ -17,7 +17,6 @@ import {
   Package,
   Layers,
   ChevronDown,
-  Check,
   Trash2,
   StickyNote,
   Archive,
@@ -29,7 +28,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState, useRef } from 'react'
 import { StatusPopover } from './status-popover'
-import { useContextMenu, buildOpenPathMenuItems, buildSessionContextMenu, useSessionPinActions } from './context-menu'
+import { useContextMenu, buildOpenPathMenuItems, buildSessionContextMenu, useSessionOpenBeside, useSessionPinActions } from './context-menu'
 import { SessionRowIcon, SessionUnreadDot } from './session-row-markers'
 import { SessionNameInput } from './session-name-input'
 import { orderSessionsPinnedFirst } from '../utils/session-pin-order'
@@ -39,11 +38,13 @@ import { formatRelativeTime } from '../utils/format-relative-time'
 import { SessionRuntimeIndicator } from './session-runtime-indicator'
 import { resolveRunSessionId } from '../utils/workflow-runs'
 import { useGlobalWorkflowOpen } from '../hooks'
+import { OpenProjectButton } from './open-project-button'
 import { clampSidebarWidth, resolveSidebarWidth } from '../../../shared/sidebar-width'
 import type { SessionListItem } from '../../../shared/ipc-contracts'
 import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape } from '../utils/escape-key'
 import { quickChatEntryTitle } from './sidebar-quick-chat'
+import { SshConnect } from './ssh-connect'
 
 /** Views reachable from the sidebar's Tools group. */
 type ToolView = 'packages' | 'notes' | 'skills' | 'diagnostics' | 'settings'
@@ -63,6 +64,55 @@ interface RecentSessionGroup {
 // Group path of sessions whose project folder is not known.
 const UNKNOWN_PROJECT_PATH = 'unknown'
 
+function SidebarSection({ section, label, action, children }: {
+  section: 'project' | 'workspace' | 'activity' | 'recent' | 'archived' | 'tools'
+  label: string
+  action?: React.ReactNode
+  children: React.ReactNode
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const key = `pi-desktop.sidebar.${section}.collapsed`
+  const [open, setOpen] = useState(() => {
+    const defaultOpen = section !== 'archived'
+    try {
+      const saved = localStorage.getItem(key)
+      return saved === null ? defaultOpen : saved !== 'true'
+    } catch { return defaultOpen }
+  })
+  const toggle = (): void => {
+    const nextOpen = !open
+    setOpen(nextOpen)
+    try { localStorage.setItem(key, String(!nextOpen)) } catch { /* Storage is optional. */ }
+  }
+  return (
+    <section className={clsx(
+      'flex flex-col px-2 py-1',
+      // The project section sits above the nav and shares the New session block's border.
+      section !== 'project' && 'border-b border-border',
+      !open && section !== 'project' && 'order-last',
+      section === 'recent' && open ? 'min-h-24 flex-1' : 'shrink-0',
+    )}>
+      <div className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          aria-expanded={open}
+          title={section === 'archived'
+            ? open ? t('sidebar.archived.collapseTitle') : t('sidebar.archived.expandTitle')
+            : label}
+          onClick={toggle}
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-2 text-left text-[10px] font-semibold uppercase tracking-[0.14em] text-muted hover:bg-surface-hover hover:text-primary focus-visible:ring-1 focus-visible:ring-focus"
+        >
+          <ChevronDown size={12} aria-hidden="true" className={clsx('shrink-0 transition-transform', !open && '-rotate-90')} />
+          {section === 'archived' && <Archive size={12} aria-hidden="true" className="shrink-0" />}
+          <span className="truncate">{label}</span>
+        </button>
+        {action}
+      </div>
+      {open && <div className="min-h-0 overflow-y-auto">{children}</div>}
+    </section>
+  )
+}
+
 export function Sidebar(): React.JSX.Element {
   const { t } = useTranslation()
   const activeEngineLabel = useAppStore((state) => agentEngineLabel(state.piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL)
@@ -75,7 +125,6 @@ export function Sidebar(): React.JSX.Element {
   const activeSessionRuntimeId = useAppStore((state) => state.activeSessionRuntimeId)
   const createNewSession = useAppStore((state) => state.createNewSession)
   const setTaskLauncherOpen = useAppStore((state) => state.setTaskLauncherOpen)
-  const openFolderAsWorkspace = useAppStore((state) => state.openFolderAsWorkspace)
   const openWorkflowRunsForSession = useAppStore((state) => state.openWorkflowRunsForSession)
   const openWorkflowRunsForWorkspace = useAppStore((state) => state.openWorkflowRunsForWorkspace)
   const setWorkflowPanelOpen = useAppStore((state) => state.setWorkflowPanelOpen)
@@ -89,6 +138,7 @@ export function Sidebar(): React.JSX.Element {
   const pinnedSessions = useAppStore((state) => state.pinnedSessions)
   const unreadSessions = useAppStore((state) => state.unreadSessions)
   const sessionPinActions = useSessionPinActions()
+  const sessionOpenBeside = useSessionOpenBeside()
   const archiveSession = useAppStore((state) => state.archiveSession)
   const unarchiveSession = useAppStore((state) => state.unarchiveSession)
   const deleteSession = useAppStore((state) => state.deleteSession)
@@ -99,7 +149,6 @@ export function Sidebar(): React.JSX.Element {
 
   const { show: showMenu, ContextMenuComponent: SessionMenu } = useContextMenu()
 
-  const [archivedOpen, setArchivedOpen] = useState(false)
 
   // The live width during a drag. Kept local so dragging never writes
   // settings.json; the draft outlives the drag so the row does not jump while the
@@ -224,11 +273,6 @@ export function Sidebar(): React.JSX.Element {
     await createNewSession()
   }
 
-  const openProject = async (): Promise<void> => {
-    const path = await window.piDesktop.system.openDialog({ title: t('dialogs.openProject.title') })
-    if (path) await openFolderAsWorkspace(path)
-  }
-
   // A tool view is only "showing" when nothing covers it — the global workflow
   // surface replaces the main pane while currentView stays put behind it.
   const toolViewShowing = (view: ToolView): boolean => currentView === view && !globalWorkflowOpen
@@ -264,6 +308,8 @@ export function Sidebar(): React.JSX.Element {
         onRename: isActive ? () => startSessionRename('recent') : undefined,
         onRuns: (s) => openWorkflowRunsForSession(resolveRunSessionId(s.piSessionId, s.sessionId) ?? s.sessionId),
         pin: sessionPinActions(session.sessionId),
+        // The main chat already shows the active session.
+        openBeside: isActive ? undefined : sessionOpenBeside(session),
       })
     )
   }
@@ -451,19 +497,10 @@ export function Sidebar(): React.JSX.Element {
 
       {/* Project + primary action */}
       <div className="border-b border-border pb-3">
-        <div className="flex items-center justify-between px-3 pt-3">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">{t('common.project')}</div>
-          <button
-            type="button"
-            onClick={() => void openProject()}
-            className="rounded p-1 text-muted transition-colors hover:bg-highlight hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-            title={t('sidebar.openProjectFolder.titleWithShortcut')}
-            aria-label={t('sidebar.openProjectFolder.ariaLabel')}
-          >
-            <FolderOpen size={14} />
-          </button>
-        </div>
-        <WorkspaceSwitcher onOpenProject={() => void openProject()} />
+        <SidebarSection section="project" label={t('common.project')} action={<OpenProjectButton />}>
+          <div className="px-1"><SshConnect variant="sidebar" /></div>
+          <WorkspaceSwitcher />
+        </SidebarSection>
         <div className="px-3">
           <button
             type="button"
@@ -488,10 +525,8 @@ export function Sidebar(): React.JSX.Element {
         </div>
       </div>
 
-      {/* Navigation */}
-      <nav className="space-y-3 border-b border-border px-2 py-3">
-        <div>
-          <div className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">{t('sidebar.nav.workspaceSection')}</div>
+      <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <SidebarSection section="workspace" label={t('sidebar.nav.workspaceSection')}>
           <div className="space-y-0.5">
             <SidebarItem
               icon={<MessageSquare size={14} />}
@@ -517,14 +552,11 @@ export function Sidebar(): React.JSX.Element {
               title={t('sidebar.nav.newTaskTitle', { agent: activeEngineLabel })}
             />
           </div>
-        </div>
-        <div>
-          <div className="mb-1 flex items-center gap-1 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
-            <span>{t('sidebar.nav.activitySection')}</span>
-            {activeWorkspace && (
-              <span className="min-w-0 truncate normal-case">· {activeWorkspace.name}</span>
-            )}
-          </div>
+        </SidebarSection>
+        <SidebarSection
+          section="activity"
+          label={activeWorkspace ? `${t('sidebar.nav.activitySection')} · ${activeWorkspace.name}` : t('sidebar.nav.activitySection')}
+        >
           <div className="space-y-0.5">
             <SidebarItem
               icon={<LayoutDashboard size={14} />}
@@ -568,28 +600,27 @@ export function Sidebar(): React.JSX.Element {
               }
             />
           </div>
-        </div>
-      </nav>
+        </SidebarSection>
 
       {/* Recent sessions for the active project. Cross-project history stays in Sessions. */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
-        <div className="mb-1 flex items-center justify-between px-2">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">
-            {activeWorkspace
-              ? t('sidebar.recentSessions.headingWithProject', { project: activeWorkspace.name })
-              : t('sidebar.recentSessions.headingNoProject')}
-          </div>
+      <SidebarSection
+        section="recent"
+        label={activeWorkspace
+          ? t('sidebar.recentSessions.headingWithProject', { project: activeWorkspace.name })
+          : t('sidebar.recentSessions.headingNoProject')}
+        action={(
           <button
             type="button"
             onClick={() => {
               setSessionsScope('all')
               setCurrentView('sessions')
             }}
-            className="text-[11px] text-muted transition-colors hover:text-accent-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+            className="shrink-0 px-2 py-1 text-[11px] text-muted transition-colors hover:text-accent-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
           >
             {t('sidebar.recentSessions.viewAll')}
           </button>
-        </div>
+        )}
+      >
         {activeWorkspace ? (
           recentSessionsForWorkspace.length === 0 ? (
             <div className="mx-2 mt-2 rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-faint">
@@ -614,34 +645,18 @@ export function Sidebar(): React.JSX.Element {
         ) : (
           recentGroups.map(renderRecentGroup)
         )}
-      </div>
+      </SidebarSection>
 
-      {/* Archived sessions (collapsible) */}
       {archivedList.length > 0 && (
-        <div className="shrink-0 border-t border-border px-2 py-1">
-          <button
-            onClick={() => setArchivedOpen((open) => !open)}
-            className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-xs font-medium uppercase tracking-wider text-dim hover:text-secondary transition-colors"
-            title={archivedOpen ? t('sidebar.archived.collapseTitle') : t('sidebar.archived.expandTitle')}
-          >
-            <ChevronDown
-              size={12}
-              className={clsx('shrink-0 transition-transform', !archivedOpen && '-rotate-90')}
-            />
-            <Archive size={12} className="shrink-0" />
-            <span>{t('sidebar.archived.heading', { count: archivedList.length })}</span>
-          </button>
-          {archivedOpen && (
-            <div className="max-h-48 overflow-y-auto pb-1">
-              {archivedList.map((session) => renderSessionRow(session))}
-            </div>
-          )}
-        </div>
+        <SidebarSection section="archived" label={t('sidebar.archived.heading', { count: archivedList.length })}>
+          <div className="max-h-48 overflow-y-auto pb-1">
+            {archivedList.map((session) => renderSessionRow(session))}
+          </div>
+        </SidebarSection>
       )}
 
       {/* Secondary tools stay available without competing with project/session work. */}
-      <div className="shrink-0 border-t border-border px-2 py-2">
-        <div className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-faint">{t('sidebar.tools.sectionLabel')}</div>
+      <SidebarSection section="tools" label={t('sidebar.tools.sectionLabel')}>
         <div className="grid grid-cols-2 gap-0.5">
           <SidebarItem
             compact
@@ -699,7 +714,10 @@ export function Sidebar(): React.JSX.Element {
             onClick={() => openToolView('settings')}
           />
         </div>
-      </div>
+      </SidebarSection>
+      {/* Auto margin takes only unused space; Recent keeps its full scroll area when open. */}
+      <div aria-hidden="true" className="mt-auto" />
+      </nav>
       {SessionMenu}
     </aside>
     <ResizeHandle
@@ -712,7 +730,7 @@ export function Sidebar(): React.JSX.Element {
 
 // ─── Workspace Switcher ──────────────────────────────────────────────────────
 
-function WorkspaceSwitcher({ onOpenProject }: { onOpenProject: () => void }): React.JSX.Element {
+function WorkspaceSwitcher(): React.JSX.Element {
   const { t } = useTranslation()
   const workspaces = useAppStore((state) => state.workspaces)
   const activeWorkspace = useAppStore((state) => state.activeWorkspace)
@@ -725,21 +743,7 @@ function WorkspaceSwitcher({ onOpenProject }: { onOpenProject: () => void }): Re
   const hiddenProjectTabIds = useAppStore((state) => state.hiddenProjectTabIds)
   const { show: showContextMenu, ContextMenuComponent: WorkspaceContextMenu } = useContextMenu()
 
-  // Prompts held for workspaces other than the active one — the active
-  // workspace's prompt is already on screen, so only elsewhere needs a badge.
-  const promptsWaitingElsewhere = countPromptsWaitingElsewhere(
-    pendingPromptCounts,
-    activeWorkspace?.id ?? null
-  )
-
-  // Background work in non-active workspaces, condensed to one header dot.
-  const backgroundActivity = summarizeBackgroundActivity(
-    workspaceActivity,
-    activeWorkspace?.id ?? null
-  )
-
-  const [isOpen, setIsOpen] = useState(false)
-  const [isRenaming, setIsRenaming] = useState(false)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
   const [newName, setNewName] = useState('')
   const renameCancelRef = useRef(false)
 
@@ -747,25 +751,27 @@ function WorkspaceSwitcher({ onOpenProject }: { onOpenProject: () => void }): Re
   const finishRenaming = (): void => {
     const cancelled = renameCancelRef.current
     renameCancelRef.current = false
-    setIsRenaming(false)
+    const workspaceId = renamingId
+    setRenamingId(null)
     const trimmed = newName.trim()
-    if (!cancelled && activeWorkspace && trimmed) void renameWorkspace(activeWorkspace.id, trimmed)
+    if (!cancelled && workspaceId && trimmed) void renameWorkspace(workspaceId, trimmed)
   }
 
-  const startRenaming = () => {
+  const startRenaming = (workspaceId: string, name: string): void => {
     renameCancelRef.current = false
-    setNewName(activeWorkspace?.name ?? '')
-    setIsRenaming(true)
-    setIsOpen(false)
+    setNewName(name)
+    setRenamingId(workspaceId)
   }
 
-  const handleChangeFolder = async () => {
-    if (!activeWorkspace) return
+  const handleChangeFolder = async (workspaceId: string): Promise<void> => {
     const path = await window.piDesktop.system.openDialog({ title: t('dialogs.selectWorkspaceFolder.title') })
-    if (path) await changeWorkspaceFolder(activeWorkspace.id, path)
+    if (path) await changeWorkspaceFolder(workspaceId, path)
   }
 
-  const handleWorkspaceContextMenu = (e: React.MouseEvent) => {
+  const handleWorkspaceContextMenu = (
+    e: React.MouseEvent,
+    workspace: { id: string; name: string; path: string }
+  ): void => {
     e.preventDefault()
     e.stopPropagation()
     showContextMenu(e, [
@@ -773,153 +779,117 @@ function WorkspaceSwitcher({ onOpenProject }: { onOpenProject: () => void }): Re
         id: 'rename',
         label: t('sidebar.workspaceMenu.rename'),
         icon: <Pencil size={14} />,
-        disabled: !activeWorkspace,
-        action: startRenaming,
+        action: () => startRenaming(workspace.id, workspace.name),
       },
       {
         id: 'change-folder',
         label: t('sidebar.workspaceMenu.changeFolder'),
         icon: <FolderOpen size={14} />,
-        disabled: !activeWorkspace,
         action: () => {
-          void handleChangeFolder()
+          void handleChangeFolder(workspace.id)
         },
       },
-      ...(activeWorkspace ? [
-        { id: 'open-path-divider', label: '', divider: true, action: () => {} },
-        ...buildOpenPathMenuItems(async () => activeWorkspace.path),
-      ] : []),
+      { id: 'open-path-divider', label: '', divider: true, action: () => {} },
+      ...buildOpenPathMenuItems(async () => workspace.path),
     ])
   }
 
-  return (
-    <div className="px-3 py-2">
-      {/* Current workspace */}
-      {isRenaming ? (
-        <div className="flex items-center gap-2 rounded-md bg-surface px-3 py-2">
-          <Layers size={14} style={{ color: activeWorkspace?.color ?? '#6b7280' }} />
-          <input
-            type="text"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => {
-              if (isImeComposing(e.nativeEvent)) return
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                e.currentTarget.blur()
-              } else if (claimEscape(e.nativeEvent)) {
-                renameCancelRef.current = true
-                e.currentTarget.blur()
-              }
-            }}
-            onBlur={finishRenaming}
-            placeholder={t('sidebar.workspaceSwitcher.namePlaceholder')}
-            className="min-w-0 flex-1 rounded border border-border-strong bg-card px-2 py-1 text-sm text-primary placeholder:text-faint focus:border-focus focus:outline-none"
-            autoFocus
-          />
-        </div>
-      ) : (
-        <button
-          onClick={() => setIsOpen(!isOpen)}
-          onDoubleClick={startRenaming}
-          onContextMenu={handleWorkspaceContextMenu}
-          title={t('sidebar.workspaceSwitcher.triggerTitle')}
-          className="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm text-primary hover:bg-surface-hover transition-colors"
-        >
-          <div className="flex min-w-0 items-center gap-2 text-left">
-            <Layers size={14} className="shrink-0" style={{ color: activeWorkspace?.color ?? '#6b7280' }} />
-            <div className="min-w-0">
-              <div className="truncate text-sm">{activeWorkspace?.name ?? t('sidebar.workspaceSwitcher.noWorkspace')}</div>
-              {activeWorkspace && (
-                <div className="truncate text-[10px] text-faint">{activeWorkspace.path}</div>
-              )}
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {backgroundActivity && (
-              <span
-                className={clsx(
-                  'h-2 w-2 rounded-full',
-                  backgroundActivity.colorClass,
-                  backgroundActivity.pulse && 'animate-pulse'
-                )}
-                title={backgroundActivity.label}
-              />
-            )}
-            {promptsWaitingElsewhere > 0 && (
-              <span
-                className="rounded bg-warning-bg px-1.5 py-0.5 text-[10px] text-warning"
-                title={t('sidebar.promptsWaitingInOtherWorkspaces', { count: promptsWaitingElsewhere })}
-              >
-                {promptsWaitingElsewhere}
-              </span>
-            )}
-            <ChevronDown
-              size={14}
-              className={clsx(
-                'text-dim transition-transform',
-                isOpen && 'rotate-180'
-              )}
-            />
-          </div>
-        </button>
-      )}
-      {WorkspaceContextMenu}
+  if (workspaces.length === 0) {
+    return (
+      <div className="px-4 py-2 text-sm text-faint">{t('sidebar.workspaceSwitcher.noWorkspace')}</div>
+    )
+  }
 
-      {/* Dropdown */}
-      {isOpen && (
-        <div className="mt-1 rounded-md border border-border bg-surface py-1 animate-fade-in">
-          {/* Workspace list */}
-          {workspaces.map((ws) => (
+  return (
+    <div className="px-1 py-2">
+      {/* Every project stays listed; the list scrolls once it outgrows the panel. */}
+      <div className="max-h-[40vh] space-y-0.5 overflow-y-auto">
+        {workspaces.map((ws) => {
+          const isActive = ws.id === activeWorkspace?.id
+          const tabClosed = hiddenProjectTabIds.includes(ws.id)
+          const promptsWaiting = isActive ? 0 : (pendingPromptCounts[ws.id] ?? 0)
+          const indicator = workspaceActivityIndicator(workspaceActivity[ws.id])
+
+          if (ws.id === renamingId) {
+            return (
+              <div key={ws.id} className="flex items-center gap-2 rounded-md bg-surface px-3 py-2">
+                <Layers size={14} className="shrink-0" style={{ color: ws.color }} />
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (isImeComposing(e.nativeEvent)) return
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      e.currentTarget.blur()
+                    } else if (claimEscape(e.nativeEvent)) {
+                      renameCancelRef.current = true
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  onBlur={finishRenaming}
+                  placeholder={t('sidebar.workspaceSwitcher.namePlaceholder')}
+                  className="min-w-0 flex-1 rounded border border-border-strong bg-card px-2 py-1 text-sm text-primary placeholder:text-faint focus:border-focus focus:outline-none"
+                  autoFocus
+                />
+              </div>
+            )
+          }
+
+          return (
             <div
               key={ws.id}
-              className="group flex items-center justify-between px-3 py-1.5 hover:bg-surface-hover"
+              className={clsx(
+                'group flex items-center rounded-md transition-colors',
+                isActive ? 'bg-card' : 'hover:bg-surface-hover'
+              )}
             >
               <button
-                onClick={() => {
-                  void activateWorkspace(ws.id)
-                  setIsOpen(false)
-                }}
-                className="flex items-center gap-2 min-w-0 flex-1 text-left"
-                title={hiddenProjectTabIds.includes(ws.id) ? t('sidebar.workspaceSwitcher.tabClosedTitle') : undefined}
+                type="button"
+                onClick={() => void activateWorkspace(ws.id)}
+                onDoubleClick={() => startRenaming(ws.id, ws.name)}
+                onContextMenu={(e) => handleWorkspaceContextMenu(e, ws)}
+                title={tabClosed ? t('sidebar.workspaceSwitcher.tabClosedTitle') : t('sidebar.workspaceSwitcher.triggerTitle')}
+                aria-current={isActive ? 'true' : undefined}
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-1.5 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
               >
-                <div
-                  className="h-2 w-2 rounded-full shrink-0"
-                  style={{ backgroundColor: ws.color }}
-                />
-                <span className={clsx('text-sm truncate', hiddenProjectTabIds.includes(ws.id) ? 'text-faint' : 'text-secondary')}>{ws.name}</span>
-                {ws.id === activeWorkspace?.id && (
-                  <Check size={12} className="shrink-0 text-success" />
-                )}
-                {ws.id !== activeWorkspace?.id && (pendingPromptCounts[ws.id] ?? 0) > 0 && (
+                <Layers size={14} className="shrink-0" style={{ color: ws.color }} />
+                <div className="min-w-0 flex-1">
+                  <div
+                    className={clsx(
+                      'truncate text-sm',
+                      isActive ? 'text-primary' : tabClosed ? 'text-faint' : 'text-secondary'
+                    )}
+                  >
+                    {ws.name}
+                  </div>
+                  {isActive && <div className="truncate text-[10px] text-faint">{ws.path}</div>}
+                </div>
+                {promptsWaiting > 0 && (
                   <span
                     className="shrink-0 rounded bg-warning-bg px-1.5 py-0.5 text-[10px] text-warning"
-                    title={formatPromptsWaiting(pendingPromptCounts[ws.id])}
+                    title={formatPromptsWaiting(promptsWaiting)}
                   >
-                    {pendingPromptCounts[ws.id]}
+                    {promptsWaiting}
                   </span>
                 )}
-                {(() => {
-                  const indicator = workspaceActivityIndicator(workspaceActivity[ws.id])
-                  return indicator ? (
-                    <span
-                      className={clsx(
-                        'h-2 w-2 shrink-0 rounded-full',
-                        indicator.colorClass,
-                        indicator.pulse && 'animate-pulse'
-                      )}
-                      title={indicator.label}
-                    />
-                  ) : null
-                })()}
+                {indicator && (
+                  <span
+                    className={clsx(
+                      'h-2 w-2 shrink-0 rounded-full',
+                      indicator.colorClass,
+                      indicator.pulse && 'animate-pulse'
+                    )}
+                    title={indicator.label}
+                  />
+                )}
               </button>
               {workspaces.length > 1 && (
                 <button
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    removeWorkspace(ws.id)
-                  }}
-                  className="rounded p-1 text-faint opacity-0 group-hover:opacity-100 hover:text-error transition-all"
+                  type="button"
+                  onClick={() => removeWorkspace(ws.id)}
+                  className="mr-1 shrink-0 rounded p-1 text-faint opacity-0 transition-all hover:text-error focus-visible:opacity-100 group-hover:opacity-100"
                   title={t('store.confirm.removeWorkspaceTitle')}
                   aria-label={t('store.confirm.removeWorkspaceTitle')}
                 >
@@ -927,21 +897,10 @@ function WorkspaceSwitcher({ onOpenProject }: { onOpenProject: () => void }): Re
                 </button>
               )}
             </div>
-          ))}
-
-          <button
-            type="button"
-            onClick={() => {
-              setIsOpen(false)
-              onOpenProject()
-            }}
-            className="flex w-full items-center gap-2 border-t border-border px-3 py-2 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-secondary"
-          >
-            <FolderOpen size={12} />
-            {t('sidebar.workspaceSwitcher.openProjectEllipsis')}
-          </button>
-        </div>
-      )}
+          )
+        })}
+      </div>
+      {WorkspaceContextMenu}
     </div>
   )
 }

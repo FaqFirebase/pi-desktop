@@ -76,8 +76,11 @@ src/
 │   ├── browser-pane.ts           # Browser pane: address-bar URL rule (http/https only), fixed pane keys, zoom steps, saved URLs
 │   ├── chat-import.ts            # Chat import contracts: sources, source labels, imported-message markers
 │   ├── browser-pick.ts           # Element picker: selector, label, caps, pick payload check, capture rect
+│   ├── split-pane.ts             # Split pane slots, their bound-chat channels, the pane update event
 │   ├── repo-set-draft.ts         # Repo set editing: unique names; the first repository is the main one
 │   ├── subagent-task.ts          # Subagent rows for the Subagents panel, rail badge and composer strip: parsers and reducers
+│   ├── agent-monitor.ts          # OMP role monitor contracts: Main/Smol/Slow/Advisor usage, models, Advisor state
+│   ├── agent-roles.ts            # Smol/Slow/Advisor selectors (`provider/id[:thinking]`): parse, build, normalize
 │   ├── extension-status.ts       # Extension statuses (ctx.ui.setStatus) of one runtime: apply one setStatus request; tell a statuses-only snapshot change apart
 │   ├── untrusted-data.ts         # Wrap file/agent text as a labeled untrusted-data block
 │   ├── agent-engine-label.ts     # Display names for the Pi/OMP engines (every surface reads this one map)
@@ -182,10 +185,15 @@ src/
 │   ├── chat-import-runner.ts     # Chat import: stream each source, write a temp file, rename into the engine's store
 │   ├── session-lineage-reader.ts # Parent links and labels across the session store
 │   ├── get-messages-trim.ts      # Shrink a get_messages response before IPC
+│   ├── message-update-trim.ts    # Drop the whole-message copies from each streamed message_update as it arrives
 │   ├── map-concurrent.ts         # Bounded-concurrency mapper
 │   ├── extension-ui-ipc.ts       # Extension-UI half of the IPC surface
-│   ├── pi-event-router.ts        # Routes every runtime's Pi events to the renderer
+│   ├── pi-event-router.ts        # Routes every runtime's Pi events to the renderer; secondary views (Quick Chat, split panes) own their runtime's approvals
 │   ├── subagent-transcripts.ts   # Subagent transcripts: OMP RPC, pi-subagents inspect command, foreground session files
+│   ├── agent-monitor.ts          # Per-process OMP role monitor: picker roles, Advisor on/off, project role change + restart
+│   ├── agent-advisor.ts          # `/advisor` built-in calls and their output capture
+│   ├── agent-ledger.ts           # Role, advisor and subagent usage read from OMP session journals
+│   ├── agent-roles.ts            # Role overrides: Settings defaults + project choice merged into one `--config` overlay; OMP config.yml read only
 │   ├── git-worktree.ts           # Isolated Git worktrees for New Task; a missing git binary is GitNotInstalledError
 │   ├── git-head-watcher.ts       # Reports a HEAD or local branch change made outside the app; always on for the active workspace
 │   ├── folder-tree-watcher.ts    # Linux disk watcher: one fs.watch per folder, none per file; follows folders made or removed later
@@ -238,6 +246,8 @@ src/
         ├── message-grouping.ts   # Tool-name labels and message grouping
         ├── next-steps.ts         # Hide next-steps calls from the chat; the latest turn's suggested steps
         ├── send-queue.ts         # Messages sent while the agent works, per workspace; the store sends the oldest at turn end
+        ├── frame-batch.ts        # Hold streamed message_update events until the next frame (main store and Quick Chat); other events apply them first
+        ├── streaming-markdown.ts # Split a streaming answer into finished Markdown blocks, the tail being written, and an open code fence
         ├── editor-terminal-state.ts # Store reducers for a workspace's Editor terminal tab
         ├── turn-activity.ts      # Running-turn elapsed time and the "no event for 30 s" stall rule
         ├── reattached-tool-calls.ts # Mark unfinished tool calls as running when a view returns mid-turn
@@ -301,6 +311,8 @@ src/
             ├── model-selector.tsx # Composer model picker (searchable, keyboard-driven)
             ├── subagent-progress.tsx # Compact live subagent strip on the composer
             ├── subagent-panel.tsx # Right-side Subagents panel: the chat's subagents and one live transcript
+            ├── agent-monitor.tsx  # Subagents panel: role models, usage, Advisor toggle, project model change
+            ├── agent-role-settings.tsx # Settings > Agent Configuration: Smol/Slow/Advisor models for every OMP session
             ├── subagent-task-row.tsx # One subagent row with its status icon
             ├── voice-mic-button.tsx # Composer mic button for voice dictation
             ├── chat-code-highlight.ts # Fenced-code syntax highlighting -> HTML
@@ -310,6 +322,7 @@ src/
             ├── council-panels.tsx # Council planning live cards + gate
             ├── message-bubble.tsx # Messages with edit/branch/copy/export
             ├── streaming-bubble.tsx # Live streaming indicator
+            ├── streaming-markdown.tsx # Streaming Markdown: finished blocks render once; an open code fence stays plain until it closes
             ├── next-steps-bar.tsx # Suggested next steps under the reply; a click fills the composer
             ├── send-queue-list.tsx # Queued messages on the composer: Send now, Edit, Remove; shows when the queue is paused
             ├── turn-activity-line.tsx # "Working · 1m12s" while a turn runs; a stall warning with Stop
@@ -373,6 +386,7 @@ src/
             ├── repo-bar.tsx       # Linked task repositories under the tab bar; selecting one switches the panels to it
             ├── linked-task-dialog.tsx # Start or edit a linked task across a repo set's repositories
             ├── ship-all-dialog.tsx # Ship all: one commit message and pull request text for every changed repository
+            ├── split-panes.tsx    # Chat columns beside the main chat, one session each (the Quick Chat view in pane mode)
             └── workspace-tabs.tsx # Project tabs (drag to reorder) and the project's session tabs
 resources/
 ├── pi-desktop-permissions.ts     # Pi extension that enforces permission modes and rules
@@ -478,6 +492,15 @@ resources/
 - Click a workspace file link (chat or file tree) to open it in a side pane: code (CodeMirror), image, PDF, or HTML. HTML runs in a sandboxed `<webview>` (no Node access, isolated partition, `file://` source only). HTML preview runs scripts and network only when the workspace is trusted; an untrusted workspace gets a static preview with a "Trust workspace" banner. A PDF preview gets plugins and scripts only when its URL loads a .pdf file, and for an untrusted workspace its partition loads only PDF files and the built-in viewer's own files (`preview-guest.ts`)
 - The Browser view (rail button) shows any http or https page, one per workspace, and remembers the last page per workspace. Pick highlights an element and adds a text block (page, selector, text, HTML) and a screenshot to the composer; nothing is sent until the user presses Send. A pop-up loads in the pane only right after a click; downloads are refused. Fixed keys while the page has focus: Mod+R, Mod+L, Mod+= / Mod+- / Mod+0, Esc ends picking
 
+### Split panes
+
+- Up to three more chats sit beside the main chat, one session each (`components/split-panes.tsx`). While panes are open, every chat column (main and panes) starts with a bar holding its session name; a pane's bar also has Show in main view and Close. A pane's session tab carries the split icon, and a click on it goes to the pane. A new-task pane looks like the main chat's empty session (prompt, example prompts, composer, project and session pickers). Open one from the split button next to New session (a new task), or with Open beside on a session tab or a session row (sidebar, Sessions view) of an open project
+- Each pane is the Quick Chat view in pane mode on its own slot (`shared/split-pane.ts`): main runs one bound-chat host per slot (`createBoundChatHandlers` in `ipc/quick-chat-handlers.ts`), so a pane streams, takes prompts and stops only its own session. The main window's store still follows only the active session
+- A pane owns its session's approvals while main shows another session; the router keys owners per view (`SecondaryView` in `pi-event-router.ts`), so only the view that shows a dialog can answer it. A focused Quick Chat popup comes first, then main, then panes ahead of the popup
+- Escape stops only the chat that holds focus: a pane root carries `data-chat-scope="pane"`, and focus outside every pane belongs to the main chat (`useChatKeyboard`)
+- Dragging the bar between two columns moves width between those two only (each column keeps at least 320 px); widths are shares of the row in the store (`mainSplitWeight`, `SplitPaneEntry.weight`) and reset when the last pane closes
+- Panes are not saved: closing one (or reloading the window) releases its session, and a session the pane only looked at closes. Pane channels are relayed in SSH windows like the main window's
+
 ### Workflow runs
 
 - `workflow-monitor.ts` reads runs of the pi-dynamic-workflows extension from `~/.pi/workflows`
@@ -567,7 +590,7 @@ Click the status icon in the sidebar header to see:
 
 ### Settings
 
-- Agent Configuration: engine (auto-detect / Pi / OMP) and executable path
+- Agent Configuration: engine (auto-detect / Pi / OMP) and executable path; Smol, Slow and Advisor models (and thinking level) for every new OMP session (`ompModelRoles`), saved at once. Next to an unset role it shows what OMP's own `config.yml` assigns; the desktop never writes that file. A project's choice in the Subagents panel wins; both reach OMP as one `--config` overlay under `<GUI data dir>/agent-roles/launch/`
 - Theme: Dark, Light, System, Nord, Gruvbox, Breeze Dark, Breeze Light, Breeze Claudius (Breeze Dark base with a deep chat surface, contributed by @sumit-m). It applies immediately. **The default is `system`**, which maps light mode to `light` and dark mode to `dark`; Breeze Claudius is opt-in only
 - UI font (a font list; empty uses the bundled defaults) and independent UI / Terminal / Code Editor font size sliders
 - Chat width: Normal (readable middle column) or Full width (messages and composer fill the chat area)
@@ -633,6 +656,7 @@ Instances on different data dirs can read one session store, and two agents on o
 | `<GUI data dir>/session-auto-tags.json` | Machine-derived session tags |
 | `<GUI data dir>/permission-rules.json` | Global permission rules |
 | `<canonical data dir>/session-claims/` | One claim file per session an instance runs an agent on (shared by every instance, whatever its data dir) |
+| `<GUI data dir>/agent-roles/` | Per-project OMP role overrides (`<hash>.yml`) and the merged overlay passed to OMP (`launch/<hash>.yml`) |
 | `<GUI data dir>/repo-sets.json` | Saved repo sets for linked tasks |
 | `<GUI data dir>/repo-maps/` | One repo map per running linked task, read by the agent extensions |
 | `<GUI data dir>/themes/` | User theme files |

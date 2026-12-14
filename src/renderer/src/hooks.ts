@@ -17,7 +17,7 @@ import { currentNavigationType, launchView } from './utils/launch-view'
  * Must be called once in the top-level component tree.
  */
 export function usePiEvents(): void {
-  const handlePiEvent = useAppStore((state) => state.handlePiEvent)
+  const receivePiEvent = useAppStore((state) => state.receivePiEvent)
   const handlePendingPromptCounts = useAppStore((state) => state.handlePendingPromptCounts)
   const handleWorkspaceActivity = useAppStore((state) => state.handleWorkspaceActivity)
   const handleSessionRuntime = useAppStore((state) => state.handleSessionRuntime)
@@ -26,7 +26,7 @@ export function usePiEvents(): void {
 
   useEffect(() => {
     // Subscribe to Pi events (status changes arrive here too, as 'status_change').
-    const unsubscribeEvent = window.piDesktop.onEvent(handlePiEvent)
+    const unsubscribeEvent = window.piDesktop.onEvent(receivePiEvent)
     const unsubscribeCounts = window.piDesktop.onPendingPrompts(handlePendingPromptCounts)
     const unsubscribeActivity = window.piDesktop.onWorkspaceActivity(handleWorkspaceActivity)
     const unsubscribeUnread = window.piDesktop.onUnreadSessions(handleUnreadSessions)
@@ -121,7 +121,15 @@ export function usePiEvents(): void {
       unsubscribeRuntimeState()
       unsubscribeActivate()
     }
-  }, [handlePiEvent, handlePendingPromptCounts, handleWorkspaceActivity, handleUnreadSessions, handleSessionRuntime, recoverPendingPrompts])
+  }, [receivePiEvent, handlePendingPromptCounts, handleWorkspaceActivity, handleUnreadSessions, handleSessionRuntime, recoverPendingPrompts])
+}
+
+/** Open alongside the current project, keeping its agent and terminal alive. */
+export async function openProject(): Promise<void> {
+  const path = await window.piDesktop.system.openDialog({ title: t('dialogs.openProject.title') })
+  if (path && await useAppStore.getState().openFolderAsWorkspace(path)) {
+    useAppStore.getState().setWorkflowPanelOpen(false)
+  }
 }
 
 /**
@@ -147,14 +155,9 @@ export function useMenuActions(): void {
           setCurrentView('settings')
           break
         case 'menu:new-workspace':
-          setCurrentView('settings') // Open settings where workspace creation lives
+        case 'menu:open-project':
+          void openProject()
           break
-        case 'menu:open-project': {
-          void window.piDesktop.system.openDialog({ title: t('dialogs.openProject.title') }).then((path) => {
-            if (path) void useAppStore.getState().openFolderAsWorkspace(path)
-          })
-          break
-        }
       }
     })
 
@@ -534,11 +537,13 @@ export function useChatKeyboard(
   onSend: (message: string) => void,
   onSendNow: (message: string) => void,
   inputRef: React.RefObject<HTMLTextAreaElement | null>,
-  { active, streaming, escape, onEscape }: {
+  { active, streaming, escape, onEscape, scope }: {
     active: boolean
     streaming: boolean
     escape: 'abort' | 'hide'
     onEscape: () => void
+    /** The chat's root. With split panes on screen, Escape stops only the chat that holds focus. */
+    scope: React.RefObject<HTMLElement | null>
   }
 ): void {
   useEffect(() => {
@@ -546,6 +551,9 @@ export function useChatKeyboard(
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isImeComposing(e)) return
       if (e.key === 'Escape' && (escape === 'hide' || isAbortShortcut(e, streaming))) {
+        // Focus outside every pane belongs to the main chat.
+        const focusedPane = document.activeElement?.closest('[data-chat-scope]') ?? null
+        if (focusedPane !== (scope.current?.closest('[data-chat-scope]') ?? null)) return
         e.preventDefault()
         onEscape()
         return
@@ -562,7 +570,7 @@ export function useChatKeyboard(
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [active, streaming, escape, onSend, onSendNow, onEscape, inputRef])
+  }, [active, streaming, escape, onSend, onSendNow, onEscape, inputRef, scope])
 }
 
 /** A Pi built-in that maps to a GUI action rather than being inserted as text. */
@@ -649,7 +657,7 @@ export function useInitialize(): void {
       // background matches from the start.
       subscribeAppliedTheme(syncWindowBackground)
       await loadSettings()
-      const openToHome = launchView({
+      const openToHome = !window.piDesktop.ssh?.host && launchView({
         openToHomeOnLaunch: useAppStore.getState().settings?.openToHomeOnLaunch ?? DEFAULT_SETTINGS.openToHomeOnLaunch,
         navigationType: currentNavigationType(),
       }) === 'home'

@@ -19,6 +19,7 @@ function actionLabel(action: ShortcutAction, t: TFunction): string {
     case 'thinkingBlocks': return t('settings.shortcuts.thinkingBlocks')
     case 'commitPush': return t('settings.shortcuts.commitPush')
     case 'sidebar': return t('settings.shortcuts.sidebar')
+    case 'focusMode': return t('workspaceLayout.focusMode')
     case 'files': return t('chat.toolbar.fileTree')
     case 'review': return t('chat.toolbar.reviewPanel')
     case 'newSession': return t('common.newSession')

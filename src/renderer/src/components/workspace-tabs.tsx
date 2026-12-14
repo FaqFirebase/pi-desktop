@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, Boxes, CheckCircle2, FolderOpen, GitBranch, Loader2, MessageSquarePlus, PanelLeft, Pencil, Plus, Settings, X, XCircle } from 'lucide-react'
+import { AlertCircle, Boxes, CheckCircle2, Columns2, FolderOpen, GitBranch, GitBranchPlus, Loader2, MessageSquarePlus, PanelLeft, Pencil, Settings, X, XCircle } from 'lucide-react'
+import { SPLIT_PANE_SLOTS } from '../../../shared/split-pane'
+import { OpenProjectButton } from './open-project-button'
 import { clsx } from 'clsx'
 import { useAppStore } from '../store'
 import { useGlobalWorkflowOpen } from '../hooks'
@@ -21,6 +23,17 @@ function tabLabel(workspace: Workspace): string {
 }
 
 export function WorkspaceTabs(): React.JSX.Element {
+  const showProjects = useAppStore((state) => !state.focusMode && state.projectTabsVisible)
+  const showSessions = useAppStore((state) => !state.focusMode && state.sessionTabsVisible)
+  return (
+    <>
+      {showProjects && <ProjectTabRow />}
+      {showSessions && <SessionTabRow />}
+    </>
+  )
+}
+
+function ProjectTabRow(): React.JSX.Element {
   const { t } = useTranslation()
   const workspaces = useAppStore((state) => state.workspaces)
   const projectTabOrder = useAppStore((state) => state.projectTabOrder)
@@ -29,9 +42,6 @@ export function WorkspaceTabs(): React.JSX.Element {
   const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{ id: string; placement: 'before' | 'after' } | null>(null)
   const activeWorkspace = useAppStore((state) => state.activeWorkspace)
-  const sessionList = useAppStore((state) => state.sessionList)
-  const sessionRuntimes = useAppStore((state) => state.sessionRuntimes)
-  const activeSessionRuntimeId = useAppStore((state) => state.activeSessionRuntimeId)
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
   const toggleSidebar = useAppStore((state) => state.toggleSidebar)
   const workspaceActivity = useAppStore((state) => state.workspaceActivity)
@@ -39,22 +49,10 @@ export function WorkspaceTabs(): React.JSX.Element {
   const globalWorkflowOpen = useGlobalWorkflowOpen()
   const setWorkflowPanelOpen = useAppStore((state) => state.setWorkflowPanelOpen)
   const activateWorkspace = useAppStore((state) => state.activateWorkspace)
-  const switchSession = useAppStore((state) => state.switchSession)
-  const closeSessionTab = useAppStore((state) => state.closeSessionTab)
   const closeProjectTab = useAppStore((state) => state.closeProjectTab)
   const createWorktreeTab = useAppStore((state) => state.createWorktreeTab)
   const setLinkedTaskDialog = useAppStore((state) => state.setLinkedTaskDialog)
-  const createNewSession = useAppStore((state) => state.createNewSession)
-  const newSessionShortcut = useAppStore((state) => activeShortcuts(state).newSession)
   const setCurrentView = useAppStore((state) => state.setCurrentView)
-  const sessionState = useAppStore((state) => state.sessionState)
-  const setSessionName = useAppStore((state) => state.setSessionName)
-  const sessionLoading = useAppStore((state) => state.sessionLoading)
-  const { show: showMenu, ContextMenuComponent } = useContextMenu()
-  // The rename RPC reaches the runtime main has active, so only that tab
-  // renames. A rename left open when another tab becomes active ends unsaved.
-  const [renamingRuntimeId, setRenamingRuntimeId] = useState<string | null>(null)
-  if (renamingRuntimeId !== null && !sessionRuntimes[renamingRuntimeId]?.active) setRenamingRuntimeId(null)
 
   const toolView = ['settings', 'packages', 'notes', 'skills', 'diagnostics'] as const
   const toolsActive =
@@ -64,14 +62,14 @@ export function WorkspaceTabs(): React.JSX.Element {
     () => getProjectTabs(workspaces, projectTabOrder, hiddenProjectTabIds),
     [workspaces, projectTabOrder, hiddenProjectTabIds]
   )
-  const sessionTabs = useMemo(
-    () => getSessionTabs(sessionRuntimes, activeWorkspace?.id),
-    [activeWorkspace?.id, sessionRuntimes]
-  )
+
+  const activeTab = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    activeTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeWorkspace?.id, toolsActive])
 
   return (
-    <div className="flex shrink-0 flex-col bg-app">
-    <div className="flex h-10 items-end gap-1 overflow-x-auto border-b border-border px-2 pt-1">
+    <div className="flex h-10 shrink-0 items-end gap-1 border-b border-border bg-app px-2 pt-1">
       {!sidebarOpen && (
         <button
           type="button"
@@ -83,6 +81,7 @@ export function WorkspaceTabs(): React.JSX.Element {
           <PanelLeft size={15} />
         </button>
       )}
+      <div className="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto">
       {tabs.map((workspace) => {
         const active = workspace.id === activeWorkspace?.id && !toolsActive
         const activity = workspaceActivity[workspace.id]
@@ -96,6 +95,7 @@ export function WorkspaceTabs(): React.JSX.Element {
         return (
           <div
             key={workspace.id}
+            ref={active ? activeTab : null}
             draggable
             onDragStart={(event) => {
               event.dataTransfer.setData(PROJECT_TAB_DRAG_TYPE, workspace.id)
@@ -224,6 +224,10 @@ export function WorkspaceTabs(): React.JSX.Element {
         </div>
       )}
 
+      </div>
+      <div className="mb-1 flex min-w-0 max-w-[40%] items-center border-l border-border pl-1">
+        <OpenProjectButton />
+      </div>
       <button
         type="button"
         onClick={() => void createWorktreeTab()}
@@ -231,7 +235,7 @@ export function WorkspaceTabs(): React.JSX.Element {
         title={t('workspaceTabs.newIsolatedTabTitle')}
         aria-label={t('workspaceTabs.newIsolatedTabAriaLabel')}
       >
-        <Plus size={15} />
+        <GitBranchPlus size={15} />
       </button>
       <button
         type="button"
@@ -243,14 +247,50 @@ export function WorkspaceTabs(): React.JSX.Element {
         <Boxes size={15} />
       </button>
     </div>
-    {/* The row shows for every open project, even before its first session,
-        so the new session button always has a home. */}
-    {activeWorkspace && (
-      <div className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-border/70 px-2">
+  )
+}
+
+function SessionTabRow(): React.JSX.Element | null {
+  const { t } = useTranslation()
+  const activeWorkspace = useAppStore((state) => state.activeWorkspace)
+  const sessionList = useAppStore((state) => state.sessionList)
+  const sessionRuntimes = useAppStore((state) => state.sessionRuntimes)
+  const activeSessionRuntimeId = useAppStore((state) => state.activeSessionRuntimeId)
+  const setWorkflowPanelOpen = useAppStore((state) => state.setWorkflowPanelOpen)
+  const switchSession = useAppStore((state) => state.switchSession)
+  const closeSessionTab = useAppStore((state) => state.closeSessionTab)
+  const createNewSession = useAppStore((state) => state.createNewSession)
+  const newSessionShortcut = useAppStore((state) => activeShortcuts(state).newSession)
+  const setCurrentView = useAppStore((state) => state.setCurrentView)
+  const sessionState = useAppStore((state) => state.sessionState)
+  const setSessionName = useAppStore((state) => state.setSessionName)
+  const sessionLoading = useAppStore((state) => state.sessionLoading)
+  const openSplitPane = useAppStore((state) => state.openSplitPane)
+  const splitPanes = useAppStore((state) => state.splitPanes)
+  const splitPanesFull = splitPanes.length >= SPLIT_PANE_SLOTS.length
+  const { show: showMenu, ContextMenuComponent } = useContextMenu()
+  // The rename RPC reaches the runtime main has active, so only that tab
+  // renames. A rename left open when another tab becomes active ends unsaved.
+  const [renamingRuntimeId, setRenamingRuntimeId] = useState<string | null>(null)
+  if (renamingRuntimeId !== null && !sessionRuntimes[renamingRuntimeId]?.active) setRenamingRuntimeId(null)
+
+  const sessionTabs = useMemo(
+    () => getSessionTabs(sessionRuntimes, activeWorkspace?.id),
+    [activeWorkspace?.id, sessionRuntimes]
+  )
+
+  // An open project gets a new-session button even before its first session.
+  if (!activeWorkspace) return null
+
+  return (
+    <>
+      <div className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-border/70 bg-app px-2">
         <span className="mr-1 shrink-0 text-[10px] uppercase tracking-wide text-faint">{t('workspaceTabs.sessions')}</span>
         {sessionTabs.map((runtime) => {
           const session = sessionList.find((item) => runtime.sessionPath && pathsEqual(item.path, runtime.sessionPath))
           const active = runtime.runtimeId === activeSessionRuntimeId || runtime.active
+          // A session shown in a split pane: its tab focuses the pane instead of the main chat.
+          const paneSlot = active ? undefined : splitPanes.find((pane) => pane.runtimeId === runtime.runtimeId)?.slot
           // The chat already shows this tab's session.
           const shown = Boolean(sessionState?.sessionFile && runtime.sessionPath && pathsEqual(sessionState.sessionFile, runtime.sessionPath))
           // A session gets its list row only once its file has content; until
@@ -299,6 +339,16 @@ export function WorkspaceTabs(): React.JSX.Element {
                         action: () => setRenamingRuntimeId(runtime.runtimeId),
                       }]
                     : []),
+                  // The main chat already shows the active tab; a pane already shows its own.
+                  ...(!active && paneSlot === undefined
+                    ? [{
+                        id: 'session-tab-split',
+                        label: t('splitPane.openBeside'),
+                        icon: <Columns2 size={14} />,
+                        disabled: splitPanesFull,
+                        action: () => { openSplitPane({ runtimeId: runtime.runtimeId }) },
+                      }]
+                    : []),
                   {
                     id: 'session-tab-close',
                     label: t('workspaceTabs.closeSessionTab'),
@@ -309,29 +359,37 @@ export function WorkspaceTabs(): React.JSX.Element {
               }}
               className={clsx(
                 'group relative flex min-w-0 max-w-[240px] shrink-0 items-stretch rounded text-[11px] transition-colors',
-                active ? 'bg-card text-primary' : 'text-muted hover:bg-highlight hover:text-secondary'
+                active ? 'bg-card text-primary' : paneSlot !== undefined ? 'bg-card/50 text-secondary hover:bg-highlight' : 'text-muted hover:bg-highlight hover:text-secondary'
               )}
             >
               <button
                 type="button"
                 onClick={() => {
+                  if (paneSlot !== undefined) {
+                    setCurrentView('chat')
+                    document.querySelector<HTMLTextAreaElement>(`[data-split-slot="${paneSlot}"] textarea`)?.focus()
+                    return
+                  }
                   if (!runtime.sessionPath) return
                   setCurrentView('chat')
                   // switchSession reloads a session with no messages yet, and
                   // the reload then focuses the composer, which would end a
                   // rename the second click of a double-click just opened.
                   if (shown && !sessionLoading) return
-                  void switchSession(runtime.sessionPath, activeWorkspace?.path)
+                  void switchSession(runtime.sessionPath, activeWorkspace.path)
                 }}
                 onDoubleClick={() => {
                   if (runtime.active) setRenamingRuntimeId(runtime.runtimeId)
                 }}
                 // The select button fills the whole tab; the close button sits on top of it.
                 className="flex min-w-0 flex-1 items-center gap-1.5 py-1 pl-2 pr-6 text-left"
-                title={runtime.active ? t('workspaceTabs.sessionTabTitleRenamable', { path: runtime.sessionPath ?? '' }) : runtime.sessionPath ?? undefined}
+                title={paneSlot !== undefined
+                  ? t('splitPane.shownBeside')
+                  : runtime.active ? t('workspaceTabs.sessionTabTitleRenamable', { path: runtime.sessionPath ?? '' }) : runtime.sessionPath ?? undefined}
                 aria-current={active ? 'page' : undefined}
               >
                 <SessionRuntimeIndicator runtime={runtime} />
+                {paneSlot !== undefined && <Columns2 size={11} className="shrink-0 text-accent" aria-label={t('splitPane.shownBeside')} />}
                 <span className="truncate">{title}</span>
               </button>
               <button
@@ -361,9 +419,18 @@ export function WorkspaceTabs(): React.JSX.Element {
         >
           <MessageSquarePlus size={13} />
         </button>
+        <button
+          type="button"
+          onClick={() => { openSplitPane() }}
+          disabled={splitPanesFull}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted transition-colors hover:bg-highlight hover:text-primary disabled:opacity-40 disabled:hover:bg-transparent"
+          title={splitPanesFull ? t('splitPane.full') : t('splitPane.add')}
+          aria-label={t('splitPane.add')}
+        >
+          <Columns2 size={13} />
+        </button>
       </div>
-    )}
-    {ContextMenuComponent}
-    </div>
+      {ContextMenuComponent}
+    </>
   )
 }

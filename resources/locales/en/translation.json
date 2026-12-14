@@ -1,11 +1,8 @@
 {
   "activity": {
     "completed": "Finished in the background",
-    "completedInAnotherWorkspace": "Finished in the background in another workspace",
     "failed": "Stopped with an error",
-    "failedInAnotherWorkspace": "Stopped with an error in another workspace",
-    "working": "Pi is working",
-    "workingInAnotherWorkspace": "Pi is working in another workspace"
+    "working": "Pi is working"
   },
   "app": {
     "crashScreen": {
@@ -179,6 +176,34 @@
       "finished": "Finished",
       "liveViewUnavailable": "Live view not available for this run.",
       "loading": "Loading…",
+      "monitor": {
+        "advisor": "Advisor",
+        "advisorToggle": "Enable Advisor for this session",
+        "advisorUnavailable": "You can’t turn Advisor on or off in this session.",
+        "allProjects": "Set models for all projects",
+        "busy": "You can make changes when this session is idle.",
+        "changeFailed": "Could not apply the change. Refresh and try again.",
+        "chooseModel": "Choose a model for {{role}}",
+        "confirmModel": "Use {{model}} for {{role}} in this workspace?",
+        "confirmReset": "Remove the {{role}} model override for this workspace? It goes back to the default for all projects.",
+        "lastUsed": "Last used: {{value}}",
+        "main": "Main",
+        "noModels": "No models available.",
+        "off": "Off",
+        "onDemand": "On demand",
+        "partial": "Some session usage is missing.",
+        "piHint": "Choose {{agent}} in Settings and start a new session to manage Smol, Slow and Advisor.",
+        "recommendations": "Recommendations",
+        "reset": "Reset",
+        "resetModel": "Reset the {{role}} model for this workspace",
+        "restart": "This restarts {{agent}} now for the current idle chat. Other chats in this workspace use the change the next time they start.",
+        "reviewing": "Reviewing",
+        "sessionUsage": "Session usage",
+        "slow": "Slow",
+        "smol": "Smol",
+        "unavailable": "Could not load agent details. Try refreshing.",
+        "unknownModel": "Model unavailable"
+      },
       "progressOnly": "The full transcript shows when this run finishes.",
       "refreshFailed": "Could not refresh.",
       "running": "Running",
@@ -1444,6 +1469,18 @@
       "scanningStatus": "Scanning common install locations and PATH…",
       "selectDialogTitle": "Select Agent Executable or Directory"
     },
+    "agentRoles": {
+      "advisorDescription": "Reviews the main agent's work while Advisor is on.",
+      "change": "Change…",
+      "intro": "Models every new {{agent}} session uses for each role. A project choice in the Subagents panel wins over this one.",
+      "modelThinking": "Model default",
+      "ompDefaultModel": "{{agent}} default: {{model}}",
+      "ompDefaultUnset": "{{agent}} default (not set)",
+      "saveFailed": "Could not save the model. Try again.",
+      "slowDescription": "Thorough work: deep reviews, planning and hard problems.",
+      "smolDescription": "Fast, cheap work: titles, summaries and quick lookups.",
+      "useOmpDefault": "Use {{agent}} default"
+    },
     "autoScroll": {
       "description": "Automatically scroll to new messages",
       "label": "Auto Scroll"
@@ -1804,8 +1841,6 @@
       "ariaLabel": "Open project folder",
       "titleWithShortcut": "Open project folder (Ctrl/Cmd+O)"
     },
-    "promptsWaitingInOtherWorkspaces_one": "{{count}} Pi prompt waiting in other workspaces",
-    "promptsWaitingInOtherWorkspaces_other": "{{count}} Pi prompts waiting in other workspaces",
     "recentSessions": {
       "emptyInProject": "No sessions in this project yet.",
       "emptyNoProject": "Open a project to see its sessions.",
@@ -1870,6 +1905,41 @@
     "refreshAriaLabel": "Refresh skills",
     "runButton": "Run",
     "selectPrompt": "Select a skill to view its SKILL.md"
+  },
+  "splitPane": {
+    "add": "Split view: open a chat beside this one",
+    "close": "Close pane",
+    "full": "All split panes are in use",
+    "label": "Split pane: {{title}}",
+    "openBeside": "Open beside",
+    "showInMain": "Show in main view",
+    "shownBeside": "Shown beside. Click to go to its pane"
+  },
+  "ssh": {
+    "auth": "SSH authentication failed. Check the account and load the key in your SSH agent.",
+    "busy": "This account already has a remote window. Open another folder in that window.",
+    "connect": "Connect via SSH",
+    "disconnected": "SSH disconnected. Copy unsaved edits before reopening from the local window.",
+    "failed": "Could not start the remote session. Check the helper and the remote shell.",
+    "folder": "Absolute path on the server",
+    "folderOptional": "Optional: a folder to open as well",
+    "hint": "Choose a trusted host from your SSH config or enter a destination. You can paste ssh followed by the alias.",
+    "host": "SSH alias or user@host",
+    "installConnect": "Install and connect",
+    "installDetail": "This installs the helper and node-pty under ~/.local/share/pi-desktop-ssh using npm. No port is opened.",
+    "installPrompt": "Install or update the Pi Desktop helper on {{host}}?",
+    "invalidFolder": "The remote folder does not exist or is not accessible.",
+    "lastProjects": "Reopen the projects from last time",
+    "network": "Cannot reach this host. Check the alias, network and OpenSSH installation.",
+    "openServer": "Connect to {{host}} and reopen its projects from last time",
+    "pin": "Show {{host}} on Home and in the sidebar",
+    "runtime": "The server needs Linux, Node.js 22+ and flock. Installation also requires npm and tar.",
+    "setup": "Installation failed. Check the compiler, npm access and the existing helper directory.",
+    "test": "Test connection",
+    "trust": "The SSH host key is unknown or changed. Verify its fingerprint in a terminal first.",
+    "unpin": "Stop showing {{host}} on Home and in the sidebar",
+    "updateConnect": "Update and connect",
+    "updateDetail": "The helper on this server is from another Pi Desktop version, so some actions fail. Updating replaces it under ~/.local/share/pi-desktop-ssh using npm. Close any remote window on this server first."
   },
   "stats": {
     "heatmap": {
@@ -2197,7 +2267,9 @@
   },
   "thinking": {
     "effort": "Thinking effort",
-    "effortWithLevel": "Thinking effort: {{level}}"
+    "effortWithFastMode": "Thinking effort: {{level}}; fast mode on",
+    "effortWithLevel": "Thinking effort: {{level}}",
+    "fastMode": "Fast mode"
   },
   "time": {
     "justNow": "just now"
@@ -2443,6 +2515,13 @@
       "stepResultLabel": "Step result",
       "subtitle": "{{phase}} · {{source}}"
     }
+  },
+  "workspaceLayout": {
+    "exitFocusMode": "Exit focus mode",
+    "focusMode": "Focus mode",
+    "layout": "Layout",
+    "projectTabs": "Project tabs",
+    "sessionTabs": "Session tabs"
   },
   "workspaceTabs": {
     "closeSessionTab": "Close session tab",
