@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { detectNodeDirection, detectTextDirection, type DirectionNode } from './text-direction'
+import { detectNodeDirection, detectTextDirection, isolateText, type DirectionNode } from './text-direction'
 
 const text = (value: string): DirectionNode => ({ type: 'text', value })
 const el = (tagName: string, children: DirectionNode[]): DirectionNode => ({ type: 'element', tagName, children })
@@ -115,5 +115,12 @@ describe('detectTextDirection', () => {
 
     const englishWithPersian = 'Fix the bug where "سلام" is misaligned in markdown lists.'
     assert.equal(detectTextDirection(englishWithPersian), 'ltr')
+  })
+})
+
+describe('isolateText', () => {
+  it('wraps the text in first-strong and pop isolate marks', () => {
+    assert.equal(isolateText('سلام'), '\u2068سلام\u2069')
+    assert.equal(isolateText(''), '\u2068\u2069')
   })
 })

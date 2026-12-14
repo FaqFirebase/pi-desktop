@@ -30,6 +30,7 @@ import { t } from '../../../shared/i18n'
 import type { OpenPathAction } from '../../../shared/editors'
 import { runOpenPath } from '../utils/open-path-action'
 import { claimEscape, useEscapeSurface } from '../utils/escape-key'
+import { isolateText } from '../utils/text-direction'
 
 /**
  * Events that close the menu because the user scrolls. A plain `scroll` event
@@ -513,7 +514,7 @@ export function buildSessionContextMenu(
       // installed; without it, delete is permanent — the wording is honest.
       const ok = await useAppStore.getState().requestConfirm({
         title: t('contextMenu.deleteSessionConfirmTitle'),
-        message: t('contextMenu.deleteSessionConfirmMessage', { name: displayName }),
+        message: t('contextMenu.deleteSessionConfirmMessage', { name: isolateText(displayName) }),
         confirmLabel: t('common.delete'),
         danger: true,
       })

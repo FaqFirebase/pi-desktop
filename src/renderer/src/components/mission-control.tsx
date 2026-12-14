@@ -10,6 +10,7 @@ import { canResumeRun } from '../utils/workflow-runs'
 import { SessionRuntimeIndicator } from './session-runtime-indicator'
 import type { SessionRuntimeInfo, WorkflowRunStatus, WorkflowRunSummary } from '../../../shared/ipc-contracts'
 import type { Translate } from '../../../shared/i18n'
+import { DirectionalText } from './directional-text'
 
 const WORKFLOW_STATUS_KEYS = {
   pending: 'missionControl.workflowStatus.pending',
@@ -160,7 +161,7 @@ export function MissionControl(): React.JSX.Element {
                       />
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm text-primary">{title}</div>
+                      <DirectionalText as="div" text={title} className="truncate text-sm text-primary" />
                       <div className="truncate text-[11px] text-faint">
                         {workspace?.name ?? t('missionControl.unknownProject')} · {runtimeState(runtime, t)}
                       </div>

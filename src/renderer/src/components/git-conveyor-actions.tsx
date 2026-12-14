@@ -599,6 +599,7 @@ export function GitConveyorActions({ children, onChanged, selection, shortcutAct
                   {t('conveyor.dialog.titleLabel')}
                   <input
                     autoFocus
+                    dir="auto"
                     value={dialog.title}
                     onChange={(event) => setDialog({ ...dialog, title: event.target.value })}
                     className={DIALOG_FIELD}
@@ -616,6 +617,7 @@ export function GitConveyorActions({ children, onChanged, selection, shortcutAct
                 <label className="block text-xs text-muted">
                   {t('conveyor.dialog.descriptionLabel')}
                   <textarea
+                    dir="auto"
                     value={dialog.body}
                     onChange={(event) => setDialog({ ...dialog, body: event.target.value })}
                     rows={7}
@@ -642,6 +644,7 @@ export function GitConveyorActions({ children, onChanged, selection, shortcutAct
                 </div>
                 <textarea
                   id={commitMessageId}
+                  dir="auto"
                   autoFocus
                   rows={5}
                   wrap="soft"

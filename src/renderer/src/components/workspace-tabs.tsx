@@ -7,7 +7,6 @@ import { clsx } from 'clsx'
 import { useAppStore } from '../store'
 import { useGlobalWorkflowOpen } from '../hooks'
 import { getSessionTitle } from '../utils/session-title'
-import { detectTextDirection } from '../utils/text-direction'
 import { projectTabs as getProjectTabs, sessionTabs as getSessionTabs } from '../utils/tab-navigation'
 import { activeShortcuts } from '../utils/app-shortcuts'
 import { formatShortcut } from '../../../shared/keyboard-shortcuts'
@@ -16,6 +15,7 @@ import { SessionRuntimeIndicator } from './session-runtime-indicator'
 import { SessionNameInput } from './session-name-input'
 import { useContextMenu } from './context-menu'
 import type { Workspace } from '../../../shared/ipc-contracts'
+import { DirectionalText } from './directional-text'
 
 const PROJECT_TAB_DRAG_TYPE = 'application/x-pi-desktop-project-tab'
 
@@ -391,7 +391,7 @@ function SessionTabRow(): React.JSX.Element | null {
               >
                 <SessionRuntimeIndicator runtime={runtime} />
                 {paneSlot !== undefined && <Columns2 size={11} className="shrink-0 text-accent" aria-label={t('splitPane.shownBeside')} />}
-                <span dir={detectTextDirection(title)} className="truncate">{title}</span>
+                <DirectionalText text={title} className="truncate" />
               </button>
               <button
                 type="button"

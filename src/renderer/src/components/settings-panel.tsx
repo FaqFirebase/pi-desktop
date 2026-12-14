@@ -58,6 +58,7 @@ import {
   councilAgentLabel,
 } from '../../../shared/council-config'
 import { isImeComposing } from '../utils/ime-composing'
+import { isolateText } from '../utils/text-direction'
 
 // Empty `match` from the input means "no pattern" and must not be persisted
 // as `""` — the main-process validator rejects unknown/empty-string quirks
@@ -517,7 +518,7 @@ export function SettingsPanel(): React.JSX.Element {
     // native window.confirm. Deleting a theme file has no undo.
     const ok = await useAppStore.getState().requestConfirm({
       title: t('settings.theme.deleteConfirmTitle'),
-      message: t('settings.theme.deleteConfirmMessage', { themeName }),
+      message: t('settings.theme.deleteConfirmMessage', { themeName: isolateText(themeName) }),
       confirmLabel: t('common.delete'),
       danger: true,
     })

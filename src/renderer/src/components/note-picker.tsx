@@ -5,6 +5,7 @@ import { Search } from 'lucide-react'
 import { useAppStore } from '../store'
 import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape, useEscapeSurface } from '../utils/escape-key'
+import { DirectionalText } from './directional-text'
 
 const GLOBAL_SCOPE = 'global'
 
@@ -101,6 +102,7 @@ export function NotePicker(): React.JSX.Element | null {
           <input
             ref={inputRef}
             type="text"
+            dir="auto"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -141,8 +143,8 @@ export function NotePicker(): React.JSX.Element | null {
                   index === activeIndex ? 'bg-card' : 'hover:bg-surface-hover/50'
                 )}
               >
-                <span className="truncate text-sm text-primary">{note.title}</span>
-                <span className="line-clamp-1 text-xs text-dim">{note.body}</span>
+                <DirectionalText text={note.title} className="truncate text-sm text-primary" />
+                <DirectionalText text={note.body} className="line-clamp-1 text-xs text-dim" />
               </button>
             ))
           )}

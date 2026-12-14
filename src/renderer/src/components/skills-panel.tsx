@@ -22,6 +22,7 @@ import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape } from '../utils/escape-key'
 import { isRpcSkillPath } from '../../../shared/ipc-contracts'
 import type { InstalledSkill } from '../../../shared/ipc-contracts'
+import { isolateText } from '../utils/text-direction'
 import {
   SKILL_GROUP_NAME_MAX_LENGTH,
   addSkillGroup,
@@ -207,7 +208,7 @@ export function SkillsPanel(): React.JSX.Element {
   const deleteGroup = async (group: SkillGroup): Promise<void> => {
     const ok = await requestConfirm({
       title: t('skills.groups.deleteConfirmTitle'),
-      message: t('skills.groups.deleteConfirmMessage', { name: group.name }),
+      message: t('skills.groups.deleteConfirmMessage', { name: isolateText(group.name) }),
       confirmLabel: t('common.delete'),
     })
     if (ok) void updateSkillGroups((current) => removeSkillGroup(current, group.id))

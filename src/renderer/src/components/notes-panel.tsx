@@ -5,6 +5,7 @@ import { Plus, Search, Pencil, Trash2, CornerDownLeft, Tag, ArrowLeft, StickyNot
 import { useAppStore } from '../store'
 import { MarkdownRenderer } from './markdown-renderer'
 import type { Note, NoteInput } from '../../../shared/ipc-contracts'
+import { DirectionalText } from './directional-text'
 
 const GLOBAL_SCOPE = 'global'
 
@@ -151,7 +152,7 @@ export function NotesPanel(): React.JSX.Element {
                 title={t('notes.viewNoteTitle')}
               >
                 <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-medium text-primary">{note.title}</span>
+                  <DirectionalText text={note.title} className="truncate text-sm font-medium text-primary" />
                   <span
                     className={clsx(
                       'shrink-0 rounded px-1.5 py-0.5 text-[10px] uppercase tracking-wide',
@@ -241,7 +242,7 @@ function NoteReadView({
             <ArrowLeft size={13} />
             {t('notes.backButton')}
           </button>
-          <h1 className="truncate text-sm font-medium text-primary">{note.title}</h1>
+          <DirectionalText as="h1" text={note.title} className="truncate text-sm font-medium text-primary" />
           <span className="shrink-0 rounded bg-card px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted">
             {scope}
           </span>

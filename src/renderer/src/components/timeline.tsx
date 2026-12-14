@@ -20,6 +20,7 @@ import {
   Copy,
 } from 'lucide-react'
 import type { LineageNode } from '../../../shared/session-lineage'
+import { DirectionalText } from './directional-text'
 
 export function Timeline(): React.JSX.Element {
   const { t } = useTranslation()
@@ -270,9 +271,7 @@ function LineageTree({
             )}
           >
             <GitBranch size={11} className="shrink-0 text-faint" />
-            <span className="truncate">
-              {getSessionTitle(node.name, node.sessionId, node.preview)}
-            </span>
+            <DirectionalText text={getSessionTitle(node.name, node.sessionId, node.preview)} className="truncate" />
           </button>
           {node.children.length > 0 && (
             <LineageTree

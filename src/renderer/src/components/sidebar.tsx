@@ -45,7 +45,7 @@ import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape } from '../utils/escape-key'
 import { quickChatEntryTitle } from './sidebar-quick-chat'
 import { SshConnect } from './ssh-connect'
-import { detectTextDirection } from '../utils/text-direction'
+import { DirectionalText } from './directional-text'
 
 /** Views reachable from the sidebar's Tools group. */
 type ToolView = 'packages' | 'notes' | 'skills' | 'diagnostics' | 'settings'
@@ -375,7 +375,7 @@ export function Sidebar(): React.JSX.Element {
         >
           <SessionRowIcon pinned={pinned} />
           <div className="min-w-0 flex-1">
-            <div dir={detectTextDirection(labels.title)} className="truncate">{labels.title}</div>
+            <DirectionalText as="div" text={labels.title} className="truncate" />
             {/* The title is now the session's name or first message, so the time it
                 displaced moves here. Recent rows are already grouped by workspace,
                 which makes the project name the less useful of the two subtitles —

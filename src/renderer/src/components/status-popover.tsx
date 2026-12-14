@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { detectTextDirection } from '../utils/text-direction'
 import { useTranslation } from 'react-i18next'
 import { findSessionPreview, getSessionTitle } from '../utils/session-title'
 import { processStatusLabel } from '../utils/process-status-label'
@@ -691,6 +692,7 @@ function StatusRow({
     <div className="flex items-start justify-between gap-3 py-0.5">
       <span className="shrink-0 text-[11px] text-dim">{label}</span>
       <span
+        dir={typeof value === 'string' ? detectTextDirection(value) : undefined}
         className="min-w-0 text-right text-[11px] text-secondary line-clamp-2 break-words"
         title={typeof value === 'string' ? value : undefined}
       >

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { ListOrdered, Paperclip, Pencil, SendHorizontal, X } from 'lucide-react'
 import { sendQueueStatusText, type QueuedPrompt, type SendQueueHold } from '../send-queue'
+import { DirectionalText } from './directional-text'
 
 interface SendQueueListProps {
   prompts: readonly QueuedPrompt[]
@@ -26,7 +27,7 @@ export function SendQueueList({ prompts, hold, onSendNow, onEdit, onRemove }: Se
       <ul className="max-h-28 space-y-1 overflow-y-auto">
         {prompts.map((prompt) => (
           <li key={prompt.id} className="group flex min-w-0 items-center gap-2 rounded-md bg-card px-2 py-1 text-xs text-secondary">
-            <span className="min-w-0 flex-1 truncate" title={prompt.text}>{prompt.text}</span>
+            <DirectionalText text={prompt.text} className="min-w-0 flex-1 truncate" title={prompt.text} />
             {prompt.attachments.length > 0 && (
               <span className="flex shrink-0 items-center gap-0.5 text-faint" title={t('chat.sendQueue.files', { count: prompt.attachments.length })}>
                 <Paperclip size={11} />

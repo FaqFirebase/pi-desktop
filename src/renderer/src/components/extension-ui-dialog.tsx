@@ -334,6 +334,7 @@ function InputDialog({
         <PromptDetails request={request} />
         <input
           type="text"
+          dir="auto"
           placeholder={request.placeholder ?? ''}
           value={value}
           onChange={(e) => setValue(e.target.value)}
@@ -387,6 +388,7 @@ function EditorDialog({
       <DialogBox prompt={request.title ?? t('chat.extensionUi.editFallbackTitle')} onCancel={onCancel} onHide={onHide} answering={answering} wide>
         <PromptDetails request={request} />
         <textarea
+          dir="auto"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           autoFocus

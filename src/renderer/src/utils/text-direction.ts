@@ -67,3 +67,14 @@ export function detectTextDirection(text: string): TextDirection {
   countTextChars(stripped, counts)
   return resolveCounts(counts)
 }
+
+const FIRST_STRONG_ISOLATE = '⁨'
+const POP_DIRECTIONAL_ISOLATE = '⁩'
+
+/**
+ * Wrap a user-written name placed inside a translated sentence, so an RTL
+ * name cannot reorder the words around it.
+ */
+export function isolateText(text: string): string {
+  return `${FIRST_STRONG_ISOLATE}${text}${POP_DIRECTIONAL_ISOLATE}`
+}

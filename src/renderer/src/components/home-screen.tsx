@@ -24,6 +24,7 @@ import { GitMissingBanner } from './git-missing-banner'
 import type { GitFileStatus, SessionListItem } from '../../../shared/ipc-contracts'
 import { workspaceNameFromFolderPath } from '../../../shared/folder-drop'
 import { pathsEqual } from '../../../shared/path-compare'
+import { DirectionalText } from './directional-text'
 
 const MAX_RECENT_WORKSPACES = 6
 const MAX_RECENT_SESSIONS = 5
@@ -225,9 +226,11 @@ export function HomeInfoSummary({ compact }: { compact?: boolean }): React.JSX.E
                   >
                     <Clock size={13} className="shrink-0 text-faint" />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm text-secondary">
-                        {getSessionTitle(session.name, session.sessionId, session.preview)}
-                      </div>
+                      <DirectionalText
+                        as="div"
+                        text={getSessionTitle(session.name, session.sessionId, session.preview)}
+                        className="truncate text-sm text-secondary"
+                      />
                       <div className="truncate text-[11px] text-faint">{session.projectName}</div>
                     </div>
                   </button>

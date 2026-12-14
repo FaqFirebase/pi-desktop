@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { detectTextDirection } from '../utils/text-direction'
 import { Lightbulb } from 'lucide-react'
 import type { NextStep } from '../../../../resources/next-steps'
 import { useAppStore } from '../store'
@@ -28,6 +29,7 @@ export function NextStepsBar({ steps }: NextStepsBarProps): React.JSX.Element | 
             key={step.prompt}
             type="button"
             title={step.prompt}
+            dir={detectTextDirection(step.label)}
             onClick={() => useAppStore.getState().insertPrompt(step.prompt, true)}
             className="rounded-lg border border-border-strong px-3 py-1.5 text-xs text-muted transition-colors hover:border-border-strong-hover hover:text-secondary"
           >
