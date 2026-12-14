@@ -1027,6 +1027,8 @@
       "unreadable": "Could not read {{file}}: {{detail}}"
     },
     "selector": {
+      "allProviders": "All providers",
+      "clearSearch": "Clear search",
       "current": "Current",
       "currentModelTitle": "{{model}}\n{{hint}}",
       "loadFailed": "Could not load models",

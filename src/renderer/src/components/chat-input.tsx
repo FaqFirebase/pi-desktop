@@ -564,6 +564,12 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     const frame = requestAnimationFrame(() => {
       const textarea = textareaRef.current
       if (!textarea) return
+      // A sibling's picker may already have focus before this composer mounts,
+      // so the focusin listener below would never see the user's choice.
+      if (document.activeElement?.closest(':popover-open')) {
+        clearFocusRequest()
+        return
+      }
       textarea.focus()
       if (document.activeElement === textarea) {
         clearFocusRequest()
@@ -933,7 +939,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
           }}
         />
 
-        <div className="@container/composer font-chat flex items-center gap-1 px-2 pb-2 pt-0">
+        <div className="@container/composer font-chat flex flex-wrap items-center gap-1 px-2 pb-2 pt-0">
           <ComposerPermissionMenu />
           <button
             onClick={handleAttachFile}
@@ -983,7 +989,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
             </button>
           )}
 
-          <div className="ml-auto flex min-w-0 items-center gap-1">
+          <div className="ml-auto flex max-w-full shrink-0 items-center gap-1">
             {!isDisabled && (
               <div className="flex min-w-0 items-center rounded-lg border border-border-strong bg-card">
                 <ModelSelector compact className="min-w-0" />

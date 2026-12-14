@@ -254,6 +254,68 @@ export async function run(): Promise<Array<{ name: string; error?: string }>> {
       await until(() => p.rows().length === 1)
       check(p.rows()[0].textContent?.includes('swift-4:beta'), 'An ID-only suffix must be visible and searchable')
     })
+    await scenario('opening on a shared model ID previews the current provider before confirmation', async (p) => {
+      const active = { ...candidate, provider: 'other' }
+      p.change({
+        model: active, list: async () => [candidate, active],
+        select: async (model) => { p.calls.push(model.provider) },
+      })
+      await p.ready()
+      p.key('Enter')
+      await until(() => !p.host.querySelector('input'))
+      check(p.calls.join() === 'other,focus', 'Enter without navigation must keep the current provider')
+    })
+    await scenario('provider and pinned filters combine with search without reloading the catalog', async (p) => {
+      let loads = 0
+      p.change({ list: async () => {
+        loads++
+        return [candidate, { ...candidate, provider: 'probe-plus', name: 'Large' }]
+      } })
+      await p.ready()
+      const filter = (label: string) => p.host.querySelector<HTMLButtonElement>(`button[aria-pressed][title="${label}"]`)!
+      p.star(1).click()
+      await until(() => p.rows()[0].title === 'probe-plus/candidate')
+      filter('probe').click()
+      await until(() => p.rows().length === 1)
+      check(p.rows()[0].title === 'probe/candidate', 'Provider filters must match exactly')
+      p.type('large')
+      await until(() => !p.rows().length)
+      filter('Pinned').click()
+      await p.ready()
+      check(p.rows()[0].title === 'probe-plus/candidate' && p.search().value === 'large', 'Pinned search must preserve the query')
+      p.host.querySelector<HTMLButtonElement>('[aria-label="Clear search"]')!.click()
+      await until(() => !p.search().value)
+      filter('All providers').click()
+      await until(() => p.rows().length === 2)
+      check(loads === 1 && !p.calls.length, 'Filters must stay local and never select a model')
+    })
+    await scenario('the effort control previews the exact model and waits for confirmation', async (p) => {
+      p.change({
+        list: async () => [candidate, { ...candidate, name: 'Vision', id: 'vision', input: ['text', 'image'], contextWindow: 128000 }],
+        select: async (model) => { p.calls.push(model.id) },
+      })
+      await p.ready()
+      p.host.querySelector<HTMLButtonElement>('[aria-label="Thinking effort: probe · Vision"]')!.click()
+      await until(() => !!p.host.querySelector('[aria-label="vision"]'))
+      check(p.host.textContent?.includes('128,000'), 'The preview must show the chosen model context window')
+      p.host.querySelector<HTMLButtonElement>('[aria-label="Thinking effort: high"]')!.click()
+      await tick()
+      check(!p.calls.length, 'Changing effort must not switch the model yet')
+      Array.from(p.host.querySelectorAll('button')).find((button) => button.textContent === 'Confirm')!.click()
+      await until(() => !p.host.querySelector('input'))
+      check(p.calls.join() === 'vision,high,focus', 'Confirmation must switch the previewed model before its effort')
+    })
+    await scenario('a failed catalog can be retried inside the picker', async (p) => {
+      let loads = 0
+      p.change({ list: async () => {
+        if (++loads === 1) throw new Error('Unavailable')
+        return [candidate]
+      } })
+      await until(() => !!p.host.querySelector('[role="alert"] button'))
+      p.host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click()
+      await p.ready()
+      check(loads === 2 && p.rows()[0].title === 'probe/candidate', 'Retry must load the same session catalog')
+    })
     await scenario('Escape closes the picker and returns focus without selecting a model', async (p) => {
       await p.ready()
       p.key('Escape')

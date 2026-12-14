@@ -265,6 +265,10 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
     if (event.defaultPrevented || isImeComposing(event.nativeEvent)) return
     if (event.key === 'Escape' && picker) { event.preventDefault(); setPicker(null); requestFocus(); return }
     const action = quickChatKeyAction(event, settings.shortcuts, platform)
+    if (event.repeat && (action === 'models' || action === 'newTask')) {
+      event.preventDefault()
+      return
+    }
     if (action === 'hide') { if (!pane) { event.preventDefault(); void controller.hide() } }
     else if (action === 'newTask') { event.preventDefault(); newTask() }
     else if (action === 'models' && !bindings.models.locked) { event.preventDefault(); setModelPickerOpen((open) => !open) }

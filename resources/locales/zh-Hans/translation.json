@@ -1010,6 +1010,8 @@
       "unreadable": "无法读取 {{file}}：{{detail}}"
     },
     "selector": {
+      "allProviders": "所有提供商",
+      "clearSearch": "清除搜索",
       "current": "当前",
       "currentModelTitle": "{{model}}\n{{hint}}",
       "loadFailed": "无法加载模型",

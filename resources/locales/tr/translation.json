@@ -1027,6 +1027,8 @@
       "unreadable": "{{file}} okunamadı: {{detail}}"
     },
     "selector": {
+      "allProviders": "Tüm sağlayıcılar",
+      "clearSearch": "Aramayı temizle",
       "current": "Geçerli",
       "currentModelTitle": "{{model}}\n{{hint}}",
       "loadFailed": "Modeller yüklenemedi",

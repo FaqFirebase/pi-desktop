@@ -1061,6 +1061,8 @@
       "unreadable": "Не удалось прочитать {{file}}: {{detail}}"
     },
     "selector": {
+      "allProviders": "Все провайдеры",
+      "clearSearch": "Очистить поиск",
       "current": "Текущая",
       "currentModelTitle": "{{model}}\n{{hint}}",
       "loadFailed": "Не удалось загрузить модели",

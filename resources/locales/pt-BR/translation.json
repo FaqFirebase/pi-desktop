@@ -1044,6 +1044,8 @@
       "unreadable": "Não foi possível ler {{file}}: {{detail}}"
     },
     "selector": {
+      "allProviders": "Todos os provedores",
+      "clearSearch": "Limpar busca",
       "current": "Atual",
       "currentModelTitle": "{{model}}\n{{hint}}",
       "loadFailed": "Não foi possível carregar os modelos",
