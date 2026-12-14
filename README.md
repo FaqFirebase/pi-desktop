@@ -258,11 +258,19 @@ Quick Chat opens a compact window for a new task or an existing session, using t
 3. In **Connect via SSH**, choose a literal `Host` from `~/.ssh/config`, enter `user@host`, or paste `ssh my-server` and choose **Test connection**. OpenSSH resolves the actual settings. By default the server reopens the projects it had open last time; to open another folder as well, choose one under the remote home or enter an absolute path. Recent destinations are remembered locally; remove one with ×.
 4. If the helper is missing, choose **Install and connect** and confirm the destination. If it is from another Pi Desktop build (its `build-id` differs from the client's), choose **Update and connect**; an outdated helper does not know newer actions, such as split panes. The client sends its bundled helper over SSH and runs `npm ci` in a private staging directory. The server needs `tar` and access to npm. An existing installation is replaced only after you confirm, and only while no remote window uses it.
 
-For manual installation, close the remote window and run the following in a matching source checkout with development dependencies installed. Use a binary-safe shell such as Bash for the pipe.
+Use the in-app install. As a manual fallback, build the helper in a matching source checkout with development dependencies installed, then copy it to the server:
 
 ```bash
 node scripts/build-ssh-server.mjs
-tar -C out/ssh -czf - server.cjs package.json package-lock.json resources build-id | ssh -T my-server 'umask 077; mkdir -p ~/.local/share/pi-desktop-ssh && cd ~/.local/share/pi-desktop-ssh && tar xzf - && npm ci --omit=dev --no-audit --no-fund'
+scp out/ssh/helper.tar.gz my-server:
+```
+
+Then run this on the server in `sh`. Like the app, it installs in a staging directory and replaces the old helper only while no remote window holds its lock:
+
+```sh
+umask 077; b=~/.local/share; d=$b/pi-desktop-ssh; mkdir -p "$b" && s=$(mktemp -d "$b/.pi-desktop-ssh.XXXXXXXX") &&
+tar -C "$s" -xzf ~/helper.tar.gz && (cd "$s" && npm ci --omit=dev --no-audit --no-fund) &&
+{ [ ! -e "$d" ] || flock -n "$d/.session.lock" mv -T "$d" "$s.old"; } && mv -T "$s" "$d" && rm -rf "$s.old" ~/helper.tar.gz
 ```
 
 Open more server folders from that window using absolute paths. Each server keeps its own window layout, so project tabs you closed stay closed on the next connection.

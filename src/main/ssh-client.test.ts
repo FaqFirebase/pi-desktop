@@ -1,11 +1,30 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Readable } from 'node:stream'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { Readable, type Writable } from 'node:stream'
+import { setTimeout as delay } from 'node:timers/promises'
 import { isSshTarget, normalizeSshHost } from '../shared/ssh'
-import { sshAliases, sshHelperState, sshProblem } from './ssh-setup'
+import { SSH_CHECK_COMMAND, SSH_INSTALL_COMMAND, sshAliases, sshHelperState, sshProblem } from './ssh-setup'
 import { IPC_CHANNELS as C, type Workspace } from '../shared/ipc-contracts'
-import { readFrames, remoteCalls, remoteEvents } from './ssh-wire'
-import { sshArgs, SshClient } from './ssh-client'
+import {
+  frameSender, isHeartbeat, MAX_FRAME, readFrames, remoteCalls, remoteEvents, SSH_HEARTBEAT, SSH_HEARTBEAT_INTERVAL_MS,
+  SSH_SILENCE_TIMEOUT_MS, watchSilence,
+} from './ssh-wire'
+import {
+  posixShellCommand, sshArgs, SshClient, SSH_COMMAND, SSH_EXIT_BUSY, SSH_EXIT_RUNTIME, SSH_HELPER_DIR, SSH_HELPER_ENTRY,
+} from './ssh-client'
+
+const posixOnly = process.platform === 'win32'
+const FILE_POLL_MS = 20
+const FILE_POLL_ATTEMPTS = 250
+
+// a login shell parses the command; a stub `sh` prints the script it would run
+function innerScript(command: string): string {
+  return execFileSync('sh', ['-c', `sh() { printf '%s' "$2"; }; ${command}`], { encoding: 'utf8' })
+}
 
 test('the host picker lists literal aliases, not connection details or wildcard rules', () => {
   const names = sshAliases(`
@@ -28,10 +47,10 @@ test('the setup dialog distinguishes trust, authentication, network and runtime 
   assert.equal(sshProblem('Host key verification failed.', 255, false), 'trust')
   assert.equal(sshProblem('Permission denied (publickey).', 255, false), 'auth')
   assert.equal(sshProblem('Could not resolve hostname', 255, false), 'network')
-  assert.equal(sshProblem('', 70, false), 'runtime')
+  assert.equal(sshProblem('', SSH_EXIT_RUNTIME, false), 'runtime')
   assert.equal(sshProblem('Permission denied', 1, true), 'setup')
   // A remote window holds the helper's session lock, so an update must wait for it to close.
-  assert.equal(sshProblem('', 73, true), 'busy')
+  assert.equal(sshProblem('', SSH_EXIT_BUSY, true), 'busy')
 })
 
 test('a helper from another build, or from before build ids, must be updated before connecting', () => {
@@ -60,6 +79,93 @@ test('SSH frames preserve split UTF-8, reject truncation and cannot turn a serve
   assert.equal(remoteEvents.has(C.FILE_WRITE), false)
   assert.equal(remoteCalls.has(C.EVENT_PI), false)
   assert.equal(remoteCalls.has('ssh:connect'), false)
+})
+
+test('remote scripts run in sh whatever the login shell, with quotes kept', { skip: posixOnly }, () => {
+  const script = `printf '%s' "$HOME" \${x:+y}; a'b | c && d`
+  assert.equal(innerScript(posixShellCommand(script)), script)
+  assert.throws(() => posixShellCommand('a\nb'), /one line/)
+  assert.throws(() => posixShellCommand('a\\b'), /one line/)
+  for (const command of [SSH_COMMAND, SSH_CHECK_COMMAND, SSH_INSTALL_COMMAND]) {
+    assert.match(command, /^sh -c '/)
+    assert.equal(spawnSync('sh', ['-n', '-c', innerScript(command)]).status, 0, command)
+  }
+  assert.equal(sshArgs({ host: 'dev@server-1' }).at(-1), SSH_COMMAND)
+  assert.ok(innerScript(SSH_COMMAND).includes(`flock -n -E ${SSH_EXIT_BUSY} `))
+})
+
+test('the server check lists home folders and reads the helper build id', { skip: process.platform !== 'linux' }, async () => {
+  const home = await mkdtemp(join(tmpdir(), 'pi-ssh-check-'))
+  try {
+    await mkdir(join(home, 'project'))
+    await mkdir(join(home, SSH_HELPER_DIR), { recursive: true })
+    await writeFile(join(home, SSH_HELPER_DIR, SSH_HELPER_ENTRY), '')
+    await writeFile(join(home, SSH_HELPER_DIR, 'build-id'), 'abc\n')
+    const output = execFileSync('sh', ['-c', SSH_CHECK_COMMAND], { encoding: 'utf8', env: { ...process.env, HOME: home } })
+    assert.deepEqual(JSON.parse(output.trim().split('\n').at(-1)!), { home, folders: ['project'], helper: 'abc' })
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test('a frame over the limit throws; a full buffer reports a backlog once and drops later frames', () => {
+  const written: string[] = []
+  let writableLength = 0
+  const stream = { get writableLength() { return writableLength }, write: (line: string) => written.push(line) } as unknown as Writable
+  let backlogs = 0
+  const send = frameSender(stream, () => backlogs++)
+  send({ id: 1 })
+  assert.deepEqual(written, ['{"id":1}\n'])
+  assert.throws(() => send({ data: 'x'.repeat(MAX_FRAME) }), /limit/)
+  writableLength = Number.MAX_SAFE_INTEGER
+  send({ id: 2 })
+  writableLength = 0
+  send({ id: 3 })
+  assert.equal(backlogs, 1)
+  assert.equal(written.length, 1)
+})
+
+test('the helper stops only after a silence of several heartbeat intervals', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let stops = 0
+  const frameReceived = watchSilence(SSH_SILENCE_TIMEOUT_MS, () => stops++)
+  assert.ok(SSH_SILENCE_TIMEOUT_MS > SSH_HEARTBEAT_INTERVAL_MS)
+  t.mock.timers.tick(SSH_SILENCE_TIMEOUT_MS - 1)
+  frameReceived()
+  t.mock.timers.tick(SSH_SILENCE_TIMEOUT_MS - 1)
+  assert.equal(stops, 0)
+  t.mock.timers.tick(1)
+  assert.equal(stops, 1)
+  assert.equal(isHeartbeat({ ...SSH_HEARTBEAT }), true)
+  assert.equal(isHeartbeat({ id: 1 }), false)
+})
+
+test('the client sends a heartbeat each interval until it closes', { skip: posixOnly }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'pi-ssh-client-'))
+  const frames = join(dir, 'frames')
+  const path = process.env.PATH
+  try {
+    // a stand-in for ssh that records what the helper would read
+    await writeFile(join(dir, 'ssh'), `#!/bin/sh\nexec cat > '${frames}'\n`)
+    await chmod(join(dir, 'ssh'), 0o755)
+    process.env.PATH = dir + delimiter + path
+    t.mock.timers.enable({ apis: ['setInterval'] })
+    let disconnects = 0
+    const client = new SshClient({ host: 'test-server' }, () => {}, () => disconnects++)
+    t.mock.timers.tick(SSH_HEARTBEAT_INTERVAL_MS)
+    t.mock.timers.tick(SSH_HEARTBEAT_INTERVAL_MS)
+    client.close()
+    t.mock.timers.tick(SSH_HEARTBEAT_INTERVAL_MS)
+    assert.equal(disconnects, 1)
+    const heartbeat = JSON.stringify(SSH_HEARTBEAT) + '\n'
+    let received = ''
+    for (let attempt = 0; attempt < FILE_POLL_ATTEMPTS && received !== heartbeat.repeat(2); attempt++) {
+      await delay(FILE_POLL_MS)
+      received = await readFile(frames, 'utf8').catch(() => '')
+    }
+    assert.equal(received, heartbeat.repeat(2))
+  } finally {
+    process.env.PATH = path
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 const host = process.env.PI_DESKTOP_TEST_SSH_HOST

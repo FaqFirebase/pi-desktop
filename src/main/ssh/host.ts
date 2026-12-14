@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { RENDERER_INDEX_URL } from '../renderer-origin'
-import { remoteEvents, sendFrame } from '../ssh-wire'
+import { frameSender, remoteEvents } from '../ssh-wire'
 import { getGuiDataDir } from '../app-data-paths'
 
 const home = homedir()
@@ -21,13 +21,20 @@ export const app = Object.assign(new EventEmitter(), {
   },
 })
 
+let onClientBacklog = () => {}
+/** The helper stops when the client no longer reads its output. */
+export function stopOnClientBacklog(stop: () => void): void {
+  onClientBacklog = stop
+}
+export const sendToClient = frameSender(process.stdout, () => onClientBacklog())
+
 // One authenticated stdio connection represents exactly one window. Sender identity is
 // assigned here, never deserialized from a request. Handler argument checks still run.
 const mainFrame = { url: RENDERER_INDEX_URL }
 const webContents = {
   mainFrame,
   send(channel: string, data: unknown) {
-    if (remoteEvents.has(channel)) sendFrame(process.stdout, { event: channel, data })
+    if (remoteEvents.has(channel)) sendToClient({ event: channel, data })
   },
 }
 // The window methods activation calls are no-ops: there is no server-side window, and the

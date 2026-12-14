@@ -3,8 +3,6 @@ import { homedir } from 'node:os'
 import { realpath, stat } from 'node:fs/promises'
 import { Console } from 'node:console'
 import type { BrowserWindow } from 'electron'
-import { SSH_PROTOCOL } from '../../shared/ssh'
-import { IPC_CHANNELS } from '../../shared/ipc-contracts'
 import { configureGuiDataDir } from '../app-data-paths'
 import { WorkspaceManager } from '../workspace-manager'
 import { registerIpcHandlers, loadAppSettings, type IpcRegistration } from '../ipc-handlers'
@@ -12,8 +10,9 @@ import { applyOmpLaunchArgs } from '../ipc/settings'
 import { setPiExecutableOverride } from '../pi-rpc-manager'
 import { setRoleDefaults } from '../agent-roles'
 import { applyLanguageSetting } from '../i18n'
-import { readFrames, remoteCalls, sendFrame } from '../ssh-wire'
-import { app, invoke, peer, setFocused, unavailable } from './host'
+import { isHeartbeat, readFrames, SSH_SILENCE_TIMEOUT_MS, watchSilence } from '../ssh-wire'
+import { app, invoke, peer, sendToClient, setFocused, stopOnClientBacklog } from './host'
+import { createSshDispatcher } from './dispatch'
 
 // stdout belongs exclusively to the protocol, including during agent startup.
 globalThis.console = new Console(process.stderr)
@@ -47,31 +46,6 @@ async function openableFolder(folder: string): Promise<string> {
   return path
 }
 
-async function dispatch(frame: Record<string, unknown>): Promise<void> {
-  const { id, method, args } = frame
-  if (typeof id !== 'number' || !Number.isSafeInteger(id) || typeof method !== 'string' || !Array.isArray(args)) throw new Error('Invalid SSH request')
-  try {
-    let result: unknown
-    if (!registration) {
-      if (id !== 1 || method !== 'init' || args[0] !== SSH_PROTOCOL || (typeof args[1] !== 'string' && args[1] !== null)) throw new Error('Incompatible SSH helper')
-      await start(args[1])
-      result = SSH_PROTOCOL
-    } else if (method === 'focus') {
-      setFocused(args[0] === true)
-    } else {
-      if (!remoteCalls.has(method) || method === IPC_CHANNELS.SETTINGS_OPEN_QUICK_CHAT) unavailable()
-      // JSON arrays otherwise turn omitted optional arguments into explicit nulls.
-      if (Array.isArray(frame.omitted)) {
-        for (const i of frame.omitted) if (Number.isInteger(i) && i >= 0 && i < args.length) args[i] = undefined
-      }
-      result = await invoke(method, args)
-    }
-    if (!closing) sendFrame(process.stdout, { id, result })
-  } catch (error) {
-    if (!closing) sendFrame(process.stdout, { id, error: error instanceof Error ? error.message : String(error) })
-  }
-}
-
 async function stop(): Promise<void> {
   if (closing) return
   closing = true
@@ -80,6 +54,17 @@ async function stop(): Promise<void> {
   await manager.stopAll()
   process.exit(0)
 }
+const dispatch = createSshDispatcher({ start, setFocused, invoke, reply: frame => { if (!closing) sendToClient(frame) } })
 for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.once(signal, () => void stop())
 process.stdout.once('error', () => void stop())
-void readFrames(process.stdin, frame => { void dispatch(frame).catch(stop) }).then(stop, stop)
+stopOnClientBacklog(() => void stop())
+// cleanup still runs: terminals and agents must not outlive the helper
+process.on('uncaughtException', error => {
+  console.error(error)
+  void stop()
+})
+const frameReceived = watchSilence(SSH_SILENCE_TIMEOUT_MS, () => void stop())
+void readFrames(process.stdin, frame => {
+  frameReceived()
+  if (!isHeartbeat(frame)) void dispatch(frame).catch(stop)
+}).then(stop, stop)

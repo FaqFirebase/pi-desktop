@@ -9,8 +9,8 @@ import { IPC_CHANNELS } from '../shared/ipc-contracts'
 import { t } from '../shared/i18n'
 import { createEditorGuard } from './editor-guard'
 import { assertTrustedSender } from './ipc/validation'
-import { SshClient } from './ssh-client'
-import { remoteCalls } from './ssh-wire'
+import { SSH_BUSY_ERROR, SshClient } from './ssh-client'
+import { remoteCalls, SSH_FOCUS } from './ssh-wire'
 import { watchWindowZoomKeys } from './window-zoom'
 
 export function registerSshWindows(getMain: () => BrowserWindow | null, preload: string, renderer: string): void {
@@ -49,11 +49,17 @@ export function registerSshWindows(getMain: () => BrowserWindow | null, preload:
       await openRemoteWindow(target, preload, renderer)
       return null
     } catch (error) {
-      if (error instanceof Error && error.message === 'busy') return 'busy'
-      if (error instanceof Error && /^(ENOENT|ENOTDIR|EACCES):|^Not a directory/.test(error.message)) return 'folder'
-      return 'failed'
+      return sshConnectProblem(error)
     }
   })
+}
+
+/** Busy: another window holds the server's session lock. Folder: the helper could not open the directory. */
+export function sshConnectProblem(error: unknown): SshProblem {
+  if (!(error instanceof Error)) return 'failed'
+  if (error.message === SSH_BUSY_ERROR) return 'busy'
+  if (/^(ENOENT|ENOTDIR|EACCES):|^Not a directory/.test(error.message)) return 'folder'
+  return 'failed'
 }
 
 /** The window storage of one server, the same on every connection to it. */
@@ -141,8 +147,8 @@ async function openRemoteWindow(target: SshTarget, preload: string, renderer: st
   }
   try {
     await client.start(target.folder)
-    win.on('focus', () => { void client.call('focus', [true]).catch(() => client.close()) })
-    win.on('blur', () => { void client.call('focus', [false]).catch(() => client.close()) })
+    win.on('focus', () => { void client.call(SSH_FOCUS, [true]).catch(() => client.close()) })
+    win.on('blur', () => { void client.call(SSH_FOCUS, [false]).catch(() => client.close()) })
     await win.loadURL(renderer)
     if (disconnected) throw new Error('SSH disconnected during startup')
     win.show()

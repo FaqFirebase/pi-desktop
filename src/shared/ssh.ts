@@ -15,13 +15,20 @@ export function normalizeSshHost(input: string): string {
   return input.trim().replace(/^ssh(?:\.exe)?\s+/i, '').trim()
 }
 
+// OpenSSH and Linux limits: a host name, and a path
+const MAX_SSH_HOST_LENGTH = 255
+const MAX_SSH_FOLDER_LENGTH = 4096
+
 export function isSshHost(host: unknown): host is string {
-  return typeof host === 'string' && host.length <= 255 &&
+  return typeof host === 'string' && host.length <= MAX_SSH_HOST_LENGTH &&
     /^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(host)
 }
 export const SSH_DISCONNECTED = 'ssh:disconnected'
-/** 2: `init` takes the folder or null; null keeps the server's own projects as they were. */
-export const SSH_PROTOCOL = 2
+/**
+ * 2: `init` takes the folder or null; null keeps the server's own projects as they were.
+ * 3: the client sends heartbeat frames, and the server stops when they do not arrive.
+ */
+export const SSH_PROTOCOL = 3
 export const SSH_ARGUMENT = '--pi-ssh='
 
 /** Without a folder, the server reopens the projects it had open last time. */
@@ -53,5 +60,5 @@ export function isSshTarget(value: unknown): value is SshTarget {
   if (!value || typeof value !== 'object') return false
   const { host, folder } = value as Partial<SshTarget>
   return isSshHost(host) && (folder === undefined || (typeof folder === 'string' && folder.startsWith('/') &&
-    folder.length <= 4096 && !/[\0\r\n]/.test(folder)))
+    folder.length <= MAX_SSH_FOLDER_LENGTH && !/[\0\r\n]/.test(folder)))
 }
