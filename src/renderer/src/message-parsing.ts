@@ -4,6 +4,7 @@ import { isImportedMessage } from '../../shared/chat-import'
 import { isHiddenUserMessage } from '../../shared/continue-turn'
 import { splitClaudeCliMarkers } from './claude-cli-markers'
 import { skillCommandText } from '../../shared/expanded-commands'
+import { stripInjectedPreamble } from '../../shared/session-preview'
 
 export interface DisplayAttachment {
   kind: 'image'
@@ -118,8 +119,9 @@ export function parseAgentMessage(msg: unknown): DisplayMessage | null {
     return {
       id: String(m.id ?? generateFallbackId()),
       role: 'user',
-      // Pi stores a `/skill:` send as the whole skill file; show what was typed.
-      content: skillCommandText(text) ?? text,
+      // Pi stores a `/skill:` send as the whole skill file and a planning-mode
+      // send with its preamble; show what was typed.
+      content: skillCommandText(text) ?? stripInjectedPreamble(text),
       timestamp: parseTimestamp(m.timestamp),
       attachments: extractImageAttachments(m.content),
     }

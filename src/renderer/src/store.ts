@@ -1907,9 +1907,8 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         const prompt = settings?.permissionMode === 'plan-readonly'
           ? buildPlanningPrompt(message)
           : message
-        // Record the text actually sent (plan mode wraps it), not the text
-        // displayed — Pi's message_start echo carries the sent form.
-        recordLocalEcho(prompt, get().commands)
+        // The echo is matched after parsing, which drops the plan-mode wrapper.
+        recordLocalEcho(stripInjectedPreamble(prompt), get().commands)
         await sendTurnCommand(set, get, () => window.piDesktop.commands.prompt(prompt, options), reportsPromptOutcome(get().piEngine))
       }
     } catch (err) {
