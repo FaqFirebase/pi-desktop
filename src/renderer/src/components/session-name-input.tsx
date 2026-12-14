@@ -29,6 +29,7 @@ export function SessionNameInput({
   return (
     <input
       type="text"
+      dir="auto"
       value={value}
       onChange={(e) => setValue(e.target.value)}
       onFocus={(e) => e.target.select()}

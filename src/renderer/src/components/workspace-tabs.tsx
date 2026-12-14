@@ -7,6 +7,7 @@ import { clsx } from 'clsx'
 import { useAppStore } from '../store'
 import { useGlobalWorkflowOpen } from '../hooks'
 import { getSessionTitle } from '../utils/session-title'
+import { detectTextDirection } from '../utils/text-direction'
 import { projectTabs as getProjectTabs, sessionTabs as getSessionTabs } from '../utils/tab-navigation'
 import { activeShortcuts } from '../utils/app-shortcuts'
 import { formatShortcut } from '../../../shared/keyboard-shortcuts'
@@ -390,7 +391,7 @@ function SessionTabRow(): React.JSX.Element | null {
               >
                 <SessionRuntimeIndicator runtime={runtime} />
                 {paneSlot !== undefined && <Columns2 size={11} className="shrink-0 text-accent" aria-label={t('splitPane.shownBeside')} />}
-                <span className="truncate">{title}</span>
+                <span dir={detectTextDirection(title)} className="truncate">{title}</span>
               </button>
               <button
                 type="button"
