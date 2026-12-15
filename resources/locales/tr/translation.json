@@ -646,6 +646,18 @@
     "noStagedChanges": "Hazırlanan değişiklik yok",
     "openFile": "Dosyayı aç",
     "refreshAriaLabel": "Farkı yenile",
+    "review": {
+      "addButton": "",
+      "addCommentAriaLabel": "",
+      "addCommentTitle": "",
+      "clearAll": "",
+      "pendingCount_one": "",
+      "pendingCount_other": "",
+      "placeholder": "",
+      "removeCommentAriaLabel": "",
+      "sendToChat": "",
+      "staleHeading": ""
+    },
     "sessionFilter": {
       "description": "Bu sohbette edit/write çağrılarının dokunduğu dosyaları süzer. Dosyanın tamamını gösteren farklar başka oturumların değişikliklerini de içerebilir. Kabuk ve alt ajan değişiklikleri eksik olabilir. Tüm projeyi görmek için kapatın. Push her zaman dalın tamamına uygulanır.",
       "label": "Bu oturumda dokunulan dosyalar",

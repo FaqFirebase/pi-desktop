@@ -660,6 +660,19 @@
     "noStagedChanges": "Nenhuma alteração preparada para commit",
     "openFile": "Abrir arquivo",
     "refreshAriaLabel": "Atualizar comparação",
+    "review": {
+      "addButton": "Adicionar comentário",
+      "addCommentAriaLabel": "Adicionar comentário de revisão na linha {{line}}",
+      "addCommentTitle": "Adicionar comentário na linha {{line}}",
+      "clearAll": "Limpar",
+      "pendingCount_one": "{{count}} comentário de revisão pronto",
+      "pendingCount_many": "{{count}} comentários de revisão prontos",
+      "pendingCount_other": "{{count}} comentários de revisão prontos",
+      "placeholder": "Escreva um comentário de revisão para o agente… (Enter salva, Shift+Enter quebra linha)",
+      "removeCommentAriaLabel": "Remover comentário de revisão",
+      "sendToChat": "Enviar para o chat",
+      "staleHeading": "Linhas alteradas desde que estes comentários foram adicionados:"
+    },
     "sessionFilter": {
       "description": "Mostra apenas arquivos alterados por chamadas a edit ou write neste chat. A comparação de arquivos inteiros pode incluir alterações de outras sessões. Alterações feitas pelo shell ou por subagentes podem não aparecer. Desative o filtro para ver o projeto inteiro. O push sempre se aplica à branch inteira.",
       "label": "Arquivos alterados nesta sessão",

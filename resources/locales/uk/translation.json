@@ -674,6 +674,20 @@
     "noStagedChanges": "Немає підготовлених змін",
     "openFile": "Відкрити файл",
     "refreshAriaLabel": "Оновити зміни",
+    "review": {
+      "addButton": "",
+      "addCommentAriaLabel": "",
+      "addCommentTitle": "",
+      "clearAll": "",
+      "pendingCount_one": "",
+      "pendingCount_few": "",
+      "pendingCount_many": "",
+      "pendingCount_other": "",
+      "placeholder": "",
+      "removeCommentAriaLabel": "",
+      "sendToChat": "",
+      "staleHeading": ""
+    },
     "sessionFilter": {
       "description": "Показати файли, яких торкнулися виклики edit/write в цьому чаті. Зміни файлів можуть містити правки інших сесій. Правки з оболонки та від субагентів можуть бути відсутні. Вимкніть фільтр для перегляду всього проєкту. Надсилання завжди охоплює всю гілку.",
       "label": "Файли, змінені в цій сесії",

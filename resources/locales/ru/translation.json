@@ -674,6 +674,20 @@
     "noStagedChanges": "Нет подготовленных изменений",
     "openFile": "Открыть файл",
     "refreshAriaLabel": "Обновить изменения",
+    "review": {
+      "addButton": "",
+      "addCommentAriaLabel": "",
+      "addCommentTitle": "",
+      "clearAll": "",
+      "pendingCount_one": "",
+      "pendingCount_few": "",
+      "pendingCount_many": "",
+      "pendingCount_other": "",
+      "placeholder": "",
+      "removeCommentAriaLabel": "",
+      "sendToChat": "",
+      "staleHeading": ""
+    },
     "sessionFilter": {
       "description": "Показать файлы, затронутые вызовами edit/write в этом чате. Изменения файлов могут включать правки других сессий. Правки из оболочки и от субагентов могут отсутствовать. Отключите фильтр для просмотра всего проекта. Отправка всегда охватывает всю ветку.",
       "label": "Файлы, затронутые в этой сессии",
