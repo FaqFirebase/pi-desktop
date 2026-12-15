@@ -115,7 +115,14 @@ async function testWatcherIgnoresHeavyDirs(): Promise<void> {
   const events = await promise
   service.stopWatching()
 
-  assert.equal(events.length, 0, 'changes under node_modules must not emit events')
+  // FSEvents can also report the folder setup made just before the watch
+  // started, so only paths under node_modules are checked.
+  const reported = events.map((event) => event.relativePath)
+  assert.deepEqual(
+    reported.filter((path) => path.split('/').includes('node_modules')),
+    [],
+    'changes under node_modules must not emit events'
+  )
 }
 
 async function testWatcherDoesNotFollowSymlinks(): Promise<void> {
