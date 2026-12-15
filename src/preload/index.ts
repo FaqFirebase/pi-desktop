@@ -8,6 +8,8 @@ import type {
   PiStartOptions,
   PiStatus,
   SessionListItem,
+  SessionSearchOptions,
+  SessionSearchMatch,
   SessionDeleteResult,
   ArchivedSessionsMap,
   PinnedSessionsMap,
@@ -170,6 +172,7 @@ interface PiDesktopAPI {
     clone(): Promise<unknown>
     list(cwd?: string): Promise<SessionListItem[]>
     listAll(cwd?: string): Promise<SessionListItem[]>
+    search(options: SessionSearchOptions): Promise<SessionSearchMatch[]>
     /** The session any start would continue for a registered project; null means a new session. */
     resumeTarget(cwd: string): Promise<string | null>
     getState(): Promise<unknown>
@@ -651,6 +654,7 @@ const api: PiDesktopAPI = {
     clone: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_CLONE),
     list: (cwd) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_LIST, cwd),
     listAll: (cwd) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_LIST_ALL, cwd),
+    search: (options) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_SEARCH, options),
     resumeTarget: (cwd) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_RESUME_TARGET, cwd),
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_STATE),
     getMessages: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_MESSAGES),

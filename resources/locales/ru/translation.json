@@ -1467,7 +1467,17 @@
       "showCurrentProjectOnly": "Показать сессии только текущего проекта",
       "showEveryProject": "Показать сессии всех проектов"
     },
-    "searchPlaceholder": "Поиск сессий или проектов…",
+    "search": {
+      "clear": "Очистить поиск",
+      "matchCount_one": "{{count}} совпадение",
+      "matchCount_few": "{{count}} совпадения",
+      "matchCount_many": "{{count}} совпадений",
+      "matchCount_other": "{{count}} совпадений",
+      "roleAssistant": "Ассистент",
+      "roleUser": "Вы",
+      "searching": "Поиск по сообщениям…"
+    },
+    "searchPlaceholder": "Поиск по сессиям, проектам или сообщениям…",
     "sessionActions": {
       "ariaLabel": "Действия с сессией",
       "title": "Действия с сессией (или правая кнопка мыши по строке)"

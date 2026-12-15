@@ -1419,7 +1419,15 @@
       "showCurrentProjectOnly": "Only show sessions from the current project",
       "showEveryProject": "Show sessions from every project"
     },
-    "searchPlaceholder": "Search sessions or projects...",
+    "search": {
+      "clear": "Clear search",
+      "matchCount_one": "{{count}} match",
+      "matchCount_other": "{{count}} matches",
+      "roleAssistant": "Assistant",
+      "roleUser": "You",
+      "searching": "Searching messages…"
+    },
+    "searchPlaceholder": "Search sessions, projects, or messages...",
     "sessionActions": {
       "ariaLabel": "Session actions",
       "title": "Session actions (or right-click the row)"

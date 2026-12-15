@@ -45,6 +45,7 @@ export const IPC_CHANNELS = {
   SESSION_CLONE: 'session:clone',
   SESSION_LIST: 'session:list',
   SESSION_LIST_ALL: 'session:list-all',
+  SESSION_SEARCH: 'session:search',
   SESSION_RESUME_TARGET: 'session:resume-target',
   SESSION_GET_STATE: 'session:get-state',
   SESSION_GET_MESSAGES: 'session:get-messages',
@@ -1179,6 +1180,25 @@ export interface SessionListItem {
   messageCount: number
   projectPath: string
   projectName: string
+}
+
+export interface SessionSearchOptions {
+  query: string
+  projectPath?: string
+  includeArchived?: boolean
+  limit?: number
+}
+
+export interface SessionSearchMatch {
+  session: SessionListItem
+  role: 'user' | 'assistant'
+  snippet: string
+  /** UTF-16 code unit offset of the first match inside `snippet`. */
+  matchStart: number
+  /** UTF-16 code unit length of the match inside `snippet`. */
+  matchLength: number
+  /** Total case-insensitive occurrences found across conversation messages in this session. */
+  matchCount: number
 }
 
 // Used by the heatmap grid helper (buildWeeks / intensityLevel).

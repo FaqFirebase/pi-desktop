@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../store'
 import { ChevronUp, ChevronDown, X } from 'lucide-react'
 import { isImeComposing } from '../utils/ime-composing'
-import { findCaseInsensitiveMatches } from '../utils/case-insensitive-matches'
+import { findCaseInsensitiveMatches } from '../../../shared/case-insensitive-matches'
 
 // Named CSS custom highlights, styled via the ::highlight() rules injected by
 // ensureHighlightStyles() below.
