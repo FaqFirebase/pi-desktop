@@ -647,7 +647,7 @@ app.whenReady().then(async () => {
   }
 
   // Initialize workspace manager
-  workspaceManager = new WorkspaceManager()
+  workspaceManager = new WorkspaceManager(undefined, (targetPath) => shell.trashItem(targetPath))
   await workspaceManager.initialize()
 
   // Honor PI_DESKTOP_WORKSPACE if set: switch to (or create) the named workspace.

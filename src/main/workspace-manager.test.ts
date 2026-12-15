@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
-import { mkdir, readdir, readFile, writeFile, access, realpath, symlink } from 'fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile, access, realpath, symlink } from 'fs/promises'
 import { existsSync } from 'fs'
 import { spawnSync } from 'child_process'
 import { tmpdir } from 'os'
@@ -1060,6 +1060,12 @@ test('a runtime drops its session name when it moves to another session file', a
 
     const sameFile = await mgr.refreshSessionRuntime(runtime.runtimeId)
     assert.equal(sameFile?.sessionName, 'Release notes', 'the name stays while the session file is the same')
+    manager.emit('session_info_update', { title: 'OMP title' })
+    assert.equal(mgr.getSessionRuntime(runtime.runtimeId)?.sessionName, 'OMP title')
+    manager.emit('session_info_changed', { name: 'Pi title' })
+    assert.equal(mgr.getSessionRuntime(runtime.runtimeId)?.sessionName, 'Pi title')
+    manager.emit('session_info_changed', { name: null })
+    assert.equal(mgr.getSessionRuntime(runtime.runtimeId)?.sessionName, '')
 
     // A fork or a clone moves the runtime to a new file.
     reportedFile = forkPath
@@ -2188,6 +2194,173 @@ test('a refused start does not stop another tab to make room', async () => {
         assert.equal(refused.status, 'error')
         assert.equal(liveRuntimeCount(mgr), MAX_LIVE_SESSION_RUNTIMES, 'no other tab was stopped')
         otherApp.release(sessionPath)
+      })
+    })
+  })
+})
+
+test('restartSessionRuntime waits for the previous process to exit before spawning its replacement', async () => {
+  await freshDataDir()
+
+  await withSessionStores(async (roots) => {
+    await withManager(async (mgr) => {
+      const workspace = await mgr.createWorkspace('Alpha', await project())
+      const sessionPath = await storedSession(roots.omp, 'restart.jsonl', { type: 'session', id: 'restart-1' })
+      const runtime = await mgr.activateSession(workspace.id, sessionPath)
+      const manager = mgr.getActivePiManager()
+      assert.ok(manager)
+      const process_ = fakePiProcess(manager, 960, 'running')
+      const events: string[] = []
+      const { promise: exitGate, resolve: releaseExit } = Promise.withResolvers<void>()
+      manager.stopAndWait = async () => {
+        events.push('stop-start')
+        manager.stop()
+        await exitGate
+        events.push('stop-done')
+      }
+      const baseStart = manager.start.bind(manager)
+      manager.start = async (opts?: PiStartOptions) => {
+        events.push('spawn')
+        return baseStart(opts)
+      }
+
+      const restarting = mgr.restartSessionRuntime(runtime.runtimeId, { sessionPath })
+      await processExits()
+      assert.deepEqual(events, ['stop-start'], 'replacement does not spawn while the old process is still exiting')
+      assert.equal(process_.starts, 0)
+
+      releaseExit()
+      const restarted = await restarting
+      assert.deepEqual(events, ['stop-start', 'stop-done', 'spawn'])
+      assert.equal(restarted.status, 'running')
+    })
+  })
+})
+
+test('an explicit open that OMP clones via continuationOf trashes the clone and refuses', async () => {
+  await freshDataDir()
+
+  await withSessionStores(async (roots) => {
+    await withOtherPiDesktop(async (otherApp) => {
+      const trashed: string[] = []
+      const mgr = new WorkspaceManager(
+        (fileName) => join(TEST_RESOURCES_DIR, fileName),
+        async (targetPath) => {
+          trashed.push(targetPath)
+          await rm(targetPath, { recursive: true, force: true })
+        },
+      )
+      await mgr.initialize()
+      try {
+        const workspace = await mgr.createWorkspace('Alpha', await project())
+        const origPath = await storedSession(roots.omp, '2026-12-14_orig.jsonl', { type: 'session', id: 'orig-id' })
+        const clonePath = await storedSession(roots.omp, '2026-12-14_clone.jsonl', {
+          type: 'session', id: 'clone-id', parentSession: 'orig-id', continuationOf: 'orig-id',
+        })
+        const cloneArtifactDir = clonePath.slice(0, -'.jsonl'.length)
+        await mkdir(cloneArtifactDir, { recursive: true })
+
+        const runtime = await mgr.activateSession(workspace.id, origPath)
+        const manager = mgr.getActivePiManager()
+        assert.ok(manager)
+        const process_ = fakePiProcess(manager, 961, 'stopped')
+        reportsSessionFile(manager, clonePath, 'clone-id')
+
+        const refused = await mgr.startSessionRuntime(runtime.runtimeId, { sessionPath: origPath })
+        assert.equal(process_.stopped, true, 'the cloning OMP process is stopped')
+        assert.deepEqual(trashed, [clonePath, cloneArtifactDir], 'removal goes through the OS trash')
+        assert.equal(existsSync(clonePath), false, 'the duplicate continuationOf file is removed')
+        assert.equal(existsSync(cloneArtifactDir), false, 'the clone artifact directory is removed')
+        assert.equal(existsSync(origPath), true, 'the original session is untouched')
+        assert.equal(refused.status, 'error')
+        assert.equal(refused.error, t('errors.session.openInAnotherProcess'))
+        assert.equal(otherApp.claim(origPath), true, 'the Pi Desktop claim on the original is released')
+        otherApp.release(origPath)
+      } finally {
+        await mgr.stopAll()
+      }
+    })
+  })
+})
+
+test('a continuationOf file is kept when the original session header cannot be read', async () => {
+  await freshDataDir()
+
+  await withSessionStores(async (roots) => {
+    const trashed: string[] = []
+    const mgr = new WorkspaceManager(
+      (fileName) => join(TEST_RESOURCES_DIR, fileName),
+      async (targetPath) => {
+        trashed.push(targetPath)
+        await rm(targetPath, { recursive: true, force: true })
+      },
+    )
+    await mgr.initialize()
+    try {
+      const workspace = await mgr.createWorkspace('Alpha', await project())
+      const damagedPath = join(roots.omp, '--tmp-app--', '2026-12-14_damaged.jsonl')
+      await mkdir(dirname(damagedPath), { recursive: true })
+      await writeFile(damagedPath, '{not valid json\n', 'utf-8')
+      const recoveryPath = await storedSession(roots.omp, '2026-12-14_recovered.jsonl', {
+        type: 'session', id: 'recovered-id', parentSession: 'orig-id', continuationOf: 'orig-id',
+      })
+
+      const runtime = await mgr.activateSession(workspace.id, damagedPath)
+      const manager = mgr.getActivePiManager()
+      assert.ok(manager)
+      const process_ = fakePiProcess(manager, 963, 'stopped')
+      reportsSessionFile(manager, recoveryPath, 'recovered-id')
+
+      const started = await mgr.startSessionRuntime(runtime.runtimeId, { sessionPath: damagedPath })
+      assert.equal(process_.stopped, false, 'the surviving transcript process keeps running')
+      assert.deepEqual(trashed, [], 'nothing is trashed when the original header is unreadable')
+      assert.equal(existsSync(recoveryPath), true, 'the recovery transcript stays intact on disk')
+      assert.equal(started.status, 'running')
+      assert.equal(started.sessionPath, recoveryPath)
+    } finally {
+      await mgr.stopAll()
+    }
+  })
+})
+
+test('auto-resume that OMP clones via continuationOf discards the clone and starts a new session', async () => {
+  await freshDataDir()
+
+  await withSessionStores(async (roots) => {
+    await withOtherPiDesktop(async (otherApp) => {
+      await withManager(async (mgr) => {
+        const workspace = await mgr.createWorkspace('Alpha', await project())
+        const origPath = await storedSession(roots.omp, '2026-12-14_live.jsonl', { type: 'session', id: 'live-id' })
+        const clonePath = await storedSession(roots.omp, '2026-12-14_clone2.jsonl', {
+          type: 'session', id: 'clone-2', parentSession: 'live-id', continuationOf: 'live-id',
+        })
+        const freshPath = join(dirname(origPath), '2026-12-14_fresh.jsonl')
+
+        assert.equal(mgr.reserveSessionForResume(origPath), true)
+        const runtime = await mgr.activateSession(workspace.id, origPath)
+        const manager = mgr.getActivePiManager()
+        assert.ok(manager)
+        const process_ = fakePiProcess(manager, 962, 'stopped')
+        manager.sendCommand = async () => ({
+          type: 'response',
+          command: 'get_state',
+          success: true,
+          data: process_.lastStartOptions?.sessionPath
+            ? { sessionFile: clonePath, sessionId: 'clone-2' }
+            : { sessionFile: freshPath, sessionId: 'fresh-id' },
+        })
+
+        const started = await mgr.startSessionRuntime(runtime.runtimeId)
+        assert.equal(process_.starts, 2, 'auto-resume retries as a new session')
+        assert.equal(process_.lastStartOptions?.sessionPath, undefined)
+        assert.equal(process_.lastStartOptions?.continueSession, false)
+        assert.equal(existsSync(clonePath), false, 'the auto-resume continuationOf clone is removed')
+        assert.equal(existsSync(origPath), true, 'the original session is untouched')
+        assert.equal(started.status, 'running')
+        assert.equal(started.sessionPath, freshPath)
+        assert.equal(otherApp.claim(origPath), true, 'the reservation/claim on the locked session is released')
+        otherApp.release(origPath)
+        assert.equal(otherApp.claim(freshPath), false, 'the new session is claimed')
       })
     })
   })

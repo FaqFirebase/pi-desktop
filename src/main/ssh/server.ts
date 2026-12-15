@@ -3,7 +3,8 @@ import { homedir } from 'node:os'
 import { realpath, stat } from 'node:fs/promises'
 import { Console } from 'node:console'
 import type { BrowserWindow } from 'electron'
-import { configureGuiDataDir } from '../app-data-paths'
+import { configureGuiDataDir, getGuiDataDir } from '../app-data-paths'
+import { configureSessionClaims, SESSION_CLAIMS_DIR_NAME } from '../session-claims'
 import { WorkspaceManager } from '../workspace-manager'
 import { registerIpcHandlers, loadAppSettings, type IpcRegistration } from '../ipc-handlers'
 import { applyOmpLaunchArgs } from '../ipc/settings'
@@ -18,6 +19,7 @@ import { createSshDispatcher } from './dispatch'
 globalThis.console = new Console(process.stderr)
 process.umask(0o077)
 configureGuiDataDir(process.env.PI_DESKTOP_USER_DATA_DIR || join(homedir(), '.config', 'pi-desktop-ssh'))
+configureSessionClaims(join(getGuiDataDir(), SESSION_CLAIMS_DIR_NAME))
 const manager = new WorkspaceManager()
 let registration: IpcRegistration | undefined
 let closing = false
