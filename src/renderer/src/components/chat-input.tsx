@@ -13,7 +13,7 @@ import { VoiceMicButton } from './voice-mic-button'
 import { useVoiceDictation } from '../voice/use-voice-dictation'
 import { applyInterim } from '../../../shared/voice-composer'
 import { ThinkingLevelSelector } from './thinking-level-selector'
-import { CornerDownLeft, Square, Paperclip, X, FileText, StickyNote, Users, Search, AlertCircle } from 'lucide-react'
+import { CornerDownLeft, Square, Paperclip, X, FileText, StickyNote, Users, Search, AlertCircle, GitCompare, Terminal as TerminalIcon } from 'lucide-react'
 import {
   SUPPORTED_IMAGE_EXTENSIONS,
   type FileSearchResult,
@@ -36,6 +36,14 @@ import { isFileDrag } from '../../../shared/folder-drop'
 import { droppedAttachmentFiles, readDroppedAttachment } from '../utils/dropped-attachments'
 import { readAttachmentBatch, type AttachmentSource } from '../utils/attachment-batch'
 import { readFileAsBase64 } from '../utils/file-base64'
+import type { Translate } from '../../../shared/i18n'
+import { formatIpcError } from '../utils/ipc-error'
+import {
+  buildContextMentionAttachment,
+  filterContextMentions,
+  type ContextMentionKind,
+  type ContextMentionOption,
+} from '../utils/context-mentions'
 
 const MAX_INPUT_HEIGHT = 160
 const MIN_INPUT_HEIGHT = 40
@@ -48,6 +56,26 @@ const MAX_MENTION_RESULTS = 10
 interface MentionState {
   start: number
   query: string
+}
+
+type MentionCandidate =
+  | { kind: 'context'; option: ContextMentionOption }
+  | { kind: 'file'; file: FileSearchResult }
+
+function contextMentionDescription(kind: ContextMentionKind, t: Translate): string {
+  switch (kind) {
+    case 'diff': return t('chat.mentionPopup.context.diff')
+    case 'staged': return t('chat.mentionPopup.context.staged')
+    case 'terminal': return t('chat.mentionPopup.context.terminal')
+  }
+}
+
+function contextMentionEmptyError(kind: ContextMentionKind, t: Translate): string {
+  switch (kind) {
+    case 'diff': return t('chat.mentionPopup.empty.diff')
+    case 'staged': return t('chat.mentionPopup.empty.staged')
+    case 'terminal': return t('chat.mentionPopup.empty.terminal')
+  }
 }
 
 // Detect an @-file mention immediately left of the caret: an `@` at the start of
@@ -84,7 +112,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
   const { composer, voice } = session
   const { scopeKey, focusRequested: composerFocusRequested, loading: sessionLoading,
     active, streaming: isStreaming, pendingInsert, clearPendingInsert, recordPrompt,
-    searchFiles, submit: submitDraft, stop, pickAttachments, clearFocusRequest, getPathForFile } = composer
+    searchFiles, readContextMention, submit: submitDraft, stop, pickAttachments, clearFocusRequest, getPathForFile } = composer
   const composerColumn = messageColumnClass(session.settings.chatWidth)
   const engineLabel = agentEngineLabel(session.engine) ?? DEFAULT_AGENT_ENGINE_LABEL
   const bindingsRef = useRef(composer)
@@ -325,33 +353,76 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     }
   }, [mention, ownsComposer, searchFiles])
 
+  const mentionCandidates = useMemo<MentionCandidate[]>(() => {
+    if (!mention) return []
+    const contextItems: MentionCandidate[] = readContextMention
+      ? filterContextMentions(mention.query).map((option) => ({ kind: 'context', option }))
+      : []
+    const fileItems: MentionCandidate[] = mentionResults.map((file) => ({ kind: 'file', file }))
+    return [...contextItems, ...fileItems]
+  }, [mention, mentionResults, readContextMention])
+
   // Keep the highlight in range as results change.
   useEffect(() => {
     setMentionIndex(0)
-  }, [mentionResults])
+  }, [mentionCandidates])
 
-  // Replace the `@<query>` token with a path reference (`@<relativePath> `) so
-  // Pi reads the file itself with its own tools — unlike the 📎 attach button,
-  // which inlines the whole file content.
+  // Replace the `@<query>` token: file mentions insert `@<relativePath> ` so
+  // the agent reads the file with its own tools; built-in context mentions
+  // (`@diff`, `@staged`, `@terminal`) remove the token and attach live context.
   const selectMention = useCallback(
-    (result: FileSearchResult) => {
+    (candidate: MentionCandidate) => {
       const ta = textareaRef.current
       if (!ta || !mention) return
       const pos = ta.selectionStart
-      const token = `@${result.relativePath} `
-      ta.value = ta.value.slice(0, mention.start) + token + ta.value.slice(pos)
-      const caret = mention.start + token.length
-      ta.setSelectionRange(caret, caret)
+      if (candidate.kind === 'file') {
+        const token = `@${candidate.file.relativePath} `
+        ta.value = ta.value.slice(0, mention.start) + token + ta.value.slice(pos)
+        const caret = mention.start + token.length
+        ta.setSelectionRange(caret, caret)
+        resizeTextarea(ta)
+        ta.focus()
+        setMention(null)
+        setMentionResults([])
+        markDraftEdited()
+        return
+      }
+
+      ta.value = ta.value.slice(0, mention.start) + ta.value.slice(pos)
+      ta.setSelectionRange(mention.start, mention.start)
       resizeTextarea(ta)
       ta.focus()
       setMention(null)
       setMentionResults([])
       markDraftEdited()
+
+      if (!readContextMention) return
+      const kind = candidate.option.kind
+      owner.pendingReads += 1
+      setIsReadingAttachments(true)
+      setAttachError(null)
+      void readContextMention(kind)
+        .then((raw) => {
+          if (!ownsComposer()) return
+          const attachment = buildContextMentionAttachment(kind, raw, Date.now())
+          if (!attachment) {
+            setAttachError(contextMentionEmptyError(kind, t))
+            return
+          }
+          addAttachment(attachment)
+        })
+        .catch((err) => {
+          if (ownsComposer()) setAttachError(formatIpcError(err))
+        })
+        .finally(() => {
+          owner.pendingReads = Math.max(0, owner.pendingReads - 1)
+          if (ownsComposer() && owner.pendingReads === 0) setIsReadingAttachments(false)
+        })
     },
-    [mention, resizeTextarea, markDraftEdited]
+    [mention, resizeTextarea, markDraftEdited, readContextMention, owner, ownsComposer, addAttachment, t]
   )
 
-  const mentionOpen = mention !== null && mentionResults.length > 0
+  const mentionOpen = mention !== null && mentionCandidates.length > 0
 
   // Commands matching the current slash token, grouped for display. The popup
   // renders only while there are matches; `/` alone lists everything.
@@ -735,23 +806,37 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
         {mentionOpen && (
           <div className="absolute bottom-full left-0 right-0 z-20 mb-2 overflow-hidden rounded-xl border border-border-strong bg-surface shadow-2xl">
             <div className="max-h-80 overflow-y-auto py-1">
-              {mentionResults.map((result, i) => (
+              {mentionCandidates.map((candidate, i) => (
                 <button
-                  key={result.path}
+                  key={candidate.kind === 'context' ? `context:${candidate.option.kind}` : candidate.file.path}
                   // preventDefault on mousedown so clicking a row doesn't blur the
                   // textarea (which would close the popup before onClick fires).
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => selectMention(result)}
+                  onClick={() => selectMention(candidate)}
                   onMouseMove={(e) => { if (isPointerMovement(e)) setMentionIndex(i) }}
                   className={`flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors ${
                     i === mentionIndex ? 'bg-card' : 'hover:bg-surface-hover/50'
                   }`}
                 >
-                  <FileText size={13} className="shrink-0 text-dim" />
-                  <span className="truncate text-sm text-primary">{result.name}</span>
-                  <span className="ml-auto truncate pl-3 text-xs text-faint">
-                    {result.relativePath}
-                  </span>
+                  {candidate.kind === 'context' ? (
+                    <>
+                      {candidate.option.kind === 'terminal'
+                        ? <TerminalIcon size={13} className="shrink-0 text-accent-fg" />
+                        : <GitCompare size={13} className="shrink-0 text-accent-fg" />}
+                      <span className="truncate text-sm font-medium text-primary">{candidate.option.token}</span>
+                      <span className="ml-auto truncate pl-3 text-xs text-faint">
+                        {contextMentionDescription(candidate.option.kind, t)}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <FileText size={13} className="shrink-0 text-dim" />
+                      <span className="truncate text-sm text-primary">{candidate.file.name}</span>
+                      <span className="ml-auto truncate pl-3 text-xs text-faint">
+                        {candidate.file.relativePath}
+                      </span>
+                    </>
+                  )}
                 </button>
               ))}
             </div>
@@ -844,7 +929,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
             if (mentionOpen) {
               if (e.key === 'ArrowDown') {
                 e.preventDefault()
-                setMentionIndex((i) => Math.min(i + 1, mentionResults.length - 1))
+                setMentionIndex((i) => Math.min(i + 1, mentionCandidates.length - 1))
                 return
               }
               if (e.key === 'ArrowUp') {
@@ -855,7 +940,8 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
               if (e.key === 'Enter' || e.key === 'Tab') {
                 e.preventDefault()
                 e.stopPropagation()
-                selectMention(mentionResults[mentionIndex])
+                const selected = mentionCandidates[mentionIndex]
+                if (selected) selectMention(selected)
                 return
               }
               if (e.key === 'Escape') {

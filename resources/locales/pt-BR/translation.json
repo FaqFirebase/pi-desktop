@@ -109,7 +109,17 @@
     },
     "loadingSession": "Carregando sessão…",
     "mentionPopup": {
-      "insertHint": "↑↓ navegar · Enter/Tab inserir caminho · Esc fechar"
+      "context": {
+        "diff": "Anexar diff git não preparado",
+        "staged": "Anexar diff git preparado",
+        "terminal": "Anexar seleção ou saída recente do terminal"
+      },
+      "empty": {
+        "diff": "Não há alterações git não preparadas para anexar",
+        "staged": "Não há alterações git preparadas para anexar",
+        "terminal": "Não há saída do terminal para anexar"
+      },
+      "insertHint": "↑↓ navegar · Enter/Tab inserir · Esc fechar"
     },
     "message": {
       "branchFromHere": "Criar branch a partir daqui",
@@ -2244,6 +2254,10 @@
     "maximizeLabel": "Maximizar terminal",
     "restartHint": "Pressione qualquer tecla para iniciar um novo shell",
     "restoreLabel": "Restaurar terminal",
+    "sendOutputToChat": "Enviar saída recente para o chat",
+    "sendSelectionToChat": "Enviar seleção para o chat",
+    "sendToChatAriaLabel": "Enviar saída do terminal para o chat",
+    "sendToChatTitle": "Enviar seleção ou saída recente para o chat",
     "tabs": {
       "editor": "Editor",
       "shell": "Terminal"

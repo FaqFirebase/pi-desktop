@@ -109,6 +109,16 @@
     },
     "loadingSession": "正在加载会话…",
     "mentionPopup": {
+      "context": {
+        "diff": "",
+        "staged": "",
+        "terminal": ""
+      },
+      "empty": {
+        "diff": "",
+        "staged": "",
+        "terminal": ""
+      },
       "insertHint": "↑↓ 选择 · Enter/Tab 插入路径 · Esc 关闭"
     },
     "message": {
@@ -2156,6 +2166,10 @@
     "maximizeLabel": "最大化终端",
     "restartHint": "按任意键启动新的 Shell",
     "restoreLabel": "还原终端",
+    "sendOutputToChat": "",
+    "sendSelectionToChat": "",
+    "sendToChatAriaLabel": "",
+    "sendToChatTitle": "",
     "tabs": {
       "editor": "编辑器",
       "shell": "终端"

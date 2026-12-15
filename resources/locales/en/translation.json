@@ -109,7 +109,17 @@
     },
     "loadingSession": "Loading session…",
     "mentionPopup": {
-      "insertHint": "↑↓ navigate · Enter/Tab insert path · Esc close"
+      "context": {
+        "diff": "Attach unstaged git diff",
+        "staged": "Attach staged git diff",
+        "terminal": "Attach terminal selection or recent output"
+      },
+      "empty": {
+        "diff": "No unstaged git changes to attach",
+        "staged": "No staged git changes to attach",
+        "terminal": "No terminal output to attach"
+      },
+      "insertHint": "↑↓ navigate · Enter/Tab insert · Esc close"
     },
     "message": {
       "branchFromHere": "Branch from here",
@@ -2200,6 +2210,10 @@
     "maximizeLabel": "Maximize terminal",
     "restartHint": "Press any key to start a new shell",
     "restoreLabel": "Restore terminal",
+    "sendOutputToChat": "Send recent output to chat",
+    "sendSelectionToChat": "Send selection to chat",
+    "sendToChatAriaLabel": "Send terminal output to chat",
+    "sendToChatTitle": "Send selection or recent output to chat",
     "tabs": {
       "editor": "Editor",
       "shell": "Terminal"
