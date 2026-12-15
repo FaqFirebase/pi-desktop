@@ -333,6 +333,70 @@ test('a turn of a session the list already holds does not reload the list when i
   }
 })
 
+test('refreshSessionList matches the active session by piSessionId without prepending a duplicate', async () => {
+  const session = (window as unknown as { piDesktop: { session: Record<string, unknown> } }).piDesktop.session
+  const listedRow = {
+    path: '/sessions/2026-12-15_01a275aa.jsonl',
+    name: 'Active chat',
+    preview: 'hi',
+    sessionId: '2026-12-15_01a275aa',
+    piSessionId: '01a275aa-4aac-75d0-afcf-ee1fe9814fde',
+    lastModified: 1,
+    messageCount: 2,
+    projectPath: '/repo',
+    projectName: 'repo',
+  }
+  session.list = async () => [listedRow]
+  try {
+    useAppStore.setState({
+      sessionList: [],
+      sessionState: {
+        sessionFile: '/sessions/alt/2026-12-15_01a275aa.jsonl',
+        sessionId: '01a275aa-4aac-75d0-afcf-ee1fe9814fde',
+        messageCount: 2,
+      } as never,
+    })
+    await useAppStore.getState().refreshSessionList()
+    assert.deepEqual(useAppStore.getState().sessionList, [listedRow])
+  } finally {
+    delete session.list
+  }
+})
+
+test('refreshSessionList matches the active session by case-folded Windows path without prepending a duplicate', async () => {
+  const session = (window as unknown as { piDesktop: { session: Record<string, unknown> } }).piDesktop.session
+  const g = globalThis as { piDesktop?: unknown }
+  const previousBridge = g.piDesktop
+  const listedRow = {
+    path: 'C:\\Users\\dev\\.omp\\agent\\sessions\\s1.jsonl',
+    name: null,
+    preview: 'hi',
+    sessionId: 'file-stem-id',
+    lastModified: 1,
+    messageCount: 2,
+    projectPath: 'C:\\repo',
+    projectName: 'repo',
+  }
+  session.list = async () => [listedRow]
+  g.piDesktop = { system: { platform: 'win32' } }
+  try {
+    useAppStore.setState({
+      sessionList: [],
+      sessionState: {
+        sessionFile: 'c:\\users\\dev\\.omp\\agent\\sessions\\s1.jsonl',
+        sessionId: 'different-runtime-id',
+        messageCount: 2,
+      } as never,
+    })
+    await useAppStore.getState().refreshSessionList()
+    assert.deepEqual(useAppStore.getState().sessionList, [listedRow])
+  } finally {
+    if (previousBridge === undefined) delete g.piDesktop
+    else g.piDesktop = previousBridge
+    delete session.list
+  }
+})
+
 test('deltas take their place by offset, and a delta the view already holds changes nothing', () => {
   assert.equal(placeStreamedDelta('', 'Hello', 0), 'Hello')
   assert.equal(placeStreamedDelta('Hello', ' world', 5), 'Hello world')
