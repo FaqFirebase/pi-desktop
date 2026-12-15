@@ -8,7 +8,7 @@ import { buildPlanningPrompt } from '../../shared/planning-prompt'
 import { isContinueShortcut } from '../../shared/continue-turn'
 import { composePrompt, resendPrompt } from './utils/compose-prompt'
 import { firstQueued, withQueued, withoutQueued, withoutChats, type SendQueueHold, type SendQueueHolds, type SendQueues } from './send-queue'
-import { withEditorTerminal, withoutEditorTerminal } from './editor-terminal-state'
+import { removesTab, withEditorTerminal, withoutEditorTerminal, withNewShellTab, withoutTerminalTab, withoutWorkspaceTabs, withTabName } from './terminal-tabs'
 import type { TerminalSlot } from '../../shared/terminal-slot'
 import type { ExtensionStatuses } from '../../shared/extension-status'
 import { hiddenTabsAfterActivation, moveProjectTab, projectTabs, readHiddenProjectTabs, readProjectTabOrder, rememberHiddenProjectTabs, rememberProjectTabOrder } from './utils/tab-navigation'
@@ -413,10 +413,13 @@ interface AppState {
   chatSidePanel: ChatSidePanel | null
   sidebarOpen: boolean
   terminalOpen: boolean
-  // Workspaces with a terminal editor in their editor slot, and the slot each
-  // workspace's terminal panel shows (see editor-terminal-state.ts).
-  editorTerminalWorkspaces: string[]
+  // The terminal panel's tabs per workspace (shells plus a running editor) and
+  // the tab each workspace shows (see terminal-tabs.ts). In memory only: the
+  // PTYs behind them are not persisted across a restart.
+  terminalTabs: Record<string, TerminalSlot[]>
   shownTerminalSlot: Record<string, TerminalSlot>
+  // User-given terminal tab titles, per workspace and slot (terminal-tabs.ts).
+  terminalTabNames: Record<string, Partial<Record<TerminalSlot, string>>>
   reviewOpen: boolean
   settings: AppSettings | null
   // Unsaved edits from the Settings panel (theme, piPath, permission mode,
@@ -697,6 +700,12 @@ interface AppActions {
   // The terminal editor exited: drop its slot and show the shell again.
   closeEditorTerminal: (workspaceId: string) => void
   setShownTerminalSlot: (workspaceId: string, slot: TerminalSlot) => void
+  // Open one more shell tab and show it; returns the slot it opened.
+  addTerminalTab: (workspaceId: string) => TerminalSlot
+  // Close one terminal tab and stop its PTY. The last shell tab stays.
+  closeTerminalTab: (workspaceId: string, slot: TerminalSlot) => void
+  // Name one terminal tab; an empty name restores its position label.
+  renameTerminalTab: (workspaceId: string, slot: TerminalSlot, name: string) => void
   toggleReview: () => void
   loadSettings: () => Promise<void>
   setSettingsDraft: (patch: Partial<AppSettings>) => void
@@ -1577,8 +1586,9 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   chatSidePanel: null,
   sidebarOpen: true,
   terminalOpen: false,
-  editorTerminalWorkspaces: [],
+  terminalTabs: {},
   shownTerminalSlot: {},
+  terminalTabNames: {},
   reviewOpen: false,
   settings: null,
   settingsDraft: {},
@@ -2852,6 +2862,23 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   setShownTerminalSlot: (workspaceId, slot) =>
     set((state) => ({ shownTerminalSlot: { ...state.shownTerminalSlot, [workspaceId]: slot } })),
 
+  addTerminalTab: (workspaceId) => {
+    const { opened, ...next } = withNewShellTab(get(), workspaceId)
+    set(next)
+    return opened
+  },
+
+  closeTerminalTab: (workspaceId, slot) => {
+    const closes = removesTab(get(), workspaceId, slot)
+    set((state) => withoutTerminalTab(state, workspaceId, slot))
+    // The reducer refuses the last shell tab and unknown slots; only a tab that
+    // really closed stops its PTY, so a refused close never kills a live shell.
+    if (closes) void window.piDesktop.terminal.stop(workspaceId, slot).catch(() => {})
+  },
+
+  renameTerminalTab: (workspaceId, slot, name) =>
+    set((state) => withTabName(state, workspaceId, slot, name)),
+
   toggleReview: () => set((state) => ({ reviewOpen: !state.reviewOpen })),
 
   loadSettings: async () => {
@@ -3254,6 +3281,8 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       }
 
       case 'status_change': {
+        // SAFETY: main only forwards this channel with a status-change payload,
+        // so the event's fields are the PiStatus the contract declares.
         const statusEvent = event as unknown as PiStatus
         set({
           piStatus: statusEvent.status,
@@ -4347,6 +4376,8 @@ async function removeConfirmedWorkspace(get: StoreGet, set: ZustandSet, workspac
     const result = await window.piDesktop.workspace.remove(workspaceId)
     await get().loadWorkspaces()
     get().saveComposerDraft(workspaceId, EMPTY_COMPOSER_DRAFT)
+    // Main stops the workspace's PTYs (every tab); forget the tab list too.
+    set((state) => withoutWorkspaceTabs(state, workspaceId))
     // Main stops the workspace's chats without a closed marker for each.
     forgetChats(set, get, Object.values(get().sessionRuntimes)
       .filter((runtime) => runtime.workspaceId === workspaceId)

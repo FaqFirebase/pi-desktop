@@ -1,6 +1,7 @@
 import type { TerminalService } from './terminal-service'
 import type { TerminalProgram } from './terminal-program'
 import type { TerminalStartResult } from '../shared/ipc-contracts'
+import { isWorkspaceTerminalKey } from '../shared/terminal-slot'
 
 type Terminal = Pick<TerminalService, 'start' | 'write' | 'resize' | 'stop'>
 
@@ -60,6 +61,16 @@ export class WorkspaceTerminals {
     this.entries.delete(key)
     this.pendingPrograms.delete(key)
     entry?.service.stop()
+  }
+
+  /** Stop every terminal of one workspace, whichever slots it opened. */
+  stopWorkspace(workspaceId: string): void {
+    for (const key of [...this.entries.keys()]) {
+      if (isWorkspaceTerminalKey(workspaceId, key)) this.stop(key)
+    }
+    for (const key of [...this.pendingPrograms.keys()]) {
+      if (isWorkspaceTerminalKey(workspaceId, key)) this.pendingPrograms.delete(key)
+    }
   }
 
   stopAll(): void {

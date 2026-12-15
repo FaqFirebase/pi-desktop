@@ -2092,13 +2092,17 @@
   "terminal": {
     "clearAriaLabel": "Terminali temizle",
     "clearTitle": "Temizle",
+    "closeTabTitle": "Terminal sekmesini kapat",
     "hideTitle": "Terminali gizle (kabuk çalışmaya devam eder)",
     "maximizeLabel": "Terminali büyüt",
+    "newTabTitle": "Yeni terminal",
+    "renameTabPlaceholder": "Sekme adı",
+    "renameTabTitle": "Sekmeyi yeniden adlandır…",
     "restartHint": "Yeni bir kabuk başlatmak için herhangi bir tuşa basın",
     "restoreLabel": "Terminali geri yükle",
     "tabs": {
       "editor": "Düzenleyici",
-      "shell": "Terminal"
+      "shellNumbered": "Terminal {{number}}"
     },
     "title": "Terminal"
   },

@@ -2182,13 +2182,17 @@
   "terminal": {
     "clearAriaLabel": "Очистити термінал",
     "clearTitle": "Очистити",
+    "closeTabTitle": "Закрити вкладку термінала",
     "hideTitle": "Приховати термінал (оболонка продовжить роботу)",
     "maximizeLabel": "Розгорнути термінал",
+    "newTabTitle": "Новий термінал",
+    "renameTabPlaceholder": "Назва вкладки",
+    "renameTabTitle": "Перейменувати вкладку…",
     "restartHint": "Натисніть будь-яку клавішу, щоб запустити нову оболонку",
     "restoreLabel": "Відновити розмір термінала",
     "tabs": {
       "editor": "Редактор",
-      "shell": "Термінал"
+      "shellNumbered": "Термінал {{number}}"
     },
     "title": "Термінал"
   },

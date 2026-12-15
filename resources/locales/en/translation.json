@@ -2092,13 +2092,17 @@
   "terminal": {
     "clearAriaLabel": "Clear terminal",
     "clearTitle": "Clear",
+    "closeTabTitle": "Close terminal tab",
     "hideTitle": "Hide terminal (the shell keeps running)",
     "maximizeLabel": "Maximize terminal",
+    "newTabTitle": "New terminal",
+    "renameTabPlaceholder": "Tab name",
+    "renameTabTitle": "Rename tab…",
     "restartHint": "Press any key to start a new shell",
     "restoreLabel": "Restore terminal",
     "tabs": {
       "editor": "Editor",
-      "shell": "Terminal"
+      "shellNumbered": "Terminal {{number}}"
     },
     "title": "Terminal"
   },

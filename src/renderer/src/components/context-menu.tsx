@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { clsx } from 'clsx'
 import {
   Copy,
+  Plus,
   Scissors,
   ClipboardPaste,
   TextSelect,
@@ -18,6 +19,7 @@ import {
   SquarePen,
   FolderOpen,
   Workflow as WorkflowIcon,
+  X,
 } from 'lucide-react'
 import type { Terminal as XTerm } from '@xterm/xterm'
 import type { SessionListItem } from '../../../shared/ipc-contracts'
@@ -417,6 +419,42 @@ function sessionPinItem(session: SessionListItem, pin: NonNullable<SessionContex
         icon: <Pin size={14} />,
         action: () => pin.onPin(session.sessionId),
       }
+}
+
+/** The tab strip's right-click menu: open a shell, rename this tab, close it. */
+export function buildTerminalTabContextMenu(actions: {
+  canClose: boolean
+  onNew: () => void
+  onRename: () => void
+  onClose: () => void
+}): ContextMenuItem[] {
+  return [
+    {
+      id: 'terminal-tab-new',
+      label: t('terminal.newTabTitle'),
+      icon: <Plus size={14} />,
+      action: actions.onNew,
+    },
+    {
+      id: 'terminal-tab-rename',
+      label: t('terminal.renameTabTitle'),
+      icon: <Pencil size={14} />,
+      action: actions.onRename,
+    },
+    {
+      id: 'divider-terminal-tab',
+      label: '',
+      divider: true,
+      action: () => {},
+    },
+    {
+      id: 'terminal-tab-close',
+      label: t('terminal.closeTabTitle'),
+      icon: <X size={14} />,
+      disabled: !actions.canClose,
+      action: actions.onClose,
+    },
+  ]
 }
 
 export function buildSessionContextMenu(

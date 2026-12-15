@@ -8,18 +8,20 @@ import { useAppStore } from '../store'
 import { useAppliedThemeId } from '../hooks'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
 import { clsx } from 'clsx'
-import { useContextMenu, buildTerminalContextMenu } from './context-menu'
+import { useContextMenu, buildTerminalContextMenu, buildTerminalTabContextMenu } from './context-menu'
 import { isNativeClipboardShortcut, usesCtrlClipboardShortcuts } from './terminal-clipboard'
 import { ResizeHandle } from './resize-handle'
+import { SessionNameInput } from './session-name-input'
 import { clampTerminalHeight, DEFAULT_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT_RATIO } from '../../../shared/terminal-height'
-import { TERMINAL_SLOTS, type TerminalSlot } from '../../../shared/terminal-slot'
+import { isShellSlot, shellSlotNumber, type TerminalSlot } from '../../../shared/terminal-slot'
 import type { Translate } from '../../../shared/i18n'
-import { shownSlotFor } from '../editor-terminal-state'
+import { shownSlotFor, tabsFor } from '../terminal-tabs'
 import {
   Terminal as TerminalIcon,
   X,
   Maximize2,
   Minimize2,
+  Plus,
   Trash2,
 } from 'lucide-react'
 
@@ -94,18 +96,29 @@ function ProjectTerminal({ workspaceId, visible }: { workspaceId: string; visibl
   return opened || visible ? <TerminalFrame workspaceId={workspaceId} visible={visible} /> : null
 }
 
+// The tab label: the editor, the first shell, or "Terminal 2", "Terminal 3"
+// for additional shells.
 function slotTabLabel(slot: TerminalSlot, t: Translate): string {
-  return slot === 'editor' ? t('terminal.tabs.editor') : t('terminal.tabs.shell')
+  if (slot === 'editor') return t('terminal.tabs.editor')
+  return t('terminal.tabs.shellNumbered', { number: shellSlotNumber(slot) })
 }
 
-// The panel around a workspace's terminals: the shell, and while one runs, a
-// terminal editor in its own PTY. A tab strip picks the one shown.
+// The panel around a workspace's terminals: one tab per shell, plus a tab for
+// a terminal editor while one runs. A tab strip picks the one shown; every tab
+// stays mounted so switching never restarts a PTY.
 function TerminalFrame({ workspaceId, visible }: { workspaceId: string; visible: boolean }): React.JSX.Element {
   const { t } = useTranslation()
   const toggleTerminal = useAppStore((state) => state.toggleTerminal)
   const setShownTerminalSlot = useAppStore((state) => state.setShownTerminalSlot)
-  const hasEditor = useAppStore((state) => state.editorTerminalWorkspaces.includes(workspaceId))
+  const addTerminalTab = useAppStore((state) => state.addTerminalTab)
+  const closeTerminalTab = useAppStore((state) => state.closeTerminalTab)
+  const renameTerminalTab = useAppStore((state) => state.renameTerminalTab)
+  const tabs = useAppStore((state) => tabsFor(state, workspaceId))
   const shownSlot = useAppStore((state) => shownSlotFor(state, workspaceId))
+  const tabNames = useAppStore((state) => state.terminalTabNames[workspaceId])
+  const { show: showTabMenu, ContextMenuComponent: TabContextMenu } = useContextMenu()
+  // The tab whose title is being edited, if any.
+  const [renaming, setRenaming] = useState<TerminalSlot | null>(null)
 
   const [maximized, setMaximized] = useState(false)
   const [height, setHeight] = useState(DEFAULT_TERMINAL_HEIGHT)
@@ -117,11 +130,19 @@ function TerminalFrame({ workspaceId, visible }: { workspaceId: string; visible:
     if (terminal) terminalsRef.current[slot] = terminal
     else delete terminalsRef.current[slot]
   }, [])
+  // An empty label drops the entry, so a reused slot id does not show the
+  // program of the tab that used to have it.
   const setProgramLabel = useCallback((slot: TerminalSlot, label: string) => {
-    setProgramLabels((labels) => ({ ...labels, [slot]: label }))
+    setProgramLabels((labels) => {
+      if (!label) {
+        const { [slot]: _stale, ...rest } = labels
+        return rest
+      }
+      return { ...labels, [slot]: label }
+    })
   }, [])
 
-  const sessionProps = { workspaceId, maximized, registerTerminal, setProgramLabel }
+  const shellTabs = tabs.filter(isShellSlot)
 
   return (
     <div
@@ -143,33 +164,85 @@ function TerminalFrame({ workspaceId, visible }: { workspaceId: string; visible:
         setHeight(clampTerminalHeight(panel.getBoundingClientRect().height - delta, panel.parentElement.clientHeight))
         setMaximized(false)
       }} />
-      <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-1.5">
-        <div className="flex items-center gap-2">
-          <TerminalIcon size={14} className="text-dim" />
-          {hasEditor ? (
-            <div role="tablist" aria-label={t('terminal.title')} className="flex items-center gap-1">
-              {TERMINAL_SLOTS.map((slot) => (
-                <button
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <TerminalIcon size={14} className="shrink-0 text-dim" />
+          <div role="tablist" aria-label={t('terminal.title')} className="flex min-w-0 items-center gap-1 overflow-x-auto">
+            {tabs.map((slot) => {
+              const label = slotTabLabel(slot, t)
+              const customName = tabNames?.[slot]
+              const canClose = !(isShellSlot(slot) && shellTabs.length === 1)
+              return (
+                <div
                   key={slot}
-                  type="button"
-                  role="tab"
-                  aria-selected={shownSlot === slot}
-                  onClick={() => setShownTerminalSlot(workspaceId, slot)}
                   className={clsx(
-                    'rounded px-1.5 py-0.5 text-xs transition-colors',
+                    'group flex shrink-0 items-center rounded transition-colors',
                     shownSlot === slot ? 'bg-surface-hover text-primary' : 'text-muted hover:text-secondary'
                   )}
                 >
-                  {slotTabLabel(slot, t)}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <span className="text-xs text-muted">{t('terminal.title')}</span>
-          )}
-          <span className="text-[10px] text-faint">{programLabels[shownSlot] ?? t('terminal.title')}</span>
+                  {renaming === slot ? (
+                    <SessionNameInput
+                      initialName={customName ?? ''}
+                      className="my-0.5 ml-0.5 w-24 px-1 py-0.5 text-xs"
+                      placeholder={t('terminal.renameTabPlaceholder')}
+                      // An emptied field clears the name; Escape and an unchanged
+                      // name report null and must leave the name alone.
+                      emptyMeansClear
+                      onDone={(name) => {
+                        if (name !== null) renameTerminalTab(workspaceId, slot, name)
+                        setRenaming(null)
+                      }}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={shownSlot === slot}
+                      onClick={() => setShownTerminalSlot(workspaceId, slot)}
+                      onDoubleClick={() => setRenaming(slot)}
+                      onContextMenu={(e) => showTabMenu(e, buildTerminalTabContextMenu({
+                        canClose,
+                        onNew: () => addTerminalTab(workspaceId),
+                        onRename: () => setRenaming(slot),
+                        onClose: () => closeTerminalTab(workspaceId, slot),
+                      }))}
+                      title={customName ? `${customName} — ${label}` : label}
+                      className="py-0.5 pl-1.5 pr-1 text-xs"
+                    >
+                      {customName ?? label}
+                    </button>
+                  )}
+                  {/* The last shell tab stays: a workspace always keeps a shell. */}
+                  {canClose && renaming !== slot && (
+                    <button
+                      type="button"
+                      onClick={() => closeTerminalTab(workspaceId, slot)}
+                      className="rounded p-0.5 opacity-0 transition-opacity hover:text-error group-hover:opacity-100"
+                      title={t('terminal.closeTabTitle')}
+                      aria-label={t('terminal.closeTabTitle')}
+                    >
+                      <X size={10} />
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+            <button
+              type="button"
+              onClick={() => addTerminalTab(workspaceId)}
+              className="shrink-0 rounded p-1 text-faint transition-colors hover:text-muted"
+              title={t('terminal.newTabTitle')}
+              aria-label={t('terminal.newTabTitle')}
+            >
+              <Plus size={12} />
+            </button>
+            {TabContextMenu}
+          </div>
+          <span className="shrink-0 text-[10px] text-faint">
+            {programLabels[shownSlot] ?? t('terminal.title')}
+          </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             onClick={() => terminalsRef.current[shownSlot]?.clear()}
             className="rounded p-1 text-faint hover:text-muted transition-colors"
@@ -197,8 +270,14 @@ function TerminalFrame({ workspaceId, visible }: { workspaceId: string; visible:
         </div>
       </div>
 
-      <TerminalSession {...sessionProps} slot="shell" visible={visible && shownSlot === 'shell'} />
-      {hasEditor && <TerminalSession {...sessionProps} slot="editor" visible={visible && shownSlot === 'editor'} />}
+      {tabs.map((slot) => (
+        <TerminalSession
+          key={slot}
+          {...{ workspaceId, maximized, registerTerminal, setProgramLabel }}
+          slot={slot}
+          visible={visible && shownSlot === slot}
+        />
+      ))}
     </div>
   )
 }
@@ -212,8 +291,8 @@ interface TerminalSessionProps {
   setProgramLabel: (slot: TerminalSlot, label: string) => void
 }
 
-// One PTY's xterm. The shell starts when first shown and restarts on a key
-// after it exits. The editor starts once on mount; its exit closes its tab.
+// One PTY's xterm. A shell starts when its tab is first shown and restarts on a
+// key after it exits. The editor starts once on mount; its exit closes its tab.
 // The editor's PTY is not stopped on unmount: a remount (a changed folder)
 // attaches to the running editor, and main stops it with the workspace.
 function TerminalSession({ workspaceId, slot, visible, maximized, registerTerminal, setProgramLabel }: TerminalSessionProps): React.JSX.Element {
@@ -221,7 +300,7 @@ function TerminalSession({ workspaceId, slot, visible, maximized, registerTermin
   const appliedThemeId = useAppliedThemeId()
   const fontSize = useAppStore(selectTerminalFontSize)
   const closeEditorTerminal = useAppStore((state) => state.closeEditorTerminal)
-  const isShell = slot === 'shell'
+  const isShell = isShellSlot(slot)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<XTerm | null>(null)
@@ -314,12 +393,13 @@ function TerminalSession({ workspaceId, slot, visible, maximized, registerTermin
       exitCleanup()
       if (isShell) void window.piDesktop.terminal.stop(workspaceId, slot).catch(() => {})
       runningRef.current = false
+      setProgramLabel(slot, '')
       registerTerminal(slot, null)
       terminal.dispose()
       terminalRef.current = null
       fitRef.current = null
     }
-  }, [workspaceId, slot, isShell, startProgram, registerTerminal, closeEditorTerminal, i18n])
+  }, [workspaceId, slot, isShell, startProgram, registerTerminal, setProgramLabel, closeEditorTerminal, i18n])
 
   // Start the shell when the panel is shown. A shell that exited (e.g. the
   // user typed `exit`) also starts fresh the next time the panel is shown.

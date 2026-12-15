@@ -8,7 +8,7 @@ import { PINNED_SESSIONS_FILE_NAME } from '../pinned-sessions'
 import { createSessionUnreadTracker, UNREAD_SESSIONS_FILE_NAME, type SessionUnreadTracker } from '../session-unread'
 import { TerminalService } from '../terminal-service'
 import { WorkspaceTerminals } from '../workspace-terminals'
-import { EDITOR_TERMINAL_KEY_SUFFIX, workspaceTerminalKeys } from '../../shared/terminal-slot'
+import { EDITOR_TERMINAL_KEY_SUFFIX } from '../../shared/terminal-slot'
 import { NotesManager } from '../notes-manager'
 import { GlobalDictationShortcut } from '../global-dictation-shortcut'
 import { IPC_CHANNELS } from '../../shared/ipc-contracts'
@@ -40,7 +40,7 @@ export function createIpcContext(workspaceManager: WorkspaceManager, getMainWind
   const pinnedSessions = new SessionTimestampStore(PINNED_SESSIONS_FILE_NAME)
   const terminalService = new WorkspaceTerminals(() => new TerminalService(), (key) => key.endsWith(EDITOR_TERMINAL_KEY_SUFFIX))
   workspaceManager.onWorkspaceRemoved((workspaceId) => {
-    for (const key of workspaceTerminalKeys(workspaceId)) terminalService.stop(key)
+    terminalService.stopWorkspace(workspaceId)
   })
   const notesManager = new NotesManager()
 

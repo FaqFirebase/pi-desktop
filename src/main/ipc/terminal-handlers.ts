@@ -26,6 +26,8 @@ export function registerTerminalHandlers(ctx: IpcContext): void {
     return value
   }
 
+  // A workspace opens one or more shell slots plus (while a terminal editor
+  // runs) the editor slot. Any other slot id is a malformed payload.
   function slotOf(value: unknown): TerminalSlot {
     if (value === undefined) return DEFAULT_TERMINAL_SLOT
     if (!isTerminalSlot(value)) throw new Error('Invalid terminal slot')

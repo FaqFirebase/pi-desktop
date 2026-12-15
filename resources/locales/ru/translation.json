@@ -2182,13 +2182,17 @@
   "terminal": {
     "clearAriaLabel": "Очистить терминал",
     "clearTitle": "Очистить",
+    "closeTabTitle": "Закрыть вкладку терминала",
     "hideTitle": "Скрыть терминал (оболочка продолжит работу)",
     "maximizeLabel": "Развернуть терминал",
+    "newTabTitle": "Новый терминал",
+    "renameTabPlaceholder": "Название вкладки",
+    "renameTabTitle": "Переименовать вкладку…",
     "restartHint": "Нажмите любую клавишу, чтобы запустить новую оболочку",
     "restoreLabel": "Восстановить размер терминала",
     "tabs": {
       "editor": "Редактор",
-      "shell": "Терминал"
+      "shellNumbered": "Терминал {{number}}"
     },
     "title": "Терминал"
   },

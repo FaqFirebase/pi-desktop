@@ -5,22 +5,40 @@ import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape } from '../utils/escape-key'
 
 /**
+ * What the field reports when it closes. null means "nothing to save": Pi's
+ * set_session_name rejects an empty name ("cannot be empty"), and an unchanged
+ * name would only append another session_info record. With `emptyMeansClear`,
+ * an emptied field reports '' instead, for a caller whose name is optional and
+ * whose empty value means "no name" (a terminal tab's title).
+ */
+export function commitNameInput(value: string, initialName: string, cancelled: boolean, emptyMeansClear = false): string | null {
+  if (cancelled) return null
+  const name = value.trim()
+  if (!name) return emptyMeansClear ? '' : null
+  return name === initialName.trim() ? null : name
+}
+
+/**
  * Inline editor for the active session's name (sidebar row, session tab).
  * Enter or leaving the field saves; Escape cancels. `onDone` runs once with
- * the name to save, or null when there is nothing to save: Pi's
- * set_session_name rejects an empty name ("cannot be empty"), and an unchanged
- * name would only append another session_info record.
+ * the name to save, or null when there is nothing to save (see commitNameInput).
  */
 export function SessionNameInput({
   initialName,
   onDone,
   className,
+  placeholder,
+  emptyMeansClear,
 }: {
   /** The explicit name only; a timestamp or id fallback is not a name. */
   initialName: string
   onDone: (name: string | null) => void
   /** Size and spacing; the field's look is shared. */
   className?: string
+  /** Overrides the session-specific prompt (e.g. a terminal tab's title). */
+  placeholder?: string
+  /** Report an emptied field as '' (clear the name) rather than null. */
+  emptyMeansClear?: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
   const [value, setValue] = useState(initialName)
@@ -50,10 +68,9 @@ export function SessionNameInput({
       }}
       // Single commit path: Enter and Escape both blur the field.
       onBlur={() => {
-        const name = value.trim()
-        onDone(!cancelledRef.current && name && name !== initialName.trim() ? name : null)
+        onDone(commitNameInput(value, initialName, cancelledRef.current, emptyMeansClear))
       }}
-      placeholder={t('sidebar.sessionNamePlaceholder')}
+      placeholder={placeholder ?? t('sidebar.sessionNamePlaceholder')}
       autoFocus
       className={clsx(
         'min-w-0 rounded border border-border-strong bg-card text-primary placeholder:text-faint focus:border-focus focus:outline-none',

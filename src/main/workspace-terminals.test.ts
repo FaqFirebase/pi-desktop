@@ -165,6 +165,20 @@ test('a started editor uses its prepared program once', () => {
   assert.throws(() => pool.start('w#editor', {}, noop, noop), /No editor is waiting to start/)
 })
 
+test('closing a workspace stops every tab it opened', () => {
+  const { pool, terminals } = setup()
+  pool.start('w', {}, noop, noop)
+  pool.start('w#shell-2', {}, noop, noop)
+  pool.prepare('w#editor', { file: 'vim', args: [] })
+  pool.start('w#editor', {}, noop, noop)
+  pool.start('w2', {}, noop, noop)
+  pool.stopWorkspace('w')
+  assert.deepEqual(terminals.map((t) => t.stops), [1, 1, 1, 0])
+  // The prepared program of a stopped workspace is gone too.
+  assert.throws(() => pool.start('w#editor', {}, noop, noop), /No editor is waiting to start/)
+  assert.equal(pool.isRunning('w2'), true)
+})
+
 test('stopping a slot drops its prepared program', () => {
   const { pool } = setup()
   pool.prepare('w#editor', { file: 'vim', args: [] })

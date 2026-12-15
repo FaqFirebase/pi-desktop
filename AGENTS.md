@@ -92,7 +92,7 @@ src/
 │   ├── chat-width.ts             # Chat column width setting values (normal / full)
 │   ├── keep-awake.ts             # Keep-awake modes (off / while agents work / always) and status values
 │   ├── editors.ts                # Editor ids, open-path request/result types, preferred-editor fallback rule
-│   ├── terminal-slot.ts          # Terminal slots (shell, editor) of a workspace and their PTY pool keys
+│   ├── terminal-slot.ts          # Terminal slots (shell, shell-2, ..., editor) of a workspace and their PTY pool keys
 │   ├── terminal-height.ts        # Default and bounds for the resizable terminal
 │   ├── typesafe.ts               # TypeSafe (Jev) values shared by both processes
 │   ├── voice-models.ts           # On-device speech-to-text model catalog (other voice-*.ts hold dictation helpers)
@@ -238,7 +238,7 @@ src/
         ├── message-grouping.ts   # Tool-name labels and message grouping
         ├── next-steps.ts         # Hide next-steps calls from the chat; the latest turn's suggested steps
         ├── send-queue.ts         # Messages sent while the agent works, per workspace; the store sends the oldest at turn end
-        ├── editor-terminal-state.ts # Store reducers for a workspace's Editor terminal tab
+        ├── terminal-tabs.ts      # Store reducers for a workspace's terminal tabs (shells + editor)
         ├── turn-activity.ts      # Running-turn elapsed time and the "no event for 30 s" stall rule
         ├── reattached-tool-calls.ts # Mark unfinished tool calls as running when a view returns mid-turn
         ├── claude-cli-markers.ts # Parse pi-claude-cli tool markers into tool cards
@@ -531,10 +531,10 @@ resources/
 - Real PTY through `node-pty` in the main process, `@xterm/xterm` in the renderer
 - Full ANSI/VT100 support, including 256-color and true-color
 - Runs the user's shell directly, independent of the Pi process
-- One PTY per workspace (`workspace-terminals.ts`); hiding the panel keeps the shell running
+- Several terminals per workspace, one tab each (`terminal-tabs.ts` in the store, `workspace-terminals.ts` in main). The first shell is the pool key `workspaceId`; every further shell is `workspaceId#shell-<n>`. The tab strip has a "+" that opens another shell (no limit) and a close button per tab; the last shell tab cannot be closed. A tab is renamed by double-clicking it or through its right-click menu (New terminal / Rename… / Close); a custom name replaces the position label ("Terminal 2"), and an empty name restores it. Hiding the panel keeps every PTY running; removing the workspace stops all of them (`stopWorkspace`). Tabs are not persisted: a restart starts with one shell per workspace
 - The panel resizes by dragging its top edge (`shared/terminal-height.ts` sets the bounds) and can be maximized
 - PTY managed by `terminal-service.ts`; IPC channels relay input/output/resize
-- "Open in editor" with a terminal editor (nvim, vim, hx) starts it directly in the workspace's second PTY slot (`shared/terminal-slot.ts`), shown in an Editor tab; nothing is typed into the shell, and the tab closes when the editor exits
+- "Open in editor" with a terminal editor (nvim, vim, hx) starts it directly in the workspace's own `editor` PTY (`shared/terminal-slot.ts`), beside the shell tabs; nothing is typed into a shell, and its tab closes when the editor exits
 
 ### Home / activity dashboard
 
