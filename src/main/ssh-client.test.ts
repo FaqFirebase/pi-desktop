@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { Readable, type Writable } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
-import { isSshTarget, normalizeSshHost } from '../shared/ssh'
+import { isSshTarget, normalizeSshHost, SSH_COPY_TEXT } from '../shared/ssh'
 import { SSH_CHECK_COMMAND, SSH_INSTALL_COMMAND, sshAliases, sshHelperState, sshProblem } from './ssh-setup'
 import { IPC_CHANNELS as C, type Workspace } from '../shared/ipc-contracts'
 import {
@@ -79,6 +79,8 @@ test('SSH frames preserve split UTF-8, reject truncation and cannot turn a serve
   assert.equal(remoteEvents.has(C.FILE_WRITE), false)
   assert.equal(remoteCalls.has(C.EVENT_PI), false)
   assert.equal(remoteCalls.has('ssh:connect'), false)
+  assert.equal(remoteCalls.has(SSH_COPY_TEXT), false)
+  assert.equal(remoteEvents.has(SSH_COPY_TEXT), false)
 })
 
 test('remote scripts run in sh whatever the login shell, with quotes kept', { skip: posixOnly }, () => {

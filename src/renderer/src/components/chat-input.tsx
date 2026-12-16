@@ -10,10 +10,11 @@ import { ComposerPermissionMenu } from './composer-permission-menu'
 import { CommandResults } from './command-results'
 import { ModelSelector } from './model-selector'
 import { VoiceMicButton } from './voice-mic-button'
+import { AttachmentStorageControl } from './attachment-storage-control'
 import { useVoiceDictation } from '../voice/use-voice-dictation'
 import { applyInterim } from '../../../shared/voice-composer'
 import { ThinkingLevelSelector } from './thinking-level-selector'
-import { CornerDownLeft, Square, Paperclip, X, FileText, StickyNote, Users, Search, AlertCircle } from 'lucide-react'
+import { CornerDownLeft, Square, Paperclip, X, File as FileIcon, FileText, StickyNote, Users, Search, AlertCircle } from 'lucide-react'
 import {
   SUPPORTED_IMAGE_EXTENSIONS,
   type FileSearchResult,
@@ -84,7 +85,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
   const { composer, voice } = session
   const { scopeKey, focusRequested: composerFocusRequested, loading: sessionLoading,
     active, streaming: isStreaming, pendingInsert, clearPendingInsert, recordPrompt,
-    searchFiles, submit: submitDraft, stop, pickAttachments, clearFocusRequest, getPathForFile } = composer
+    searchFiles, submit: submitDraft, stop, pickAttachments, clearFocusRequest, getPathForFile, stageDroppedAttachment, settleAttachment } = composer
   const composerColumn = messageColumnClass(session.settings.chatWidth)
   const engineLabel = agentEngineLabel(session.engine) ?? DEFAULT_AGENT_ENGINE_LABEL
   const bindingsRef = useRef(composer)
@@ -408,6 +409,13 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     }
     owner.submitting = true
     try {
+      // Publish before even queueing: queues and conversation history carry the final path.
+      for (const attachment of captured.attachments) {
+        if (attachment.kind !== 'file' || !attachment.stageId) continue
+        if (!settleAttachment) throw new Error(t('chat.attach.attachFailed'))
+        await settleAttachment(attachment.stageId, 'keep')
+      }
+      if (!ownsComposer()) return
       const consumed = await submitDraft(message, captured.attachments, intent)
       if (!consumed || !ownsComposer()) return
       recordPrompt(message)
@@ -427,7 +435,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     } finally {
       owner.submitting = false
     }
-  }, [owner, ownsComposer, submitDraft, scopeKey, cancelDictation, recordPrompt, resetComposer, updateAttachments, saveDraft])
+  }, [owner, ownsComposer, submitDraft, scopeKey, cancelDictation, recordPrompt, resetComposer, updateAttachments, saveDraft, settleAttachment, t])
   const handleSend = useCallback((message: string) => { void submit(message, 'send') }, [submit])
   const handleSendNow = useCallback((message: string) => { void submit(message, 'send-now') }, [submit])
 
@@ -622,12 +630,15 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     event.preventDefault()
     if (isDisabled) return
     setAttachError(null)
-    void stageAttachmentBatch(files.map((file) => ({
-      label: file.name,
-      path: getPathForFile?.(file) || `drop://${file.name}-${file.size}-${file.lastModified}`,
-      read: () => readDroppedAttachment(file),
-    })))
-  }, [isDisabled, stageAttachmentBatch, getPathForFile])
+    void stageAttachmentBatch(files.map((file) => {
+      const diskPath = getPathForFile?.(file) || ''
+      return {
+        label: file.name,
+        path: diskPath || `drop://${file.name}-${file.size}-${file.lastModified}`,
+        read: () => readDroppedAttachment(file, { diskPath, stageFile: stageDroppedAttachment }),
+      }
+    }))
+  }, [isDisabled, stageAttachmentBatch, getPathForFile, stageDroppedAttachment])
 
   // The whole chat pane takes file drops, not only the composer box. Claiming
   // a file drag here also hides the window's folder-drop overlay; a drop with
@@ -664,8 +675,15 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
   }, [dropZoneRef, handleDrop, isDisabled])
 
   const removeAttachment = useCallback((index: number) => {
+    if (owner.submitting) return
+    const removed = attachmentsRef.current[index]
     updateAttachments(attachmentsRef.current.filter((_, i) => i !== index))
-  }, [updateAttachments])
+    if (removed?.kind === 'file' && removed.stageId) {
+      void settleAttachment?.(removed.stageId, 'discard').catch(error => {
+        if (ownsComposer()) setAttachError(error instanceof Error ? error.message : String(error))
+      })
+    }
+  }, [owner, ownsComposer, settleAttachment, updateAttachments])
 
   useChatKeyboard(handleSend, handleSendNow, textareaRef, {
     active,
@@ -689,6 +707,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
             {t('chat.attach.dropHint')}
           </div>
         )}
+        {composer.recoveryFailed && <div role="alert" className="m-2 text-xs text-error">{t('chat.draftRecoveryFailed')}</div>}
         {attachError && (
           <div role="alert" className="m-2 flex items-start gap-2 rounded-lg border border-error/30 bg-error/10 p-2 text-xs text-error">
             <AlertCircle size={16} className="mt-0.5 shrink-0" />
@@ -777,10 +796,14 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
                     alt={att.name}
                     className="h-full w-full object-cover"
                   />
+                ) : att.kind === 'file' ? (
+                  <FileIcon size={22} className="shrink-0 text-dim" />
                 ) : (
                   <FileText size={22} className="shrink-0 text-dim" />
                 )}
-                {att.kind !== 'image' && <span className="w-full truncate text-center" title={att.name}>{att.name}</span>}
+                {att.kind !== 'image' && (
+                  <span className="w-full truncate text-center" title={att.kind === 'file' ? att.path : att.name}>{att.name}</span>
+                )}
                 <button
                   type="button"
                   onClick={() => removeAttachment(i)}
@@ -933,7 +956,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
           }}
         />
 
-        <div className="@container/composer font-chat flex items-center gap-1 px-2 pb-2 pt-0">
+        <div className="@container/composer font-chat flex flex-wrap items-center gap-1 px-2 pb-2 pt-0">
           <ComposerPermissionMenu />
           <button
             onClick={handleAttachFile}
@@ -945,6 +968,9 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
             <Paperclip size={15} />
           </button>
           <VoiceMicButton dictation={dictation} disabled={isDisabled} openSettings={voice.openSettings} globalShortcuts={voice.globalShortcuts ?? false} />
+          {composer.attachmentStorage && composer.cleanAttachmentStorage && (
+            <AttachmentStorageControl key={scopeKey} inspect={composer.attachmentStorage} clean={composer.cleanAttachmentStorage} />
+          )}
           {composer.openNotes && <button
             onClick={composer.openNotes}
             className="hover:bg-highlight-strong flex items-center justify-center rounded-md p-1.5 text-dim hover:text-secondary transition-colors"
@@ -983,7 +1009,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
             </button>
           )}
 
-          <div className="ml-auto flex min-w-0 items-center gap-1">
+          <div className="ml-auto flex max-w-full shrink-0 items-center gap-1">
             {!isDisabled && (
               <div className="flex min-w-0 items-center rounded-lg border border-border-strong bg-card">
                 <ModelSelector compact className="min-w-0" />

@@ -59,7 +59,7 @@ test('documents and code are read directly from the granted File', async () => {
   assert.equal((await readDroppedAttachment(new File(['<svg/>'], 'drawing.svg', { type: 'image/svg+xml' }))).kind, 'text')
 })
 
-test('binary files are rejected instead of inlined as garbage text, as in the dialog path', async () => {
+test('binary files without a disk path are rejected instead of inlined as garbage text', async () => {
   const INVALID_UTF8_BYTES = new Uint8Array([255, 254])
   for (const binary of [
     new File([INVALID_UTF8_BYTES], 'binary.dat'),
@@ -67,6 +67,18 @@ test('binary files are rejected instead of inlined as garbage text, as in the di
     new File(['PK\x03\x04\0'], 'document.docx'),
   ]) {
     await assert.rejects(readDroppedAttachment(binary), /not a text file/i)
+  }
+})
+
+test('binary files with a disk path become file-by-path attachments', async () => {
+  const INVALID_UTF8_BYTES = new Uint8Array([255, 254])
+  for (const [binary, name] of [
+    [new File([INVALID_UTF8_BYTES], 'binary.dat'), 'binary.dat'],
+    [new File(['%PDF-1.7\n'], 'document.pdf'), 'document.pdf'],
+    [new File(['PK\x03\x04\0'], 'document.docx'), 'document.docx'],
+    [new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00])], 'sheet.xlsx'), 'sheet.xlsx'],
+  ] as const) {
+    assert.deepEqual(await readDroppedAttachment(binary, `C:\\files\\${name}`), { kind: 'file', name })
   }
 })
 
@@ -78,10 +90,59 @@ test('image extensions become base64 blocks by name, as in the dialog path', asy
   })
 })
 
-test('oversized attachments are rejected before reading', async () => {
+test('oversized attachments without a disk path and oversized images are rejected before reading', async () => {
   await assert.rejects(readDroppedAttachment({
     name: 'huge.txt',
     size: MAX_ATTACHMENT_BYTES + 1,
     arrayBuffer: () => { throw new Error('must not read') },
   } as unknown as File), /too large/i)
+
+  await assert.rejects(readDroppedAttachment({
+    name: 'huge.png',
+    size: MAX_ATTACHMENT_BYTES + 1,
+    arrayBuffer: () => { throw new Error('must not read') },
+  } as unknown as File, 'C:\\files\\huge.png'), /too large/i)
+})
+
+test('oversized non-image attachments with a disk path become file-by-path without reading', async () => {
+  assert.deepEqual(await readDroppedAttachment({
+    name: 'huge.xlsx',
+    size: MAX_ATTACHMENT_BYTES + 1,
+    arrayBuffer: () => { throw new Error('must not read') },
+  } as unknown as File, 'C:\\files\\huge.xlsx'), { kind: 'file', name: 'huge.xlsx' })
+})
+
+test('binary files without a disk path stage onto the target host when stageFile is provided', async () => {
+  const xlsxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00])
+  const calls: Array<{ name: string; dataBase64: string }> = []
+  const result = await readDroppedAttachment(new File([xlsxBytes], 'UNOS.xlsx'), {
+    diskPath: '',
+    stageFile: async (name, dataBase64) => {
+      calls.push({ name, dataBase64 })
+      return { name, path: `/root/.config/pi-desktop-ssh/attachments/id/${name}`, stageId: 'id' }
+    },
+  })
+  assert.deepEqual(calls, [{ name: 'UNOS.xlsx', dataBase64: Buffer.from(xlsxBytes).toString('base64') }])
+  assert.deepEqual(result, {
+    kind: 'file',
+    name: 'UNOS.xlsx',
+    path: '/root/.config/pi-desktop-ssh/attachments/id/UNOS.xlsx',
+    stageId: 'id',
+  })
+})
+
+test('oversized non-image files without a disk path reject before reading or staging', async () => {
+  let staged = false
+  await assert.rejects(readDroppedAttachment({
+    name: 'huge.xlsx',
+    size: MAX_ATTACHMENT_BYTES + 1,
+    arrayBuffer: () => { throw new Error('must not read') },
+  } as unknown as File, {
+    diskPath: '',
+    stageFile: async () => {
+      staged = true
+      return { name: 'huge.xlsx', path: '/tmp/huge.xlsx' }
+    },
+  }), /too large/i)
+  assert.equal(staged, false)
 })

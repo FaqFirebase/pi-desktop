@@ -37,18 +37,30 @@ const NUL_CHARACTER = '\0'
 const PDF_SIGNATURE = '%PDF-'
 
 /**
+ * Decodes a non-image attachment as UTF-8 text, or returns null for binary
+ * content (invalid UTF-8, NUL bytes, PDF, zip, Office files, and the like).
+ */
+export function tryDecodeTextAttachment(bytes: Uint8Array): string | null {
+  let content: string
+  try {
+    content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return null
+  }
+  if (content.includes(NUL_CHARACTER) || content.startsWith(PDF_SIGNATURE)) {
+    return null
+  }
+  return content
+}
+
+/**
  * Decodes a non-image attachment as UTF-8 text. Throws the localized "not a
  * text file" error for binary content (PDF, zip, Office files, and the like),
  * so it is never inlined into a prompt as garbage text.
  */
 export function decodeTextAttachment(bytes: Uint8Array): string {
-  let content: string
-  try {
-    content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    throw new Error(t('errors.attachments.notText'))
-  }
-  if (content.includes(NUL_CHARACTER) || content.startsWith(PDF_SIGNATURE)) {
+  const content = tryDecodeTextAttachment(bytes)
+  if (content === null) {
     throw new Error(t('errors.attachments.notText'))
   }
   return content

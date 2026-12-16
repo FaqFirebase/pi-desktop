@@ -1,4 +1,4 @@
-import type { AppSettings, AttachmentReadResult, FileSearchResult, I18nEnvironment, ModelInfo, PermissionMode, PiExtensionUiRequest, PiResponseEvent, PiRpcEvent, PromptImage, RendererErrorRecord, SessionListItem, SessionRuntimeInfo, StreamingTextSnapshot, UserThemeRecord, VoiceStatus, Workspace } from './ipc-contracts'
+import type { AppSettings, AttachmentReadResult, AttachmentStorage, FileSearchResult, I18nEnvironment, ModelInfo, PermissionMode, PiExtensionUiRequest, PiResponseEvent, PiRpcEvent, PromptImage, RendererErrorRecord, SessionListItem, SessionRuntimeInfo, StagedAttachmentResult, StreamingTextSnapshot, UserThemeRecord, VoiceStatus, Workspace } from './ipc-contracts'
 
 export const QUICK_CHAT_CHANNELS = {
   context: 'quick-chat:context', select: 'quick-chat:select', snapshot: 'quick-chat:snapshot',
@@ -12,6 +12,10 @@ export const QUICK_CHAT_CHANNELS = {
   voiceStatus: 'quick-chat:voice-status', voiceTranscribe: 'quick-chat:voice-transcribe',
   openSettings: 'quick-chat:open-settings',
   pickAttachment: 'quick-chat:pick-attachment',
+  stageDroppedAttachment: 'quick-chat:stage-dropped-attachment',
+  settleAttachment: 'quick-chat:settle-attachment',
+  attachmentStorage: 'quick-chat:attachment-storage',
+  cleanAttachmentStorage: 'quick-chat:clean-attachment-storage',
   // Same intake as IPC_CHANNELS.RENDERER_ERROR_REPORT. A separate name keeps
   // this sandboxed preload free of ipc-contracts: a module both preloads
   // import becomes a shared chunk, which a sandboxed preload cannot load.
@@ -89,6 +93,11 @@ export interface QuickChatApi {
   respond(input: { version: number; id: string; response: Record<string, unknown> }): Promise<void>
   hide(): Promise<void>
   pickAttachment(): Promise<QuickChatAttachmentBatch>
+  stageDroppedAttachment?(input: { name: string; dataBase64: string }): Promise<StagedAttachmentResult>
+  settleAttachment?(id: string, action: 'keep' | 'discard'): Promise<void>
+  attachmentStorage?(): Promise<AttachmentStorage>
+  cleanAttachmentStorage?(): Promise<AttachmentStorage>
+  getPathForFile?(file: File): string
   openInMain(): Promise<void>
   /** Resolve catalogs only in the popup's explicit runtime or selected workspace. */
   listModels(target: QuickChatQueryTarget): Promise<ModelInfo[]>

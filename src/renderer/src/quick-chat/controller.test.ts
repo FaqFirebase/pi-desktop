@@ -9,6 +9,7 @@ import { THEME_SCHEMA_V1 } from '../../../shared/theme/theme-file'
 import { QuickChatController } from './controller'
 import type { FrameScheduler } from '../frame-batch'
 import { targetOptions } from './presentation'
+import { readSshChatDraft, sshChatDraftKey } from '../utils/ssh-chat-draft'
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (error: Error) => void } {
   // The renderer's ES2022 library target does not expose Promise.withResolvers.
@@ -49,7 +50,7 @@ function manualFrames(): ManualFrames {
   }
 }
 /** `emit` and `event` paint a frame after each update; `deliver` leaves the painting to the test. */
-function harness(initial: QuickChatBinding | null = binding('A')): {
+function harness(initial: QuickChatBinding | null = binding('A'), sshHost?: string): {
   api: QuickChatApi; controller: QuickChatController; context: QuickChatContext
   emit: (update: QuickChatUpdate) => void; event: (event: PiRpcEvent, target?: QuickChatBinding) => void
   deliver: (event: PiRpcEvent) => void; frames: ManualFrames
@@ -118,12 +119,44 @@ function harness(initial: QuickChatBinding | null = binding('A')): {
   const deliver = (event: PiRpcEvent, target = current!): void => {
     listener?.({ type: 'event', event, version: target.version, runtimeId: target.runtime.runtimeId })
   }
-  return { api, controller: new QuickChatController(api, frames), context, submissions, answers, creations, stops, hides: () => hides, modelCalls, thinkingCalls, fastModeCalls, picks: () => picks,
+  return { api, controller: new QuickChatController(api, frames, sshHost), context, submissions, answers, creations, stops, hides: () => hides, modelCalls, thinkingCalls, fastModeCalls, picks: () => picks,
     emit: (update) => { listener?.(update); frames.paint() },
     event: (event, target) => { deliver(event, target); frames.paint() },
     deliver, frames,
   }
 }
+
+test('SSH pane restores by session path, not runtime; refusal retains the local copy, acceptance removes it', async (ctx) => {
+  const rows = new Map<string, string>()
+  const storage = { getItem: (k: string) => rows.get(k) ?? null, setItem: (k: string, v: string) => rows.set(k, v), removeItem: (k: string) => rows.delete(k) }
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: storage } })
+  ctx.after(() => { if (original) Object.defineProperty(globalThis, 'window', original); else Reflect.deleteProperty(globalThis, 'window') })
+  const target = binding('A')
+  const first = harness(target, 'user@host')
+  const key = sshChatDraftKey('user@host', first.context.workspaces[0], target.runtime.sessionPath)!
+  const draft = { text: '/command not sent', attachments: [{ kind: 'file' as const, name: 'archive', path: '/remote/file', stageId: 'stage' }] }
+  rows.set(key, JSON.stringify(draft))
+  first.controller.start()
+  await flush()
+  assert.deepEqual(first.controller.readDraft(), draft)
+  assert.equal(first.submissions.length, 0)
+  first.api.submitText = async () => ({ type: 'response', command: 'prompt', success: false, error: 'denied' })
+  assert.equal(await first.controller.submit(), false)
+  assert.deepEqual(readSshChatDraft(key), draft)
+  await first.controller.newTask()
+  typeDraft(first.controller, 'only in this new task')
+  assert.equal(rows.size, 1)
+  first.controller.dispose()
+  const second = harness({ ...target, runtime: { ...target.runtime, runtimeId: 'replacement' } }, 'user@host')
+  second.controller.start()
+  await flush()
+  assert.deepEqual(second.controller.readDraft(), draft)
+  assert.equal(second.submissions.length, 0)
+  assert.equal(await second.controller.submit(), true)
+  assert.equal(rows.has(key), false)
+  second.controller.dispose()
+})
 
 test('popup stays bound while main changes active session, filters events, and isolates drafts', async () => {
   const h = harness()

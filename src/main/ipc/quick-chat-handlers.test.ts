@@ -64,6 +64,9 @@ interface BridgeFixture {
   updateThemes(themes: UserThemeRecord[]): void
 }
 
+// Windows may release a stopped workspace watcher's directory handle just after stopAll resolves.
+const removeFixture = (root: string) => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+
 async function withBridge(run: (fixture: BridgeFixture) => Promise<void>): Promise<void> {
   handlers.clear()
   const root = await mkdtemp(join(tmpdir(), 'quick-chat-ipc-'))
@@ -74,7 +77,7 @@ async function withBridge(run: (fixture: BridgeFixture) => Promise<void>): Promi
   try { await run(await fixture(wm, root)) } finally {
     await wm.stopAll()
     electronModule.exports = originalExports
-    await rm(root, { recursive: true, force: true })
+    await removeFixture(root)
   }
 }
 
@@ -586,7 +589,7 @@ test('pickWorkspace on a fresh manager creates the first workspace without activ
     assert.ok(fresh.getWorkspaces().some((ws) => ws.id === picked.id))
   } finally {
     await fresh.stopAll()
-    await rm(root, { recursive: true, force: true })
+    await removeFixture(root)
   }
 })
 

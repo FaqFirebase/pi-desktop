@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { clsx } from 'clsx'
 import { Trans, useTranslation } from 'react-i18next'
+import { useCopyFeedback } from '../hooks/use-copy-feedback'
 import type { Translate } from '../../../shared/i18n'
 import {
   AlertTriangle,
@@ -153,16 +154,11 @@ function RunCard({ run, onOpen }: { run: WorkflowRunSummary; onOpen: () => void 
 
 function CopyButton({ text }: { text: string }): React.JSX.Element {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopyFeedback()
   return (
     <button
       type="button"
-      onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => {
-          setCopied(true)
-          window.setTimeout(() => setCopied(false), 1200)
-        })
-      }}
+      onClick={() => copy(text)}
       className="rounded p-1.5 text-faint hover:bg-highlight hover:text-primary"
       title={t('common.copy')}
       aria-label={t('common.copy')}

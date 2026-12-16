@@ -282,7 +282,13 @@ Open more server folders from that window using absolute paths. Each server keep
 
 Home and the sidebar list servers under **Connect via SSH**: the ones you pin with the pin button in the dialog, or, until you pin any, the ones you connected to before. A click connects and reopens the server's projects from last time; the dialog opens only when the helper needs installing or updating. A server with no saved projects opens an empty window: choose **+ Open project** there to pick a folder.
 
-The helper talks over the SSH connection itself and opens no port. Only one window at a time can use a server account's `~/.config/pi-desktop-ssh`. Closing the connection stops the terminals and agents the app started; jobs you detached yourself keep running. Nothing falls back to your PC, and commands are not replayed after a disconnect, so copy any unsaved edits before you reconnect. Quick Chat, native file dialogs, system apps, the browser, and HTML/PDF previews do not work in remote windows.
+The helper talks over the SSH connection itself and opens no port. Only one window at a time can use a server account's `~/.config/pi-desktop-ssh`. Closing the connection stops the terminals and agents the app started; jobs you detached yourself keep running. Reopen the server from Home. Nothing falls back to your PC, and commands are not replayed after a disconnect. Quick Chat, native file dialogs, system apps, the browser, and HTML/PDF previews do not work in remote windows.
+
+**Copy** in an SSH window puts plain text on **your computer's clipboard**, including text already displayed when the connection drops. The server cannot read or write your clipboard.
+
+Reopen the same conversation to recover an unsent draft. Recovery is local to this desktop profile, server and project. Text and file references survive; reattach pasted images or inline file contents. A new task without a saved session has no conversation to restore to: copy its draft before closing. In the file tree, open a recovered edit to compare it with the current remote file. Using the recovered text only fills the editor; **Save** is a separate action. If recovery reports a storage error, copy your work before closing the window.
+
+The drive icon in the composer shows how much space dropped-file copies occupy **on this host**. **Reclaim space** asks for confirmation and removes only copies explicitly discarded before sending. It leaves the originals, active drafts and files already used in a conversation alone.
 
 ## Several windows
 

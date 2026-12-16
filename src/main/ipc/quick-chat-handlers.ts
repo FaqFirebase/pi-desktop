@@ -28,6 +28,7 @@ import { attachmentDialogOptions } from '../../shared/attachment-dialog'
 import { fetchCommands } from './skills-mcp-handlers'
 import { buildVoiceStatus, transcribeVoiceClip } from './voice-handlers'
 import { readAttachment } from '../attachment-reader'
+import { attachmentStorage, settleAttachment, stageDroppedAttachment } from '../attachment-stage'
 import { requestWorkspaceActivation, type WindowControls } from './workspace-activity-wiring'
 import type { IpcContext } from './context'
 
@@ -596,6 +597,16 @@ export function createBoundChatHandlers(ctx: IpcContext, windowControls: WindowC
         }
         return batch
       })
+      handle(channels.stageDroppedAttachment, async (input) => {
+        if (!isObject(input) || !isString(input.name) || !isString(input.dataBase64)) throw new Error('Invalid dropped attachment')
+        return stageDroppedAttachment(input.name, input.dataBase64, undefined, true)
+      })
+      handle(channels.settleAttachment, (input) => {
+        if (!isObject(input)) throw new Error('Invalid attachment receipt')
+        return settleAttachment(input.id, input.action)
+      })
+      handle(channels.attachmentStorage, () => attachmentStorage())
+      handle(channels.cleanAttachmentStorage, () => attachmentStorage(true))
       handle(channels.stop, async (input) => {
         const captured = requireBinding(input)
         const manager = requireManager(captured.runtime.runtimeId)

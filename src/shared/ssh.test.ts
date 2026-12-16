@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isSshTarget, shownSshHosts, uniqueSshHosts } from './ssh'
+import { isSshCopyText, isSshTarget, shownSshHosts, uniqueSshHosts } from './ssh'
+
+test('the desktop copy action accepts bounded plain text only', () => {
+  assert.equal(isSshCopyText('ação\n第二行 📋'), true)
+  assert.equal(isSshCopyText({ text: '<b>not plain text</b>' }), false)
+  assert.equal(isSshCopyText('a'.repeat(16 * 1024 * 1024 + 1)), false)
+})
 
 test('the chosen servers are shown; until there are any, the ones connected before', () => {
   const recent = [

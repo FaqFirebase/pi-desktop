@@ -213,12 +213,29 @@ function sentAs(): string[] {
 test('a prompt the engine refuses ends the turn and says why', async () => {
   promptAnswer = async () => refused(NO_KEY)
 
-  await useAppStore.getState().sendPrompt('hello')
+  assert.equal(await useAppStore.getState().sendPrompt('hello'), false)
 
   assert.equal(useAppStore.getState().isStreaming, false)
   assert.deepEqual(systemMessages(), [`Error: ${NO_KEY}`])
   await useAppStore.getState().sendPrompt('hello again')
   assert.deepEqual(sentAs(), ['prompt:hello', 'prompt:hello again'], 'the next message must not go out as a steer')
+})
+
+test('draft refusal callback matches the admitted command, including an early result', async () => {
+  useAppStore.setState({ piEngine: 'omp' })
+  const fail = (id: string): void => useAppStore.getState().handlePiEvent({ ...promptResultError(NO_KEY), id } as PiRpcEvent)
+  let restores = 0
+  const restore = (): void => { restores++ }
+  promptAnswer = async () => ({ ...ACCEPTED, id: 'one' })
+  assert.equal(await useAppStore.getState().sendPrompt('draft', undefined, restore), true)
+  fail('other')
+  assert.equal(restores, 0)
+  fail('one')
+  fail('one')
+  assert.equal(restores, 1)
+  promptAnswer = async () => { fail('two'); return { ...ACCEPTED, id: 'two' } }
+  assert.equal(await useAppStore.getState().sendPrompt('draft', undefined, restore), false)
+  assert.equal(restores, 1, 'early refusal never consumed the draft')
 })
 
 test('a refusal without a reason still ends the turn', async () => {

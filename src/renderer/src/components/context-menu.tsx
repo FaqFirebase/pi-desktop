@@ -29,6 +29,7 @@ import { getSessionTitle } from '../utils/session-title'
 import { t } from '../../../shared/i18n'
 import type { OpenPathAction } from '../../../shared/editors'
 import { runOpenPath } from '../utils/open-path-action'
+import { copyText } from '../utils/copy-text'
 import { claimEscape, useEscapeSurface } from '../utils/escape-key'
 import { isolateText } from '../utils/text-direction'
 
@@ -228,11 +229,7 @@ export function buildDefaultContextMenu(): ContextMenuItem[] {
       icon: <Copy size={14} />,
       shortcut: t('contextMenu.shortcuts.copy'),
       disabled: !hasSelection,
-      action: () => {
-        if (hasSelection) {
-          navigator.clipboard.writeText(selectedText)
-        }
-      },
+      action: () => { if (hasSelection) void copyText(selectedText) },
     },
     {
       id: 'cut',
@@ -240,10 +237,8 @@ export function buildDefaultContextMenu(): ContextMenuItem[] {
       icon: <Scissors size={14} />,
       shortcut: t('contextMenu.shortcuts.cut'),
       disabled: !hasSelection,
-      action: () => {
-        if (hasSelection) {
-          navigator.clipboard.writeText(selectedText)
-          // Try to delete the selection (works in input/textarea)
+      action: async () => {
+        if (hasSelection && await copyText(selectedText) && getSelectedText() === selectedText) {
           document.execCommand('delete')
         }
       },
@@ -294,11 +289,7 @@ export function buildDefaultContextMenu(): ContextMenuItem[] {
       label: t('contextMenu.copyAllVisibleText'),
       icon: <Copy size={14} />,
       disabled: !hasSelection,
-      action: () => {
-        if (hasSelection) {
-          navigator.clipboard.writeText(selectedText)
-        }
-      },
+      action: () => { if (hasSelection) void copyText(selectedText) },
     },
   ]
 }
@@ -310,7 +301,7 @@ export function buildCodeBlockContextMenu(code: string): ContextMenuItem[] {
       label: t('contextMenu.copyCodeBlock'),
       icon: <Copy size={14} />,
       shortcut: t('contextMenu.shortcuts.copyCodeBlock'),
-      action: () => navigator.clipboard.writeText(code),
+      action: () => void copyText(code),
     },
     {
       id: 'search-code',
@@ -342,7 +333,7 @@ export function buildMessageContextMenu(
       id: 'copy-message',
       label: t('contextMenu.copyMessage'),
       icon: <Copy size={14} />,
-      action: () => navigator.clipboard.writeText(messageContent),
+      action: () => void copyText(messageContent),
     },
     {
       id: 'copy-selection',
@@ -350,7 +341,7 @@ export function buildMessageContextMenu(
       icon: <Copy size={14} />,
       disabled: !hasSelection,
       action: () => {
-        if (hasSelection) navigator.clipboard.writeText(selectedText)
+        if (hasSelection) void copyText(selectedText)
       },
     },
     {
@@ -541,11 +532,7 @@ export function buildTerminalContextMenu(terminal: XTerm, showShortcuts: boolean
       icon: <Copy size={14} />,
       shortcut: showShortcuts ? t('contextMenu.shortcuts.copy') : undefined,
       disabled: !hasSelection,
-      action: () => {
-        if (hasSelection) {
-          navigator.clipboard.writeText(selectedText)
-        }
-      },
+      action: () => { if (hasSelection) void copyText(selectedText) },
     },
     {
       id: 'terminal-paste',
@@ -593,7 +580,7 @@ export function buildLinkContextMenu(url: string): ContextMenuItem[] {
       id: 'copy-link',
       label: t('contextMenu.copyLink'),
       icon: <Copy size={14} />,
-      action: () => navigator.clipboard.writeText(url),
+      action: () => void copyText(url),
     },
     {
       id: 'divider-1',
@@ -632,7 +619,7 @@ export function buildCopyPathMenuItems(
 ): ContextMenuItem[] {
   const copy = (resolve: () => Promise<string | null>) => async (): Promise<void> => {
     const path = await resolve()
-    if (path) await navigator.clipboard.writeText(path)
+    if (path) await copyText(path)
   }
   return [
     ...(resolveRelativePath

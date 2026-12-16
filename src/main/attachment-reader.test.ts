@@ -34,14 +34,19 @@ test('readAttachment returns UTF-8 text for a non-image file', async () => {
   assert.equal(result.content, '# Hello\nworld')
 })
 
-test('readAttachment rejects a binary non-image file', async () => {
+test('readAttachment returns file-by-path for binary non-image files (e.g. pdf, xlsx)', async () => {
   const dir = makeTempDir('pi-attach-bin-')
-  const file = join(dir, 'document.pdf')
-  await writeFile(file, '%PDF-1.7\n')
+  const pdfFile = join(dir, 'document.pdf')
+  await writeFile(pdfFile, '%PDF-1.7\n')
+  assert.deepEqual(await readAttachment(pdfFile), { kind: 'file', name: 'document.pdf' })
 
-  await assert.rejects(() => readAttachment(file), /not a text file/i)
+  const xlsxFile = join(dir, 'sheet.xlsx')
+  await writeFile(xlsxFile, Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]))
+  assert.deepEqual(await readAttachment(xlsxFile), { kind: 'file', name: 'sheet.xlsx' })
 })
 
-test('readAttachment rejects a missing path', async () => {
+test('readAttachment rejects a missing path or directory', async () => {
   await assert.rejects(() => readAttachment('/no/such/file-xyz.png'))
+  const dir = makeTempDir('pi-attach-dir-')
+  await assert.rejects(() => readAttachment(dir))
 })

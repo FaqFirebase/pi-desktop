@@ -52,6 +52,8 @@ import type {
   VoiceProgressEvent,
   VoiceSaveServerKeyResult,
   AttachmentReadResult,
+  StagedAttachmentResult,
+  AttachmentStorage,
   OpenDialogOptions,
   OpenAttachmentDialogOptions,
   PathKindResult,
@@ -108,7 +110,7 @@ import type { AgentMonitor, AgentChange } from '../shared/agent-monitor'
 import type { RoleSelectors } from '../shared/agent-roles'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
 import {
-  SSH_ALIASES, SSH_ARGUMENT, SSH_CONNECT, SSH_DISCONNECTED, SSH_INSPECT, SSH_INSTALL,
+  SSH_ALIASES, SSH_ARGUMENT, SSH_CONNECT, SSH_COPY_TEXT, SSH_DISCONNECTED, SSH_INSPECT, SSH_INSTALL, isSshCopyText,
   type SshTarget, type SshProblem, type SshInspection,
 } from '../shared/ssh'
 import type { QuickChatApi, QuickChatShortcutStatus } from '../shared/quick-chat'
@@ -132,6 +134,7 @@ interface PiDesktopAPI {
     inspect(host: string): Promise<SshInspection>
     install(host: string): Promise<SshProblem | 'cancelled' | null>
     connect(target: SshTarget): Promise<SshProblem | null>
+    copyText(text: string): Promise<void>
     onDisconnect(callback: () => void): () => void
     setPathPicker(picker: (title: string | undefined, directory: boolean) => Promise<string | null>): void
   }
@@ -415,6 +418,10 @@ interface PiDesktopAPI {
     searchContent(query: string): Promise<FileSearchResult[]>
     read(path: string): Promise<string>
     readAttachment(path: string): Promise<AttachmentReadResult>
+    stageDroppedAttachment(name: string, dataBase64: string): Promise<StagedAttachmentResult>
+    settleAttachment(id: string, action: 'keep' | 'discard'): Promise<void>
+    attachmentStorage(): Promise<AttachmentStorage>
+    cleanAttachmentStorage(): Promise<AttachmentStorage>
     write(path: string, content: string): Promise<{ ok: boolean }>
     getDiff(filePath?: string): Promise<string>
     getStagedDiff(filePath?: string): Promise<string>
@@ -589,6 +596,11 @@ function splitPaneApi(slot: SplitPaneSlot): QuickChatApi {
     setRuntimeFastMode: (input) => ipcRenderer.invoke(channel.setRuntimeFastMode, input),
     hide: () => ipcRenderer.invoke(channel.hide),
     pickAttachment: () => ipcRenderer.invoke(channel.pickAttachment),
+    stageDroppedAttachment: (input) => ipcRenderer.invoke(channel.stageDroppedAttachment, input),
+    settleAttachment: (id, action) => ipcRenderer.invoke(channel.settleAttachment, { id, action }),
+    attachmentStorage: () => ipcRenderer.invoke(channel.attachmentStorage),
+    cleanAttachmentStorage: () => ipcRenderer.invoke(channel.cleanAttachmentStorage),
+    getPathForFile: (file) => sshHost ? '' : webUtils.getPathForFile(file),
     openInMain: () => ipcRenderer.invoke(channel.openInMain),
     onUpdate: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, message: SplitPaneUpdate): void => {
@@ -613,6 +625,10 @@ const api: PiDesktopAPI = {
     inspect: host => ipcRenderer.invoke(SSH_INSPECT, host),
     install: host => ipcRenderer.invoke(SSH_INSTALL, host),
     connect: target => ipcRenderer.invoke(SSH_CONNECT, target),
+    async copyText(text) {
+      if (!sshHost || !navigator.userActivation.isActive || !isSshCopyText(text)) throw new Error('Invalid SSH copy request')
+      await ipcRenderer.invoke(SSH_COPY_TEXT, text)
+    },
     onDisconnect(callback) {
       if (disconnected) callback()
       const notify = (): void => callback()
@@ -878,6 +894,10 @@ const api: PiDesktopAPI = {
     searchContent: (query) => ipcRenderer.invoke(IPC_CHANNELS.FILE_SEARCH_CONTENT, query),
     read: (path) => ipcRenderer.invoke(IPC_CHANNELS.FILE_READ, path),
     readAttachment: (path) => ipcRenderer.invoke(IPC_CHANNELS.FILE_READ_ATTACHMENT, path),
+    stageDroppedAttachment: (name, dataBase64) => ipcRenderer.invoke(IPC_CHANNELS.FILE_STAGE_DROPPED_ATTACHMENT, name, dataBase64),
+    settleAttachment: (id, action) => ipcRenderer.invoke(IPC_CHANNELS.FILE_SETTLE_ATTACHMENT, id, action),
+    attachmentStorage: () => ipcRenderer.invoke(IPC_CHANNELS.FILE_ATTACHMENT_STORAGE),
+    cleanAttachmentStorage: () => ipcRenderer.invoke(IPC_CHANNELS.FILE_CLEAN_ATTACHMENT_STORAGE),
     write: (path, content) => ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE, path, content),
     getDiff: (filePath) => ipcRenderer.invoke(IPC_CHANNELS.FILE_DIFF, filePath),
     getStagedDiff: (filePath) => ipcRenderer.invoke(IPC_CHANNELS.FILE_STAGED_DIFF, filePath),

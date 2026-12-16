@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore, EMPTY_COMPOSER_DRAFT, type ComposerAttachment, type ComposerDraft } from './store'
 import { ChatSessionContext, type ChatSessionBindings } from './chat-session-context'
@@ -10,6 +10,12 @@ import { composePrompt } from './utils/compose-prompt'
 import { readAttachmentBatch, type AttachmentBatch } from './utils/attachment-batch'
 import { TurnActivityLine } from './components/turn-activity-line'
 import { SubagentProgress } from './components/subagent-progress'
+import { loadSessionDraft, saveSessionDraft, sshChatDraftKey } from './utils/ssh-chat-draft'
+
+function mainDraftKey(s: ReturnType<typeof useAppStore.getState>, host: string | undefined): string | null {
+  const runtime = s.activeSessionRuntimeId && s.sessionRuntimes[s.activeSessionRuntimeId]
+  return sshChatDraftKey(host, s.activeWorkspace, runtime && runtime.workspaceId === s.activeWorkspace?.id ? runtime.sessionPath : null)
+}
 
 const mainVoice: ChatSessionBindings['voice'] = {
   loadStatus: () => window.piDesktop.voice.status(),
@@ -19,7 +25,11 @@ const mainVoice: ChatSessionBindings['voice'] = {
 }
 
 export function MainChatProvider({ children }: { children: ReactNode }): React.JSX.Element {
+  const host = window.piDesktop.ssh?.host ?? undefined
+  const [failedKey, setFailedKey] = useState<string | null>(null)
+  const [draftVersion, refreshDraft] = useState(0)
   const state = useAppStore(useShallow((s) => ({
+    recoveryKey: mainDraftKey(s, host),
     workspaceId: s.activeWorkspace?.id ?? '', runtimeId: s.activeSessionRuntimeId,
     visible: isChatVisible(s), settings: s.settings, settingsDraft: s.settingsDraft,
     engine: s.piEngine, status: s.piStatus, session: s.sessionState,
@@ -30,15 +40,33 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
     queues: s.sendQueues, heldQueues: s.heldSendQueues,
   })))
   const { builtins, allCommands } = useCommandCatalog()
+  const recoveryKey = state.recoveryKey
+  const scopeKey = host ? recoveryKey ?? JSON.stringify([host, state.workspaceId, state.runtimeId]) : state.workspaceId
+  const workspaceId = state.workspaceId
+  const transientKey = host ? JSON.stringify([host, workspaceId, state.runtimeId]) : workspaceId
+  const temporary = useMemo(() => ({ key: transientKey, draft: EMPTY_COMPOSER_DRAFT }), [transientKey])
   const owner = useMemo(() => {
-    const workspaceId = state.workspaceId
+    const onError = (): void => setFailedKey(scopeKey)
+    const readDraft = (): ComposerDraft => {
+      if (!host) return useAppStore.getState().composerDrafts[workspaceId] ?? EMPTY_COMPOSER_DRAFT
+      if (!recoveryKey) return temporary.draft
+      const saved = loadSessionDraft(recoveryKey, onError)
+      const pending = temporary.draft
+      temporary.draft = EMPTY_COMPOSER_DRAFT
+      if (saved || pending === EMPTY_COMPOSER_DRAFT) return saved ?? EMPTY_COMPOSER_DRAFT
+      saveSessionDraft(recoveryKey, pending, onError)
+      return pending
+    }
+    const saveDraft = (draft: ComposerDraft): void => {
+      if (!host) useAppStore.getState().saveComposerDraft(workspaceId, draft)
+      else if (recoveryKey) saveSessionDraft(recoveryKey, draft, onError)
+      else temporary.draft = draft
+    }
     return {
-      readDraft: () => useAppStore.getState().composerDrafts[workspaceId] ?? EMPTY_COMPOSER_DRAFT,
-      saveDraft: (draft: ComposerDraft) =>
-        useAppStore.getState().saveComposerDraft(workspaceId, draft),
+      readDraft, saveDraft,
       submit: async (text: string, attachments: ComposerAttachment[], intent: 'send' | 'send-now'): Promise<boolean> => {
         const current = useAppStore.getState()
-        if ((current.activeWorkspace?.id ?? '') !== workspaceId) return false
+        if ((current.activeWorkspace?.id ?? '') !== workspaceId || (host && mainDraftKey(current, host) !== recoveryKey)) return false
         // A queued message belongs to the chat it was typed in. Without a
         // chat bound yet there is nothing to queue on, so it goes out now.
         const chatId = current.activeSessionRuntimeId
@@ -46,7 +74,15 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
           current.queuePrompt(chatId, text, attachments)
         } else {
           const prompt = composePrompt(text, attachments)
-          await current.sendPrompt(prompt.message, prompt.options)
+          const onRefused = (): void => {
+            const remaining = readDraft()
+            if (!remaining.text && !remaining.attachments.length) {
+              saveDraft({ text, attachments })
+              if (mainDraftKey(useAppStore.getState(), host) === recoveryKey) refreshDraft((v) => v + 1)
+            }
+          }
+          const accepted = await current.sendPrompt(prompt.message, prompt.options, host ? onRefused : undefined)
+          if (host && !accepted) return false
         }
         return true
       },
@@ -58,7 +94,7 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
         return batch ?? { attachments: [], errors: [] }
       },
     }
-  }, [state.workspaceId])
+  }, [host, scopeKey, recoveryKey, workspaceId, temporary])
   const bindings = useMemo<ChatSessionBindings>(() => {
     const settings = { ...DEFAULT_SETTINGS, ...state.settings, ...state.settingsDraft }
     const actions = useAppStore.getState()
@@ -94,7 +130,7 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
         dismissNotify: actions.dismissExtensionNotify,
       },
       composer: {
-        scopeKey: state.workspaceId, active: state.visible, loading: state.loading,
+        scopeKey, recoveryFailed: failedKey === scopeKey, draftVersion, active: state.visible, loading: state.loading,
         streaming: state.streaming, sending: false, focusRequested: state.focusRequested,
         requestFocus: () => useAppStore.setState({ composerFocusRequested: true }),
         clearFocusRequest: () => useAppStore.setState({ composerFocusRequested: false }),
@@ -103,6 +139,10 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
         history: state.history, historyBlocked: state.historyBlocked, recordPrompt: actions.recordPrompt,
         stop: actions.abort, escape: 'abort',
         searchFiles: (query) => window.piDesktop.files.search(query),
+        stageDroppedAttachment: (name, dataBase64) => window.piDesktop.files.stageDroppedAttachment(name, dataBase64),
+        settleAttachment: window.piDesktop.files.settleAttachment,
+        attachmentStorage: window.piDesktop.files.attachmentStorage,
+        cleanAttachmentStorage: window.piDesktop.files.cleanAttachmentStorage,
         getPathForFile: (file) => window.piDesktop.system.getPathForFile(file),
         commands: allCommands, guiCommands: builtins,
         queue: chatId === null ? undefined : {
@@ -122,6 +162,6 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
       },
       voice: mainVoice,
     }
-  }, [state, owner, builtins, allCommands])
+  }, [state, owner, builtins, allCommands, failedKey, scopeKey, draftVersion])
   return <ChatSessionContext.Provider value={bindings}>{children}</ChatSessionContext.Provider>
 }

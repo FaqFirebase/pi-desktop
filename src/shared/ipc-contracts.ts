@@ -192,6 +192,10 @@ export const IPC_CHANNELS = {
   FILE_SEARCH_CONTENT: 'file:search-content',
   FILE_READ: 'file:read',
   FILE_READ_ATTACHMENT: 'file:read-attachment',
+  FILE_STAGE_DROPPED_ATTACHMENT: 'file:stage-dropped-attachment',
+  FILE_SETTLE_ATTACHMENT: 'file:settle-attachment',
+  FILE_ATTACHMENT_STORAGE: 'file:attachment-storage',
+  FILE_CLEAN_ATTACHMENT_STORAGE: 'file:clean-attachment-storage',
   FILE_WRITE: 'file:write',
   FILE_DIFF: 'file:diff',
   FILE_STAGED_DIFF: 'file:staged-diff',
@@ -1252,13 +1256,27 @@ export interface PromptImage {
   data: string
 }
 
+export interface StagedAttachmentResult {
+  name: string
+  path: string
+  stageId?: string
+}
+
+export interface AttachmentStorage {
+  totalBytes: number
+  discardableBytes: number
+  discardableCount: number
+}
+
 /**
  * Result of reading a user-selected attachment. Images are returned as a
- * Pi-ready `PromptImage`; everything else is read as UTF-8 text to inline.
+ * Pi-ready `PromptImage`; UTF-8 text files are inlined; binary or oversized
+ * non-image files with a disk path are attached by path for the agent's tools.
  */
 export type AttachmentReadResult =
   | { kind: 'image'; name: string; image: PromptImage }
   | { kind: 'text'; name: string; content: string }
+  | { kind: 'file'; name: string; path?: string; stageId?: string }
 
 /** Options for the native open dialog. Defaults to picking a directory. */
 export interface OpenDialogOptions {
