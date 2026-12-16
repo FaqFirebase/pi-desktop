@@ -288,6 +288,9 @@
     "newRepoSet": {
       "description": "Make a repo set: a group of repositories for linked tasks"
     },
+    "reload": {
+      "description": "Reload extensions, skills, commands, and settings"
+    },
     "resume": {
       "description": "Open the Sessions list"
     },
@@ -2155,6 +2158,8 @@
       "notGitRepository": "This project is not a Git repository. Use New session for another conversation, or open a Git project for an isolated tab.",
       "openFolderError": "Open folder error: {{detail}}",
       "pinError": "Pin error: {{detail}}",
+      "reloaded": "Reloaded {{agent}}.",
+      "reloadWhileStreaming": "Cannot reload while {{agent}} is responding. Stop the turn first.",
       "removedPackage": "Removed {{spec}}",
       "removePackageFailed": "Remove failed",
       "removeWorkspaceError": "Remove workspace error: {{detail}}",

@@ -472,7 +472,7 @@ resources/
 - Open with `Ctrl/Cmd+K` (configurable; works with Pi stopped), or type `/` at the start of the composer for the inline command popup
 - One searchable list: commands plus Workspaces, Sessions, and Files sections; a leading `/` narrows it to commands only
 - Results grouped by source: Skills, Prompts, Commands (Pi built-ins), Extensions
-- Skills, prompts, and extensions insert their token (`/skill:name`, `/template`, `/cmd`) for Pi to expand. Built-ins (`/compact`, `/model`, `/clone`, `/new`, `/task`, `/resume`, `/fork`, `/settings`) run the GUI action directly; `/clone` is offered under Pi only (`useCommandCatalog` in `hooks.ts`)
+- Skills, prompts, and extensions insert their token (`/skill:name`, `/template`, `/cmd`) for Pi to expand. Built-ins (`/compact`, `/reload`, `/model`, `/clone`, `/new`, `/task`, `/resume`, `/fork`, `/settings`) run the GUI action directly; `/clone` is offered under Pi only (`useCommandCatalog` in `hooks.ts`)
 - Workspace, session, and file picks go through the store's guarded actions, so the streaming and dirty-editor confirmations still apply
 
 ### Keyboard shortcuts

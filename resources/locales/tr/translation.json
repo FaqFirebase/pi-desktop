@@ -288,6 +288,9 @@
     "newRepoSet": {
       "description": "Depo kümesi oluştur: bağlı görevler için depo grubu"
     },
+    "reload": {
+      "description": "Uzantıları, becerileri, komutları ve ayarları yeniden yükle"
+    },
     "resume": {
       "description": "Oturumlar listesini aç"
     },
@@ -2155,6 +2158,8 @@
       "notGitRepository": "Bu proje bir Git deposu değil. Başka bir konuşma için Yeni oturum'u kullanın ya da yalıtılmış sekme için bir Git projesi açın.",
       "openFolderError": "Klasör açma hatası: {{detail}}",
       "pinError": "Sabitleme hatası: {{detail}}",
+      "reloaded": "{{agent}} yeniden yüklendi.",
+      "reloadWhileStreaming": "{{agent}} yanıt verirken yeniden yüklenemez. Önce turu durdurun.",
       "removedPackage": "{{spec}} kaldırıldı",
       "removePackageFailed": "Kaldırma başarısız",
       "removeWorkspaceError": "Çalışma alanı kaldırma hatası: {{detail}}",

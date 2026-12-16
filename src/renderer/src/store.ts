@@ -613,6 +613,12 @@ interface AppActions {
   stopPi: () => Promise<void>
   restartPi: (options?: Record<string, unknown>) => Promise<void>
   /**
+   * Reload the active session's agent process (extensions, skills, commands,
+   * and settings) while keeping its bound session. Refuses to interrupt a turn
+   * in progress.
+   */
+  reloadPi: () => Promise<void>
+  /**
    * Bring every live session to the saved permission mode. A session that is
    * idle restarts at once; one in the middle of a turn keeps running with its
    * old tool set until the user restarts it (see the chat panel notice).
@@ -975,6 +981,9 @@ let switchPipeline: Promise<void> = Promise.resolve()
 // The last-session lookup a start must wait for, so a send or a model-picker
 // open during the lookup joins the resumed session instead of racing it.
 let pendingLastSessionOpen: Promise<boolean> | null = null
+// Scopes (runtime or workspace) with a /reload restart in flight, so rapid
+// repeated triggers do not double-restart the same session.
+const reloadingScopes = new Set<string>()
 
 // Attach backfills ride the same pipeline as session switches so their
 // get_messages can never run concurrently with a switch's (each response is a
@@ -1820,6 +1829,52 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     }
   },
 
+  reloadPi: async () => {
+    const { piStatus, isStreaming, piEngine, activeSessionRuntimeId, activeWorkspace } = get()
+    if (piStatus === 'starting') return
+    if (isStreaming) {
+      const agent = agentEngineLabel(piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL
+      get().addMessage({
+        id: generateId(),
+        role: 'system',
+        content: t('store.messages.reloadWhileStreaming', { agent }),
+        timestamp: Date.now(),
+      })
+      return
+    }
+    const scopeKey = activeSessionRuntimeId ?? activeWorkspace?.id ?? ''
+    if (reloadingScopes.has(scopeKey)) return
+    reloadingScopes.add(scopeKey)
+    const isCurrent = captureChatScope(get)
+    try {
+      if (piStatus === 'running') {
+        await get().restartPi()
+      } else {
+        await get().startPi()
+      }
+      if (!isCurrent()) return
+      const next = get()
+      const agent = agentEngineLabel(next.piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL
+      if (next.piStatus === 'running') {
+        get().addMessage({
+          id: generateId(),
+          role: 'system',
+          content: t('store.messages.reloaded', { agent }),
+          timestamp: Date.now(),
+        })
+      } else if (next.piStatus === 'error') {
+        get().addMessage({
+          id: generateId(),
+          role: 'system',
+          content: t('store.messages.error', { detail: next.piError || t('store.messages.unknownError') }),
+          timestamp: Date.now(),
+        })
+      }
+    } finally {
+      reloadingScopes.delete(scopeKey)
+    }
+  },
+
   applyPermissionModeToSessions: async () => {
     const isCurrent = captureChatScope(get)
     const restartedRuntimeIds = await window.piDesktop.pi.applyPermissionMode()
@@ -1869,6 +1924,11 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       return
     }
     if (trimmed.startsWith('/workflows run ')) get().setWorkflowPanelOpen(true)
+
+    if (!options?.images?.length && !options?.attachments?.length && trimmed === '/reload') {
+      await get().reloadPi()
+      return
+    }
 
     if (!options?.images?.length && isContinueShortcut(message)) {
       await get().continueTurn()
