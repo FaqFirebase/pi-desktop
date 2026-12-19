@@ -1471,7 +1471,17 @@
       "showCurrentProjectOnly": "Показати сесії лише поточного проєкту",
       "showEveryProject": "Показати сесії всіх проєктів"
     },
-    "searchPlaceholder": "Пошук сесій або проєктів…",
+    "search": {
+      "clear": "Очистити пошук",
+      "matchCount_one": "{{count}} збіг",
+      "matchCount_few": "{{count}} збіги",
+      "matchCount_many": "{{count}} збігів",
+      "matchCount_other": "{{count}} збігів",
+      "roleAssistant": "Асистент",
+      "roleUser": "Ви",
+      "searching": "Пошук у повідомленнях…"
+    },
+    "searchPlaceholder": "Пошук сесій, проєктів або повідомлень…",
     "sessionActions": {
       "ariaLabel": "Дії із сесією",
       "title": "Дії із сесією (або права кнопка миші на рядку)"

@@ -1423,7 +1423,15 @@
       "showCurrentProjectOnly": "Yalnız geçerli projenin oturumlarını göster",
       "showEveryProject": "Tüm projelerin oturumlarını göster"
     },
-    "searchPlaceholder": "Oturum veya proje ara...",
+    "search": {
+      "clear": "Aramayı temizle",
+      "matchCount_one": "{{count}} eşleşme",
+      "matchCount_other": "{{count}} eşleşme",
+      "roleAssistant": "Asistan",
+      "roleUser": "Siz",
+      "searching": "Mesajlarda aranıyor…"
+    },
+    "searchPlaceholder": "Oturum, proje veya mesaj ara...",
     "sessionActions": {
       "ariaLabel": "Oturum işlemleri",
       "title": "Oturum işlemleri (veya satıra sağ tıkla)"

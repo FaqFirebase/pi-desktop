@@ -17,10 +17,17 @@ import { getConfiguredEngineKind } from '../pi-rpc-manager'
 import { readForkPointsCached } from '../omp-fork-points'
 import { mapWithConcurrency } from '../map-concurrent'
 import { readSessionLineage } from '../session-lineage-reader'
+import { searchSessionsContent } from '../session-search'
 import { activityStatsStore } from '../activity-stats'
 import { selectListedSessions } from '../pinned-sessions'
 import type { SessionTimestampMap } from '../session-timestamp-store'
-import type { SessionDeleteResult, SessionListItem, SessionRuntimeCloseResult, SessionRuntimeInfo } from '../../shared/ipc-contracts'
+import type {
+  SessionDeleteResult,
+  SessionListItem,
+  SessionRuntimeCloseResult,
+  SessionRuntimeInfo,
+  SessionSearchMatch,
+} from '../../shared/ipc-contracts'
 import { IPC_CHANNELS } from '../../shared/ipc-contracts'
 import { readdir, stat } from 'fs/promises'
 import { basename, join, resolve } from 'path'
@@ -197,6 +204,32 @@ export function registerSessionHandlers(ctx: IpcContext): void {
     const entries = await listAllSessions(isString(cwd) ? cwd : ws?.path ?? process.cwd())
     rememberSessionFolders(entries)
     return entries
+  })
+
+  ipcMain.handle(IPC_CHANNELS.SESSION_SEARCH, async (_event, input: unknown): Promise<SessionSearchMatch[]> => {
+    if (!isObject(input) || !isString(input.query)) {
+      throw new Error('query must be a string')
+    }
+    const query = input.query.trim()
+    if (query.length < 2) return []
+    const projectPath = isString(input.projectPath) && input.projectPath.trim() ? input.projectPath : undefined
+    const includeArchived = input.includeArchived === true
+    const limit = typeof input.limit === 'number' && Number.isFinite(input.limit) ? input.limit : undefined
+
+    const { entries, workspaceMatched } = await collectAllSessionCandidates(workspaceManager)
+    const archived = includeArchived ? null : await archivedSessions.getAll()
+    const candidates = entries.filter((entry) => {
+      if (archived && entry.sessionId in archived) return false
+      if (projectPath && !pathsEqual(entry.projectPath, projectPath)) return false
+      return true
+    })
+
+    const matches = await searchSessionsContent(candidates, query, { limit })
+    if (matches.length === 0) return []
+    const matchedSessions = matches.map((m) => m.session)
+    await fillSessionLabels(matchedSessions, workspaceMatched)
+    rememberSessionFolders(matchedSessions)
+    return matches.filter((m) => m.session.contentState !== 'empty')
   })
 
   // The session the renderer shows for a project whose runtime is not live, so
@@ -401,36 +434,43 @@ async function fillSessionLabels(
   })
 }
 
+async function collectAllSessionCandidates(
+  wm: WorkspaceManager
+): Promise<{ entries: SessionEntry[]; workspaceMatched: Set<SessionEntry> }> {
+  const entries: SessionEntry[] = []
+  // Rows whose project came from a registered workspace rather than from a
+  // desanitized directory name. fillSessionLabels must not overwrite those.
+  const workspaceMatched = new Set<SessionEntry>()
+  // Precompute workspace match map once (was O(workspaces) per file).
+  // Keys use pathsEqual semantics: case-fold only on win32.
+  const workspaces = wm.getWorkspaces()
+  const workspaceBySanitized = new Map(
+    workspaces.map((ws) => [workspaceMatchKey(sanitizePath(ws.path)), ws] as const)
+  )
+  // OMP resolves symlinks and abbreviates home/tmp directories. Match the
+  // same directories as Resume Last Session so labels retain the chosen
+  // workspace path rather than replacing it with the engine's resolved cwd.
+  const ompDirectories = await Promise.all(workspaces.map((ws) => engineProjectSessionDirs('omp', ws.path)))
+  for (let index = 0; index < workspaces.length; index++) {
+    for (const directory of ompDirectories[index]) {
+      const key = workspaceMatchKey(basename(directory))
+      if (!workspaceBySanitized.has(key)) workspaceBySanitized.set(key, workspaces[index])
+    }
+  }
+  // Pi and OMP each keep their sessions in their own store, so a single
+  // root would hide every session started under the other engine.
+  for (const root of getSessionRoots()) {
+    await collectSessionFiles(entries, root, workspaceBySanitized, workspaceMatched)
+  }
+  entries.sort((a, b) => b.lastModified - a.lastModified)
+  return { entries, workspaceMatched }
+}
+
 export function createListSessions(wm: WorkspaceManager, getPinned: () => Promise<SessionTimestampMap>) {
   return async function listSessions(_cwd: string): Promise<SessionEntry[]> {
     try {
       await wm.pruneEmptySessionRuntimes()
-      const entries: SessionEntry[] = []
-      // Rows whose project came from a registered workspace rather than from a
-      // desanitized directory name. fillSessionLabels must not overwrite those.
-      const workspaceMatched = new Set<SessionEntry>()
-      // Precompute workspace match map once (was O(workspaces) per file).
-      // Keys use pathsEqual semantics: case-fold only on win32.
-      const workspaces = wm.getWorkspaces()
-      const workspaceBySanitized = new Map(
-        workspaces.map((ws) => [workspaceMatchKey(sanitizePath(ws.path)), ws] as const)
-      )
-      // OMP resolves symlinks and abbreviates home/tmp directories. Match the
-      // same directories as Resume Last Session so labels retain the chosen
-      // workspace path rather than replacing it with the engine's resolved cwd.
-      const ompDirectories = await Promise.all(workspaces.map((ws) => engineProjectSessionDirs('omp', ws.path)))
-      for (let index = 0; index < workspaces.length; index++) {
-        for (const directory of ompDirectories[index]) {
-          const key = workspaceMatchKey(basename(directory))
-          if (!workspaceBySanitized.has(key)) workspaceBySanitized.set(key, workspaces[index])
-        }
-      }
-      // Pi and OMP each keep their sessions in their own store, so a single
-      // root would hide every session started under the other engine.
-      for (const root of getSessionRoots()) {
-        await collectSessionFiles(entries, root, workspaceBySanitized, workspaceMatched)
-      }
-      entries.sort((a, b) => b.lastModified - a.lastModified)
+      const { entries, workspaceMatched } = await collectAllSessionCandidates(wm)
       // Only read names for the sessions we actually return (avoids reading the
       // whole store), then surface each session's latest session_info name.
       const top = selectListedSessions(entries, MAX_SESSION_LIST, await getPinned())

@@ -1447,7 +1447,16 @@
       "showCurrentProjectOnly": "Mostrar apenas as sessões do projeto atual",
       "showEveryProject": "Mostrar sessões de todos os projetos"
     },
-    "searchPlaceholder": "Buscar sessões ou projetos…",
+    "search": {
+      "clear": "Limpar busca",
+      "matchCount_one": "{{count}} ocorrência",
+      "matchCount_many": "{{count}} ocorrências",
+      "matchCount_other": "{{count}} ocorrências",
+      "roleAssistant": "Assistente",
+      "roleUser": "Você",
+      "searching": "Buscando nas mensagens…"
+    },
+    "searchPlaceholder": "Buscar sessões, projetos ou mensagens…",
     "sessionActions": {
       "ariaLabel": "Ações da sessão",
       "title": "Ações da sessão (ou clique com o botão direito na linha)"

@@ -1399,7 +1399,14 @@
       "showCurrentProjectOnly": "仅显示当前项目的会话",
       "showEveryProject": "显示所有项目的会话"
     },
-    "searchPlaceholder": "搜索会话或项目…",
+    "search": {
+      "clear": "清除搜索",
+      "matchCount_other": "{{count}} 处匹配",
+      "roleAssistant": "助手",
+      "roleUser": "你",
+      "searching": "正在搜索消息…"
+    },
+    "searchPlaceholder": "搜索会话、项目或消息内容…",
     "sessionActions": {
       "ariaLabel": "会话操作",
       "title": "会话操作（或右键点击该行）"
