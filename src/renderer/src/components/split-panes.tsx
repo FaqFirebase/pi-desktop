@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { SPLIT_PANE_SLOTS, type SplitPaneSlot } from '../../../shared/split-pane'
 import { ResizeHandle } from './resize-handle'
 import { QuickChatApp } from '../quick-chat/quick-chat-app'
-import { useAppStore, type SplitPaneEntry } from '../store'
+import { useAppStore, type SplitColumn, type SplitPaneEntry } from '../store'
+import { splitDropTargets } from './split-drag'
 import { ErrorBoundary } from './error-boundary'
 import { SplitColumnHeader } from './split-column-header'
 import { useTranslation } from 'react-i18next'
@@ -33,6 +34,7 @@ export function MainColumnHeader(): React.JSX.Element | null {
  */
 export function SplitPanes({ hidden }: { hidden: boolean }): React.JSX.Element | null {
   const panes = useAppStore((state) => state.splitPanes)
+  const order = useAppStore((state) => state.splitOrder)
   const closeSplitPane = useAppStore((state) => state.closeSplitPane)
   const setSplitPaneRuntime = useAppStore((state) => state.setSplitPaneRuntime)
   const resizeSplitColumns = useAppStore((state) => state.resizeSplitColumns)
@@ -47,8 +49,8 @@ export function SplitPanes({ hidden }: { hidden: boolean }): React.JSX.Element |
   }, [])
 
   // Dragging the bar between two columns moves width between those two only.
-  const resize = (left: 'main' | SplitPaneSlot, right: SplitPaneSlot, delta: number): void => {
-    const width = (column: 'main' | SplitPaneSlot): number =>
+  const resize = (left: SplitColumn, right: SplitColumn, delta: number): void => {
+    const width = (column: SplitColumn): number =>
       document.querySelector(`[data-split-column="${column}"]`)?.getBoundingClientRect().width ?? 0
     const pair = width(left) + width(right)
     if (pair <= 2 * MIN_COLUMN_WIDTH) return
@@ -60,27 +62,33 @@ export function SplitPanes({ hidden }: { hidden: boolean }): React.JSX.Element |
   return (
     // Panes sit in the row beside the main chat, each sized by its share (flex grow).
     <div className={hidden ? 'hidden' : 'contents'}>
-      {panes.map((pane, index) => (
-        <Fragment key={pane.slot}>
-          <ResizeHandle onResize={(delta) => resize(index === 0 ? 'main' : panes[index - 1].slot, pane.slot, delta)} />
-          <section
-            data-split-slot={pane.slot}
-            data-split-column={pane.slot}
-            className="flex min-w-[320px] flex-col overflow-hidden border-l border-border bg-app"
-            style={{ flex: `${pane.weight} 1 0%` }}
-          >
-            <ErrorBoundary>
-              <QuickChatApp
-                api={window.piDesktop.splitPanes[pane.slot]}
-                pane={{
-                  target: pane.target, focus: pane.focus, onClose: () => closeSplitPane(pane.slot), onRuntime: reportRuntime[pane.slot],
-                  otherRuntimeIds: runtimesOutside(panes, pane.slot),
-                }}
-              />
-            </ErrorBoundary>
-          </section>
-        </Fragment>
-      ))}
+      {panes.map((pane) => {
+        const index = order.indexOf(pane.slot)
+        const offset = index - order.indexOf('main')
+        // Each pane owns the divider towards main, even when main is on its right.
+        return (
+          <div key={pane.slot} className="flex min-w-[320px]" style={{ order: offset, flex: `${pane.weight} 1 0%` }}>
+            {offset > 0 && <ResizeHandle onResize={(delta) => resize(order[index - 1], pane.slot, delta)} />}
+            <section
+              data-split-slot={pane.slot}
+              data-split-column={pane.slot}
+              {...splitDropTargets[pane.slot]}
+              className={`relative flex min-w-0 flex-1 flex-col overflow-hidden border-border bg-app ${offset > 0 ? 'border-l' : 'border-r'}`}
+            >
+              <ErrorBoundary>
+                <QuickChatApp
+                  api={window.piDesktop.splitPanes[pane.slot]}
+                  pane={{
+                    target: pane.target, focus: pane.focus, onClose: () => closeSplitPane(pane.slot), onRuntime: reportRuntime[pane.slot],
+                    otherRuntimeIds: runtimesOutside(panes, pane.slot),
+                  }}
+                />
+              </ErrorBoundary>
+            </section>
+            {offset < 0 && <ResizeHandle onResize={(delta) => resize(pane.slot, order[index + 1], delta)} />}
+          </div>
+        )
+      })}
     </div>
   )
 }

@@ -1913,6 +1913,7 @@
     "close": "Bölmeyi kapat",
     "full": "Tüm bölmeler kullanımda",
     "label": "Bölme: {{title}}",
+    "move": "Görünümü sürükleyin veya buraya odaklanıp sol ve sağ ok tuşlarını kullanın",
     "openBeside": "Yanında aç",
     "showInMain": "Ana görünümde göster",
     "shownBeside": "Yanında açık. Bölmesine gitmek için tıklayın"

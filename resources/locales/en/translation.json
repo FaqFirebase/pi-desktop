@@ -1913,6 +1913,7 @@
     "close": "Close pane",
     "full": "All split panes are in use",
     "label": "Split pane: {{title}}",
+    "move": "Drag to move the view, or focus here and use the left and right arrow keys",
     "openBeside": "Open beside",
     "showInMain": "Show in main view",
     "shownBeside": "Shown beside. Click to go to its pane"

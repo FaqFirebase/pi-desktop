@@ -19,7 +19,7 @@ before(async () => {
 
 beforeEach(() => {
   released = []
-  useAppStore.setState({ splitPanes: [], mainSplitWeight: 1, currentView: 'settings' })
+  useAppStore.setState({ splitPanes: [], splitOrder: ['main'], mainSplitWeight: 1, currentView: 'settings' })
 })
 
 const slots = (): SplitPaneSlot[] => useAppStore.getState().splitPanes.map((pane) => pane.slot)
