@@ -52,6 +52,13 @@ const MAX_UNTRACKED_DIFF_TOTAL_BYTES = 8 * 1024 * 1024
 // Git's own test for a binary file: a NUL byte near the start.
 const BINARY_SNIFF_BYTES = 8000
 const NUL_BYTE = 0
+// The code editor opens text files up to this size; a save writes the text back.
+const MAX_EDITOR_FILE_BYTES = 16 * 1024 * 1024
+const BYTES_PER_MEGABYTE = 1024 * 1024
+
+function isBinaryContent(content: Buffer): boolean {
+  return content.subarray(0, BINARY_SNIFF_BYTES).includes(NUL_BYTE)
+}
 
 /**
  * A file system error (it carries an errno code) on one entry of a folder, or
@@ -600,7 +607,7 @@ export class FileService {
         }
         const content = await readFile(fullPath)
         bytesRead += content.length
-        diffs.push(content.subarray(0, BINARY_SNIFF_BYTES).includes(NUL_BYTE)
+        diffs.push(isBinaryContent(content)
           ? buildUnreadNewFileDiff(path)
           : buildNewFileDiff(path, content.toString('utf-8')))
       } catch {
@@ -631,11 +638,18 @@ export class FileService {
   }
 
   /**
-   * Read a file's content (for preview).
+   * Read a text file's content for the code editor. Refuses a file over
+   * MAX_EDITOR_FILE_BYTES and a binary one: as UTF-8 text in the editor, a
+   * save would corrupt it.
    */
   async readFileContent(filePath: string): Promise<string> {
     const resolvedFile = await this.resolveInsideWorkspace(filePath, 'read')
-    return readFile(resolvedFile, 'utf-8')
+    if ((await stat(resolvedFile)).size > MAX_EDITOR_FILE_BYTES) {
+      throw new Error(t('errors.fileService.tooLargeToOpen', { limit: MAX_EDITOR_FILE_BYTES / BYTES_PER_MEGABYTE }))
+    }
+    const content = await readFile(resolvedFile)
+    if (isBinaryContent(content)) throw new Error(t('errors.fileService.binaryFile'))
+    return content.toString('utf-8')
   }
 
   async writeFileContent(filePath: string, content: string): Promise<void> {

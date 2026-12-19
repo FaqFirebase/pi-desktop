@@ -57,3 +57,25 @@ test('an address inside a link label is not relinked', () => {
   const html = render('[localhost:3000](http://example.com/target)')
   assert.deepEqual(links(html), ['http://example.com/target'])
 })
+
+test('an address inside a reference link label is not relinked', () => {
+  const html = render('[localhost:3000][r]\n\n[r]: http://example.com/target')
+  assert.deepEqual(links(html), ['http://example.com/target'])
+})
+
+test('an address must start a word', () => {
+  assert.deepEqual(links(render('see mylocalhost:3000 here')), [])
+  assert.deepEqual(links(render('use mongodb://admin:pw@localhost:27017/app now')), [])
+  assert.deepEqual(links(render('the host 10.127.0.0.1:80 is remote')), [])
+})
+
+test('only a port from 1 to 65535 makes an address', () => {
+  assert.deepEqual(links(render('try localhost:65535 now')), ['http://localhost:65535'])
+  assert.deepEqual(links(render('try localhost:99999 now')), [])
+  assert.deepEqual(links(render('try localhost:0 now')), [])
+  assert.deepEqual(links(render('try localhost:300000 now')), [])
+})
+
+test('a localhost subdomain is a loopback address', () => {
+  assert.deepEqual(links(render('open app.localhost:5173 now')), ['http://app.localhost:5173'])
+})

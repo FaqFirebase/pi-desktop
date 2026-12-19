@@ -49,6 +49,9 @@ let fileSearchResults: Array<{
   matchType: string
 }> = []
 let fileSearchHook: (() => void) | null = null
+// What the stubbed system.pathKind reports for every path.
+const FOLDER_PATH_KIND = { exists: true, isDirectory: true }
+let pathKindResult = FOLDER_PATH_KIND
 // What the stubbed session.getState returns as data (null = no state).
 let sessionStateResult: SessionState | null = null
 // What the stubbed session.delete reports. `replacementSessionPath` mirrors
@@ -157,7 +160,7 @@ const piDesktopStub = {
   system: {
     pathKind: async (filePath: string) => {
       calls.push(`pathKind:${filePath}`)
-      return { exists: true, isDirectory: true }
+      return pathKindResult
     },
   },
   files: {
@@ -364,6 +367,7 @@ beforeEach(() => {
   workspaceListResult = []
   fileSearchResults = []
   fileSearchHook = null
+  pathKindResult = FOLDER_PATH_KIND
   sessionStateResult = null
   sessionDeleteResult = { ok: true, method: 'trash', replacementSessionPath: null }
   forkMessagesResult = []
@@ -1879,6 +1883,40 @@ test('a chat file link that matches no file reports it unresolved', async () => 
   assert.equal(await openFileFromChat('models/car.rpf'), 'unresolved')
 
   assert.equal(useAppStore.getState().previewTarget?.path, CODE_FILE.path)
+})
+
+test('a chat file link never opens a file that only shares the name text', async () => {
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    previewTarget: CODE_FILE,
+    editorDirty: false,
+  })
+  fileSearchResults = [
+    { name: 'data.ts', path: '/tmp/one/data.ts', relativePath: 'data.ts', matchType: 'name' },
+    { name: 'a.ts', path: '/tmp/one/bar/a.ts', relativePath: 'bar/a.ts', matchType: 'name' },
+  ]
+
+  assert.equal(await openFileFromChat('foo/a.ts'), 'unresolved')
+
+  assert.equal(useAppStore.getState().previewTarget?.path, CODE_FILE.path)
+})
+
+test('a chat link to a missing absolute path in the workspace is unresolved', async () => {
+  useAppStore.setState({ activeWorkspace: WORKSPACE_ONE, previewTarget: CODE_FILE, editorDirty: false })
+  pathKindResult = { exists: false, isDirectory: false }
+
+  assert.equal(await openFileFromChat('/tmp/one/missing.ts'), 'unresolved')
+
+  assert.equal(useAppStore.getState().previewTarget?.path, CODE_FILE.path)
+})
+
+test('a chat link to an existing absolute path in the workspace opens it', async () => {
+  useAppStore.setState({ activeWorkspace: WORKSPACE_ONE, previewTarget: null, editorDirty: false })
+  pathKindResult = { exists: true, isDirectory: false }
+
+  assert.equal(await openFileFromChat('/tmp/one/src/b.ts'), 'opened')
+
+  assert.equal(useAppStore.getState().previewTarget?.path, '/tmp/one/src/b.ts')
 })
 
 test('an accepted chat file link opens the file', async () => {

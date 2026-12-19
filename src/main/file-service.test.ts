@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { writeFile, mkdir, readFile, symlink } from 'fs/promises'
+import { writeFile, mkdir, readFile, symlink, truncate } from 'fs/promises'
 import { join } from 'path'
 import { execFileSync } from 'child_process'
 import {
@@ -41,6 +41,21 @@ test('readFileContent reads inside the workspace but refuses traversal', async (
   assert.equal(await service.readFileContent('ok.txt'), 'inside')
   await assert.rejects(() => service.readFileContent('../../../etc/passwd'), /outside the active workspace/)
   await assert.rejects(() => service.readFileContent('/etc/passwd'), /outside the active workspace/)
+})
+
+// One byte past the code editor's 16 MiB cap.
+const OVER_EDITOR_CAP_BYTES = 16 * 1024 * 1024 + 1
+
+test('readFileContent refuses a binary file and one too large for the editor', async () => {
+  const dir = makeTempDir('pi-fs-read-binary-')
+  await writeFile(join(dir, 'setup.exe'), Buffer.from([0x4d, 0x5a, 0x00, 0x01]))
+  await writeFile(join(dir, 'huge.log'), '')
+  await truncate(join(dir, 'huge.log'), OVER_EDITOR_CAP_BYTES)
+  await writeFile(join(dir, 'notes.txt'), 'plain ü text')
+  const service = new FileService(dir)
+  await assert.rejects(() => service.readFileContent('setup.exe'), /binary/)
+  await assert.rejects(() => service.readFileContent('huge.log'), /too large for the code editor/)
+  assert.equal(await service.readFileContent('notes.txt'), 'plain ü text')
 })
 
 test('writeFileContent writes inside the workspace but refuses traversal', async () => {
