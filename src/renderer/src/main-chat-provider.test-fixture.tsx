@@ -206,6 +206,7 @@ export async function run(): Promise<ChromiumProbeResult[]> {
       await tick()
       check(probe.textarea().value === 'keep me until sent', 'a refusal keeps the text in the box')
       check(storedDraft(key) === 'keep me until sent', 'a refusal keeps the stored draft')
+      check(localStorage.getItem(`${key}:send-unconfirmed`) === null, 'an explicit refusal is not uncertain delivery')
       accepted = true
       probe.send()
       await until(() => sends === 2, 'the accepted send')

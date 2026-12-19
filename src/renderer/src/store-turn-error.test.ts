@@ -221,6 +221,16 @@ test('a prompt the engine refuses ends the turn and says why', async () => {
   assert.deepEqual(sentAs(), ['prompt:hello', 'prompt:hello again'], 'the next message must not go out as a steer')
 })
 
+test('only a transport failure makes prompt delivery uncertain', async () => {
+  const uncertain: string[] = []
+  const send = (text: string) => useAppStore.getState().sendPrompt(text, undefined, undefined, () => { uncertain.push(text) })
+  promptAnswer = async () => refused(NO_KEY)
+  assert.equal(await send('refused'), false)
+  promptAnswer = async () => { throw new Error('SSH disconnected') }
+  assert.equal(await send('lost'), false)
+  assert.deepEqual(uncertain, ['lost'])
+})
+
 test('draft refusal callback matches the admitted command, including an early result', async () => {
   useAppStore.setState({ piEngine: 'omp' })
   const fail = (id: string): void => useAppStore.getState().handlePiEvent({ ...promptResultError(NO_KEY), id } as PiRpcEvent)

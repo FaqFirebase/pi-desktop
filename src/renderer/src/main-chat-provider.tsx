@@ -101,20 +101,21 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
           }
           // Marked before the send: the link can drop after the agent got it but before the answer.
           markSendUnconfirmed(recoveryKey, true, onError)
-          const accepted = await current.sendPrompt(prompt.message, prompt.options, onRefused)
-          // A failed send may still have reached the agent: only an accepted one clears the mark.
+          let uncertain = false
+          const accepted = await current.sendPrompt(prompt.message, prompt.options, onRefused, () => { uncertain = true })
+          // An explicit refusal keeps the draft but settles the delivery question.
           const latest = useAppStore.getState()
           const migrated = !sessionPath && runtimeId && runtimeId === latest.activeSessionRuntimeId
             && workspaceId === latest.activeWorkspace?.id && mainSessionPath(latest)
           const sentKey = migrated ? mainDraftKey(latest, host) : recoveryKey
-          if (accepted) {
+          if (!uncertain) {
             markSendUnconfirmed(recoveryKey, false, onError)
             if (sentKey !== recoveryKey) {
               // The first send can bind a session file before its acknowledgement.
               // ChatInput no longer owns the old scope and cannot consume its draft.
               markSendUnconfirmed(sentKey, false, onError)
               const pending = drafts.load(sentKey, onError)
-              if (pending && pending.text.trim() === text.trim()
+              if (accepted && pending && pending.text.trim() === text.trim()
                 && pending.attachments.length === attachments.length
                 && pending.attachments.every((item, index) => item === attachments[index])) {
                 drafts.clear(sentKey, onError)
@@ -122,7 +123,7 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
               }
             }
           }
-          setSendCheck({ key: sentKey, unconfirmed: !accepted })
+          setSendCheck({ key: sentKey, unconfirmed: uncertain })
           // A refusal keeps the draft: the composer keeps its text and storage keeps the copy.
           if (!accepted) return false
         }

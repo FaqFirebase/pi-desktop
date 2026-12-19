@@ -633,7 +633,12 @@ interface AppActions {
   recordPrompt: (text: string) => void
 
   // Prompts
-  sendPrompt: (message: string, options?: { images?: PromptImage[]; attachments?: DisplayAttachment[] }, onRefused?: () => void) => Promise<boolean>
+  sendPrompt: (
+    message: string,
+    options?: { images?: PromptImage[]; attachments?: DisplayAttachment[] },
+    onRefused?: () => void,
+    onDeliveryUnknown?: () => void,
+  ) => Promise<boolean>
   sendSteer: (message: string) => Promise<void>
   sendFollowUp: (message: string) => Promise<void>
   /** Continue the previous turn without a new user message. */
@@ -1915,7 +1920,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
 
   // ─── Prompts ──────────────────────────────────────────────────────────
 
-  sendPrompt: async (message, options, onRefused) => {
+  sendPrompt: async (message, options, onRefused, onDeliveryUnknown) => {
     const trimmed = message.trim().toLowerCase()
     if (trimmed === '/workflow' || trimmed === '/workflows') {
       // Route through the action so a session-scoped filter can never leak
@@ -1976,6 +1981,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         return await sendTurnCommand(set, get, () => window.piDesktop.commands.prompt(prompt, options), reportsPromptOutcome(get().piEngine), onRefused)
       }
     } catch (err) {
+      onDeliveryUnknown?.()
       get().addMessage({
         id: generateId(),
         role: 'system',
