@@ -1862,10 +1862,23 @@ test('a chat file link declined by the dirty editor changes nothing', async () =
   ]
   answerConfirm(false)
 
-  await openFileFromChat('b.ts')
+  assert.equal(await openFileFromChat('b.ts'), 'declined')
 
   assert.equal(useAppStore.getState().previewTarget?.path, CODE_FILE.path)
   assert.equal(useAppStore.getState().editorDirty, true)
+})
+
+test('a chat file link that matches no file reports it unresolved', async () => {
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    previewTarget: CODE_FILE,
+    editorDirty: false,
+  })
+  fileSearchResults = []
+
+  assert.equal(await openFileFromChat('models/car.rpf'), 'unresolved')
+
+  assert.equal(useAppStore.getState().previewTarget?.path, CODE_FILE.path)
 })
 
 test('an accepted chat file link opens the file', async () => {
@@ -1879,7 +1892,7 @@ test('an accepted chat file link opens the file', async () => {
   ]
   answerConfirm(true)
 
-  await openFileFromChat('b.ts')
+  assert.equal(await openFileFromChat('b.ts'), 'opened')
 
   assert.equal(useAppStore.getState().previewTarget?.path, '/tmp/one/b.ts')
   assert.equal(useAppStore.getState().editorDirty, false)

@@ -171,7 +171,11 @@ export function MarkdownRenderer({ content, fallbackDirection }: MarkdownRendere
             dir="ltr"
             className="chat-file-link"
             onClick={() => {
-              void openFileFromChat(inlineText)
+              void openFileFromChat(inlineText).then((outcome) => {
+                // Nothing in the project matched this text, so it was never a
+                // file: copy it, the way a click on any other inline code does.
+                if (outcome === 'unresolved') void navigator.clipboard.writeText(inlineText)
+              })
             }}
             onContextMenu={(e) => {
               show(e, [

@@ -100,10 +100,20 @@ export async function resolveChatFileRelativePath(text: string): Promise<string 
 }
 
 /**
- * Open the file referenced by inline-code text. Images open in the image viewer
- * pane; other files open in the code editor. No-op if nothing resolves.
+ * What a click on a chat file link did. `unresolved` means the text looked
+ * like a project file but nothing matched it; the caller then treats the click
+ * like it would on any other inline code.
  */
-export async function openFileFromChat(text: string): Promise<void> {
+export type ChatFileOpenOutcome = 'opened' | 'declined' | 'unresolved'
+
+/**
+ * Open the file referenced by inline-code text. Images open in the image viewer
+ * pane; other files open in the code editor. Returns the outcome instead of
+ * staying silent: a click that matched nothing must not look like a click that
+ * opened a file.
+ */
+export async function openFileFromChat(text: string): Promise<ChatFileOpenOutcome> {
   const target = await resolveChatFileTarget(text)
-  if (target) await openFilePreview(target)
+  if (!target) return 'unresolved'
+  return (await openFilePreview(target)) ? 'opened' : 'declined'
 }
