@@ -2601,7 +2601,11 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       const activeHasContent =
         (sessionState?.messageCount ?? 0) > 0 || get().messages.some((message) => message.role === 'user')
       const hasActiveSession = activeHasContent && sessionState?.sessionFile
-        ? list.some((item) => item.path === sessionState.sessionFile || item.sessionId === sessionState.sessionId)
+        ? list.some((item) =>
+            pathsEqual(item.path, sessionState.sessionFile!) ||
+            item.sessionId === sessionState.sessionId ||
+            (item.piSessionId !== undefined && item.piSessionId === sessionState.sessionId)
+          )
         : false
 
       const sessionList = hasActiveSession

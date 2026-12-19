@@ -58,6 +58,8 @@ export interface SessionHeader {
   id: string
   /** Absolute path to the session this one was forked from, or null. */
   parentSession: string | null
+  /** Session id OMP cloned this file from when the original was locked elsewhere, or null. */
+  continuationOf: string | null
   /**
    * Working directory the session actually ran in, or null when the header
    * omits it (legacy sessions). Authoritative where it exists: session dir
@@ -92,12 +94,13 @@ export function sessionHeaderFromLine(line: string): SessionHeader | null {
   }
   if (typeof record !== 'object' || record === null) return null
 
-  const rec = record as { type?: unknown; id?: unknown; parentSession?: unknown; cwd?: unknown }
+  const rec = record as { type?: unknown; id?: unknown; parentSession?: unknown; continuationOf?: unknown; cwd?: unknown }
   if (rec.type !== 'session' || typeof rec.id !== 'string') return null
 
   return {
     id: rec.id,
     parentSession: typeof rec.parentSession === 'string' ? rec.parentSession : null,
+    continuationOf: typeof rec.continuationOf === 'string' ? rec.continuationOf : null,
     cwd: typeof rec.cwd === 'string' && rec.cwd.length > 0 ? rec.cwd : null,
   }
 }

@@ -200,15 +200,23 @@ test('isContentRecord counts every other record, known or not', () => {
 
 // ─── sessionHeaderFromLine ───────────────────────────────────────────────────
 
-test('sessionHeaderFromLine parses the id, parentSession and cwd', () => {
+test('sessionHeaderFromLine parses the id, parentSession, continuationOf and cwd', () => {
   const header = sessionHeaderFromLine(
     headerLine({ parentSession: '/home/u/.pi/agent/sessions/proj/parent.jsonl' })
   )
   assert.deepEqual(header, {
     id: SESSION_ID,
     parentSession: '/home/u/.pi/agent/sessions/proj/parent.jsonl',
+    continuationOf: null,
     cwd: '/home/u/proj',
   })
+})
+
+test('sessionHeaderFromLine parses continuationOf when present', () => {
+  const header = sessionHeaderFromLine(
+    JSON.stringify({ type: 'session', id: 'clone-id', parentSession: 'orig-id', continuationOf: 'orig-id', cwd: '/home/u/proj' })
+  )
+  assert.equal(header?.continuationOf, 'orig-id')
 })
 
 test('sessionHeaderFromLine reports a missing parentSession as null', () => {

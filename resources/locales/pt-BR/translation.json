@@ -787,6 +787,7 @@
       "alreadyAttached": "O arquivo da sessão já está vinculado a um ambiente de execução ativo",
       "attachedToDifferentWorkspace": "A sessão já está vinculada ao ambiente de execução de outro espaço de trabalho",
       "ompNoClone": "O mecanismo do OMP não permite clonar sessões",
+      "openInAnotherProcess": "Esta sessão está aberta em outro processo do agente. Feche a sessão nesse processo primeiro.",
       "openInAnotherWindow": "Esta sessão está aberta em outra janela do Pi Desktop. Feche a sessão nessa janela primeiro.",
       "pathMustExist": "{{field}} deve apontar para um arquivo de sessão existente do Pi",
       "projectMismatch": "O projeto da sessão não corresponde ao espaço de trabalho ativo",
