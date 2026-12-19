@@ -649,6 +649,18 @@
     "noStagedChanges": "No staged changes",
     "openFile": "Open file",
     "refreshAriaLabel": "Refresh diff",
+    "review": {
+      "addButton": "Add comment",
+      "addCommentAriaLabel": "Add review comment on line {{line}}",
+      "addCommentTitle": "Add comment on line {{line}}",
+      "clearAll": "Clear",
+      "pendingCount_one": "{{count}} review comment ready",
+      "pendingCount_other": "{{count}} review comments ready",
+      "placeholder": "Write a review comment for the agent… (Enter to save, Shift+Enter for new line)",
+      "removeCommentAriaLabel": "Remove review comment",
+      "sendToChat": "Send to chat",
+      "staleHeading": "Lines changed since these comments were added:"
+    },
     "sessionFilter": {
       "description": "Filter to files touched by edit/write calls in this chat. Whole-file diffs may include other sessions. Shell and subagent changes may be missing. Turn off to see the whole project. Push always applies to the whole branch.",
       "label": "Files touched in this session",
