@@ -195,7 +195,7 @@ Before submitting a pull request:
 
 6. No regressions in existing functionality
 
-Pull requests run type-checking, lint and the test suite without packaging installers. To compare typing and pane-switch latency under simulated streaming, run `npm run bench:four-chat`; see the [four-chat benchmark](docs/four-chat-benchmark.md) for the workload and how to compare results.
+Pull requests run type-checking, lint and the test suite without packaging installers.
 
 Process and file-watcher tests use real operating-system events. Wait for readiness signals instead of fixed startup sleeps, and avoid Linux-only programs or `ps` fields in POSIX fixtures. Fake-engine startup tests must not source the developer's interactive shell configuration: it changes the timing being tested.
 
