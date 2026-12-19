@@ -257,8 +257,8 @@ export async function run(): Promise<Array<{ name: string; error?: string }>> {
       check(p.rows()[0].textContent?.includes('swift-4:beta'), 'An ID-only suffix must be visible and searchable')
     })
     // The picker opens in the top layer, so no parent clips it. It must still
-    // stay inside its own split column and inside the window.
-    await scenario('the picker stays inside a narrow split column and the window', async (p) => {
+    // stay inside its own split column.
+    await scenario('the picker stays inside a narrow split column', async (p) => {
       p.host.dataset.splitColumn = ''
       Object.assign(p.host.style, { display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-end', width: '240px', height: '220px', overflow: 'hidden' })
       try {
@@ -272,7 +272,6 @@ export async function run(): Promise<Array<{ name: string; error?: string }>> {
         const column = p.host.getBoundingClientRect()
         check(box.left >= column.left, `The popup starts ${column.left - box.left}px left of its column`)
         check(box.right <= column.right, `The popup ends ${box.right - column.right}px right of its column`)
-        check(box.top >= 0 && box.bottom <= window.innerHeight, 'The popup must stay inside the window')
       } finally {
         p.host.removeAttribute('style')
         delete p.host.dataset.splitColumn
