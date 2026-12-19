@@ -265,6 +265,7 @@ src/
         │   ├── planning-prompt.ts # Plan/read-only prompt wrapper
         │   ├── compose-prompt.ts # Typed text + staged files -> prompt (text files inlined as data, images as blocks)
         │   ├── browser-pick-attachments.ts # Browser pane pick -> composer attachments (text block + PNG)
+        │   ├── ssh-chat-draft.ts       # Durable unsent composer drafts (local + SSH): per-session keys, per-surface unsaved keys, migration, sweep on delete
         │   ├── ipc-error.ts      # Strip Electron's remote-method prefix from IPC errors
         │   ├── renderer-error-report.ts # Window errors, rejections and boundary catches -> main; crash details text
         │   ├── launch-view.ts    # First view after load: a reload returns to Chat
@@ -454,6 +455,7 @@ resources/
 - Conversation branching
 - Per-message copy and export (Markdown file)
 - File attachments, picked (several at once), pasted, or dropped anywhere on the chat pane (`shared/attachment-rules.ts`, `utils/attachment-batch.ts`): text is inlined into the prompt; images are sent as Pi image blocks. A dropped folder still opens as a workspace
+- **Unsent composer drafts** (`utils/ssh-chat-draft.ts`): durable in renderer `localStorage` for local and SSH chats alike, in the main chat, split panes and Quick Chat. A saved session keys by host + project + session file (the pre-existing SSH key, unchanged); an unsaved session or new task keys by host + project + surface (`main`/`quick`/`split:<slot>`) until its session file exists, then the draft migrates and the unsaved copy retires. Only text and file references are stored — never image bytes or inlined file bodies. Recovery only fills the composer (never replays); an accepted send or a session/workspace deletion clears the draft, a refused send keeps it; a send that fails without an answer leaves the `send-unconfirmed` mark until the draft is sent or emptied. Storage failures keep the live in-window draft and surface `chat.draftRecoveryFailed`; draft text never reaches the logs
 - Markdown rendering with syntax highlighting; bundled Inter/JetBrains Mono variable fonts and OpenMoji color emoji, so rendering does not depend on system fonts
 - Fenced SVG documents render as a sandboxed `data:` image with a source/render toggle (no scripts, no external loads)
 - File names mentioned in chat text become links that open a code/image preview pane

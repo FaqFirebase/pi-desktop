@@ -9,7 +9,7 @@ Pi Desktop is in alpha, so expect rough edges.
 ## What it does
 
 - Streaming chat with thinking blocks and tool calls. Consecutive tool calls fold into groups, file reads show as line-numbered code, and edits show as diffs. SVG blocks and LaTeX math render inline, and file names in replies open a preview pane. Persian, Arabic, and Hebrew text runs right to left
-- Composer with `@` file mentions, prompt recall with `Up`/`Down`, a model picker you can drive from the keyboard, and file or image attachments (pick, paste, or drop them)
+- Composer with `@` file mentions, prompt recall with `Up`/`Down`, a model picker you can drive from the keyboard, and file or image attachments (pick, paste, or drop them). Unsent drafts survive a restart, kept apart per conversation (and per pane for a new task); a refused send keeps its draft, a sent or deleted one clears it
 - Filter models by provider or pinned favorites. Star a model to pin it at the top, or collapse providers you rarely use. Search still finds models in collapsed groups. Pins and collapsed groups are saved on this device
 - While a turn runs, new messages wait in a queue and send when it ends. The composer shows how long the turn has run, and offers Stop when the model has sent nothing for 30 seconds. After a reply, the agent can suggest up to three next steps; click one to put it in the message box
 - Find in the conversation (`Ctrl/Cmd+F`) and a quick switcher (`Ctrl/Cmd+K`) for commands, skills, prompt templates, workspaces, sessions, and files
@@ -286,7 +286,7 @@ The helper talks over the SSH connection itself and opens no port. Only one wind
 
 **Copy** in an SSH window puts plain text on **your computer's clipboard**, including text already displayed when the connection drops. The server cannot read or write your clipboard.
 
-Reopen the same conversation to recover an unsent draft. Recovery is local to this desktop profile, server and project. Text and file references survive; reattach pasted images or inline file contents. A new task without a saved session has no conversation to restore to: copy its draft before closing. In the file tree, open a recovered edit to compare it with the current remote file. Using the recovered text only fills the editor; **Save** is a separate action. If recovery reports a storage error, copy your work before closing the window.
+Reopen the same conversation to recover an unsent draft. Recovery is local to this desktop profile, server and project, and separate for every conversation — and every pane, for a new task that has no saved session yet. Text and file references survive a restart; reattach pasted images or inline file contents. A draft clears when it is sent or its conversation is deleted, and stays put when a send is refused. In the file tree, open a recovered edit to compare it with the current remote file. Using the recovered text only fills the editor; **Save** is a separate action. If recovery reports a storage error, copy your work before closing the window.
 
 The drive icon in the composer shows how much space dropped-file copies occupy **on this host**. **Reclaim space** asks for confirmation and removes only copies explicitly discarded before sending. It leaves the originals, active drafts and files already used in a conversation alone.
 

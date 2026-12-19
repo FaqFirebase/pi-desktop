@@ -82,6 +82,7 @@ export function SplitPanes({ hidden }: { hidden: boolean }): React.JSX.Element |
                 <QuickChatApp
                   api={window.piDesktop.splitPanes[pane.slot]}
                   pane={{
+                    slot: pane.slot,
                     target: pane.target, focus: pane.focus, onClose: () => closeSplitPane(pane.slot), onRuntime: reportRuntime[pane.slot],
                     otherRuntimeIds: runtimesOutside(panes, pane.slot),
                   }}

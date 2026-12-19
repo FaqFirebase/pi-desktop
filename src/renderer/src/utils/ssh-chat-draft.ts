@@ -1,9 +1,80 @@
 import type { ComposerAttachment, ComposerDraft } from '../store'
 
 type WorkspaceIdentity = { id: string; path: string }
-export function sshChatDraftKey(host: string | null | undefined, workspace: WorkspaceIdentity | null | undefined, sessionPath: string | null | undefined): string | null {
-  return host && workspace?.id && workspace.path && sessionPath
-    ? `ssh-chat:v1:${JSON.stringify([host, workspace.id, workspace.path, sessionPath])}` : null
+
+/**
+ * The durable key of one composer's draft. A saved session is its session file: that key is
+ * exactly the one the SSH recovery has always used, so drafts stored by older builds stay
+ * readable. An unsaved session or a new task has no file yet, so the surface that owns the
+ * composer stands in (`main`, `quick`, `split:<slot>`) — concurrent new drafts in different
+ * panes never share a slot, while a saved session's draft still follows it between panes.
+ * Host and workspace isolate every scope; a missing workspace is the no-project scope.
+ */
+export function chatDraftKey(host: string | null | undefined, workspace: WorkspaceIdentity | null | undefined, sessionPath: string | null | undefined, surface = 'main'): string {
+  const prefix = host ? 'ssh-chat:v1:' : 'chat-draft:v1:'
+  const workspaceId = workspace?.id ?? ''
+  const workspacePath = workspace?.path ?? ''
+  return sessionPath
+    ? `${prefix}${JSON.stringify([host ?? null, workspaceId, workspacePath, sessionPath])}`
+    : `${prefix}${JSON.stringify([host ?? null, workspaceId, workspacePath, null, surface])}`
+}
+
+// Keep inline attachments available during this window's lifetime, including when a session
+// moves between main and a split. A quota or access error must not replace the live draft.
+const live = new Map<string, ComposerDraft>()
+
+const UNCONFIRMED_SUFFIX = ':send-unconfirmed'
+const DRAFT_KEY_PREFIXES = ['ssh-chat:v1:', 'chat-draft:v1:'] as const
+
+function draftKeyParts(key: string): unknown[] | null {
+  const base = key.endsWith(UNCONFIRMED_SUFFIX) ? key.slice(0, -UNCONFIRMED_SUFFIX.length) : key
+  const prefix = DRAFT_KEY_PREFIXES.find((item) => base.startsWith(item))
+  if (!prefix) return null
+  try {
+    const parts: unknown = JSON.parse(base.slice(prefix.length))
+    return Array.isArray(parts) ? parts : null
+  } catch { return null }
+}
+
+type DraftStorage = Pick<Storage, 'length' | 'key' | 'removeItem'>
+
+/**
+ * Best-effort sweep of every stored draft whose key matches — by workspace or by session
+ * file — including its unconfirmed-send mark and this window's live copy. Deleting a
+ * session or removing a workspace must not leave a draft behind to resurrect.
+ */
+export function clearChatDraftsWhere(matches: (parts: unknown[]) => boolean, storage?: DraftStorage): void {
+  // Live copies first: a quota failure can leave a draft only in this window's memory.
+  const matched = new Set<string>()
+  for (const key of live.keys()) {
+    const parts = draftKeyParts(key)
+    if (parts && matches(parts)) matched.add(key)
+  }
+  try {
+    const target = storage ?? window.localStorage
+    for (let index = 0; index < target.length; index += 1) {
+      const key = target.key(index)
+      if (!key) continue
+      const base = key.endsWith(UNCONFIRMED_SUFFIX) ? key.slice(0, -UNCONFIRMED_SUFFIX.length) : key
+      const parts = draftKeyParts(base)
+      if (parts && matches(parts)) matched.add(base)
+    }
+    for (const base of matched) {
+      try {
+        target.removeItem(base)
+        target.removeItem(`${base}${UNCONFIRMED_SUFFIX}`)
+      } catch { /* one unreadable entry never blocks the rest */ }
+    }
+  } catch { /* no storage to sweep (tests, restricted webview) */ }
+  for (const base of matched) live.delete(base)
+}
+
+export function clearChatDraftsForWorkspace(workspaceId: string, storage?: DraftStorage): void {
+  clearChatDraftsWhere((parts) => parts[1] === workspaceId, storage)
+}
+
+export function clearChatDraftsForSession(sessionPath: string, storage?: DraftStorage): void {
+  clearChatDraftsWhere((parts) => parts[3] === sessionPath, storage)
 }
 
 // Only references are durable. Never stringify image bytes or inlined file bodies on a keystroke,
@@ -40,7 +111,7 @@ export function readSshChatDraft(key: string, storage: Pick<Storage, 'getItem'> 
 // dropped before the answer). Kept until the draft is sent or emptied, so a recovered
 // draft is not presented as unsent.
 function unconfirmedSendKey(key: string): string {
-  return `${key}:send-unconfirmed`
+  return `${key}${UNCONFIRMED_SUFFIX}`
 }
 
 export function markSendUnconfirmed(key: string, unconfirmed: boolean, onError: () => void, storage?: Pick<Storage, 'setItem' | 'removeItem'>): void {
@@ -55,9 +126,6 @@ export function isSendUnconfirmed(key: string, storage?: Pick<Storage, 'getItem'
   try { return (storage ?? window.localStorage).getItem(unconfirmedSendKey(key)) !== null } catch { return false }
 }
 
-// Keep inline attachments available during this window's lifetime, including when a session
-// moves between main and a split. A quota or access error must not replace the live draft.
-const live = new Map<string, ComposerDraft>()
 const EMPTY_DRAFT: ComposerDraft = { text: '', attachments: [] }
 
 function sameDraft(a: ComposerDraft, b: ComposerDraft): boolean {
@@ -68,7 +136,7 @@ function sameDraft(a: ComposerDraft, b: ComposerDraft): boolean {
 function writeSessionDraft(key: string, draft: ComposerDraft, onError: () => void): void {
   if (draft.text || draft.attachments.length) live.set(key, draft)
   else live.delete(key)
-  try { saveSshChatDraft(key, draft) } catch { live.set(key, draft); onError() }
+  try { saveSshChatDraft(key, draft) } catch { onError() }
 }
 
 /**
@@ -80,6 +148,15 @@ export interface SessionDraftWriter {
   load(key: string, onError: () => void): ComposerDraft | null
   /** A chat that just got its session path keeps its saved draft, else takes what was typed before. */
   adopt(key: string, pending: ComposerDraft | null, onError: () => void): ComposerDraft | null
+  /**
+   * Move a draft from the key of an unsaved scope to the key its session just acquired:
+   * the target's saved draft wins when one exists, else the source draft is saved under
+   * the target. The source key and its unconfirmed-send mark are retired either way, so
+   * the moved text can never resurface as a fresh new-task draft.
+   */
+  migrate(fromKey: string, toKey: string, onError: () => void): ComposerDraft | null
+  /** Drop a draft outright (sent, deleted, migrated away), live copy included. */
+  clear(key: string, onError: () => void): void
   save(key: string, draft: ComposerDraft, onError: () => void): void
 }
 
@@ -109,5 +186,30 @@ export function createSessionDraftWriter(): SessionDraftWriter {
     if (!failed) save(key, pending, onError)
     return pending
   }
-  return { load, adopt, save }
+  const migrate = (fromKey: string, toKey: string, onError: () => void): ComposerDraft | null => {
+    if (fromKey === toKey) return load(toKey, onError)
+    let failed = false
+    const fail = (): void => { failed = true }
+    const saved = load(toKey, fail)
+    const source = load(fromKey, fail)
+    const unconfirmed = isSendUnconfirmed(fromKey)
+    let result: ComposerDraft | null = null
+    if (saved) result = saved
+    else if (source && (source.text || source.attachments.length)) {
+      result = source
+      seen.set(toKey, source)
+      writeSessionDraft(toKey, source, fail)
+    }
+    // Never delete the only durable copy when storage is full or unreadable.
+    if (!failed && !saved && unconfirmed && result) markSendUnconfirmed(toKey, true, fail)
+    if (!failed) writeSessionDraft(fromKey, EMPTY_DRAFT, fail)
+    seen.set(toKey, result ?? EMPTY_DRAFT)
+    if (failed) onError()
+    return result
+  }
+  const clear = (key: string, onError: () => void): void => {
+    seen.set(key, EMPTY_DRAFT)
+    writeSessionDraft(key, EMPTY_DRAFT, onError)
+  }
+  return { load, adopt, migrate, clear, save }
 }
