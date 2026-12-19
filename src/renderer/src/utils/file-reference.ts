@@ -19,7 +19,7 @@ const FILE_EXTENSIONS = new Set([
   'sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd',
   'sql', 'graphql', 'gql', 'proto', 'tcl', 'gradle', 'groovy',
   'lock', 'gitignore', 'dockerignore', 'editorconfig',
-  'pdf', 'zip', 'mp4',
+  'pdf',
   ...IMAGE_EXTENSIONS,
 ])
 

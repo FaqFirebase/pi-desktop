@@ -2,8 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { isFileMenuCandidate, isImagePath, parseFileReference, pickReferencedFile } from './file-reference'
 
-test('bare ZIP and MP4 artifacts offer file actions without a directory prefix', () => {
-  for (const name of ['build.zip', 'clip.Mp4']) assert.deepEqual(parseFileReference(name), { absolutePath: null })
+test('bare archive and video names get a file lookup on right-click, not a text preview', () => {
+  for (const name of ['build.zip', 'clip.Mp4', 'video.mov', 'release.tar.gz']) {
+    assert.equal(parseFileReference(name), null)
+    assert.equal(isFileMenuCandidate(name), true)
+  }
 })
 
 test('right-click can check unusual filenames without making them clickable code', () => {

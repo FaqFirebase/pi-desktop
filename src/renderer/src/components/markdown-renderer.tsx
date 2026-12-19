@@ -30,6 +30,9 @@ import { detectNodeDirection, detectTextDirection, type DirectionNode, type Text
 import { Code2, Eye } from 'lucide-react'
 import { ReadOnlyChatContext } from './read-only-chat-context'
 
+// Keep the normal copy click for binary artifacts; only the context menu can open them.
+const MENU_ONLY_ARTIFACT = /\.(?:zip|7z|rar|tar|gz|bz2|xz|mp4|mov|mkv|avi|webm|mp3|wav|flac|exe|msi|dmg|appimage)$/i
+
 interface MarkdownRendererProps {
   content: string
   /** Direction for blocks too short to decide their own; defaults to the content's own direction. */
@@ -166,7 +169,7 @@ export function MarkdownRenderer({ content, fallbackDirection }: MarkdownRendere
       // Inline code that reads like a filename in the project opens in the
       // editor; everything else (keywords, function names, literals, files
       // outside the project) copies on click.
-      if (fileScope === 'workspace') {
+      if (fileScope === 'workspace' && !MENU_ONLY_ARTIFACT.test(inlineText.trim())) {
         return (
           <code
             dir="ltr"
@@ -204,7 +207,7 @@ export function MarkdownRenderer({ content, fallbackDirection }: MarkdownRendere
           }}
           onContextMenu={(e) => {
             if (!inlineText || view) return
-            if (!fileScope && isFileMenuCandidate(inlineText)) {
+            if (fileScope === 'workspace' || (!fileScope && isFileMenuCandidate(inlineText))) {
               const workspace = useAppStore.getState().activeWorkspace
               const extra = resolveChatFileTarget(inlineText).then((target) => {
                 if (!target || workspace?.id !== useAppStore.getState().activeWorkspace?.id) return []

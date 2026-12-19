@@ -37,6 +37,7 @@ export async function run(): Promise<ChromiumProbeResult[]> {
     flushSync(() => root.render(<I18nextProvider i18n={i18n}><MarkdownRenderer content={content} /></I18nextProvider>))
     const snippets = host.querySelectorAll('code')
     if (snippets.length !== files.length + 2) throw new Error('Missing inline code')
+    if (host.querySelector('code.chat-file-link')) throw new Error('Binary artifacts must not open in the text editor on click')
     for (let index = 0; index < snippets.length; index++) {
       flushSync(() => snippets[index].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
       const find = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find((item) => item.textContent === label)
