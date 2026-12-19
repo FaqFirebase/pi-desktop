@@ -8,11 +8,10 @@ export function SplitColumnHeader({ title, children }: { title: string; children
   const { t } = useTranslation()
   return (
     <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3 text-xs">
-      <div
+      <button
+        type="button"
         data-split-grip
         draggable
-        tabIndex={0}
-        role="group"
         title={t('splitPane.move')}
         aria-label={`${title}. ${t('splitPane.move')}`}
         aria-keyshortcuts="ArrowLeft ArrowRight"
@@ -20,7 +19,7 @@ export function SplitColumnHeader({ title, children }: { title: string; children
       >
         <GripVertical size={14} className="shrink-0 text-muted" aria-hidden />
         <DirectionalText text={title} className="truncate font-medium" title={title} />
-      </div>
+      </button>
       {children}
     </div>
   )

@@ -12,7 +12,7 @@ import { activeShortcuts } from '../utils/app-shortcuts'
 import { formatShortcut } from '../../../shared/keyboard-shortcuts'
 import { pathsEqual } from '../../../shared/path-compare'
 import { SessionRuntimeIndicator } from './session-runtime-indicator'
-import { endSplitDrag, startSplitDrag } from './split-drag'
+import { endSplitDrag, sessionTabDragSource, startSplitDrag } from './split-drag'
 import { SessionNameInput } from './session-name-input'
 import { useContextMenu } from './context-menu'
 import type { Workspace } from '../../../shared/ipc-contracts'
@@ -293,6 +293,7 @@ function SessionTabRow(): React.JSX.Element | null {
           const active = runtime.runtimeId === activeSessionRuntimeId || runtime.active
           // A session shown in a split pane: its tab focuses the pane instead of the main chat.
           const paneSlot = active ? undefined : splitPanes.find((pane) => pane.runtimeId === runtime.runtimeId)?.slot
+          const dragSource = sessionTabDragSource(runtime.runtimeId, active, splitPanes)
           // The chat already shows this tab's session.
           const shown = Boolean(sessionState?.sessionFile && runtime.sessionPath && pathsEqual(sessionState.sessionFile, runtime.sessionPath))
           // A session gets its list row only once its file has content; until
@@ -366,11 +367,8 @@ function SessionTabRow(): React.JSX.Element | null {
             >
               <button
                 type="button"
-                draggable
-                onDragStart={(event) => {
-                  const slot = splitPanes.find((pane) => pane.runtimeId === runtime.runtimeId)?.slot
-                  startSplitDrag(event, slot ?? (active && splitPanes.length ? 'main' : { runtimeId: runtime.runtimeId }))
-                }}
+                draggable={dragSource !== null}
+                onDragStart={(event) => { if (dragSource !== null) startSplitDrag(event, dragSource) }}
                 onDragEnd={endSplitDrag}
                 onClick={() => {
                   if (paneSlot !== undefined) {

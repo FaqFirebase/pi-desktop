@@ -11,11 +11,10 @@ Pi Desktop is in alpha, so expect rough edges.
 - Streaming chat with thinking blocks and tool calls. Consecutive tool calls fold into groups, file reads show as line-numbered code, and edits show as diffs. SVG blocks and LaTeX math render inline, and file names in replies open a preview pane. Persian, Arabic, and Hebrew text runs right to left
 - Composer with `@` file mentions, prompt recall with `Up`/`Down`, a model picker you can drive from the keyboard, and file or image attachments (pick, paste, or drop them)
 - Filter models by provider or pinned favorites. Star a model to pin it at the top, or collapse providers you rarely use. Search still finds models in collapsed groups. Pins and collapsed groups are saved on this device
-- Click a model to switch immediately, or use its sliders button to preview context size and image support, adjust thinking effort and confirm. Up/Down navigates models, Left/Right adjusts effort, Enter confirms, and Escape cancels
 - While a turn runs, new messages wait in a queue and send when it ends. The composer shows how long the turn has run, and offers Stop when the model has sent nothing for 30 seconds. After a reply, the agent can suggest up to three next steps; click one to put it in the message box
 - Find in the conversation (`Ctrl/Cmd+F`) and a quick switcher (`Ctrl/Cmd+K`) for commands, skills, prompt templates, workspaces, sessions, and files
 - Multiple workspaces with project tabs you can drag to reorder. Each live session runs its own agent process, so a turn keeps running after you switch away. Mission Control and sidebar activity dots show background work, and desktop notifications tell you when a session finishes, fails, or waits for approval
-- Split panes show sessions side by side; drag the bar between them to resize. Pin a session to keep it at the top, and a dot marks sessions with new activity
+- Split panes show sessions side by side; drag a session tab onto a chat to open it beside, drag a pane by its title to reorder, and drag the bar between them to resize. Pin a session to keep it at the top, and a dot marks sessions with new activity
 - [Remote Linux projects over SSH](#remote-linux-projects-over-ssh): the agent, terminal, and Git run on the server, and the window runs on your PC
 - [Quick Chat](#quick-chat): an optional system-wide shortcut opens a compact chat window for a new task or an existing session, without leaving your current app
 - New Task starts a fresh session in a project and sends the task right away, optionally in an isolated Git worktree
@@ -304,8 +303,6 @@ Launching again with the same folder brings that window to the front. Only one w
 ## Layout
 
 The layout menu in the status bar hides the sidebar, project tabs, or session tabs, each on its own, and remembers your choice after a restart. **Focus mode** (`Ctrl/Cmd+Shift+B` by default) hides all navigation for a while. The same shortcut or the status bar brings your layout back; projects stay open and sessions keep running.
-
-Drag a session tab onto the left or right half of a chat to open it beside that chat. Drag an existing view by its title to an edge to move it, or to the center of another view to swap them. You can also focus a title and press Left or Right. Moving a view keeps its draft, width and running session. Up to four views fit in one row.
 
 **+ Open project** in the tab bar or sidebar opens another folder without leaving Chat. It stays visible when the project tabs scroll. With both navigation areas hidden, use the **+** in the status bar. In an SSH window, pick a remote project, the home folder or a folder under it, or enter any absolute path on that server.
 

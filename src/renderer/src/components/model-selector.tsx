@@ -16,6 +16,13 @@ import { ProviderMark } from './model-selector-provider'
 
 const NO_COLLAPSED_PROVIDERS: ReadonlySet<string> = new Set()
 const FOCUS_RING = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus'
+// Picker popup size and spacing, in CSS pixels.
+const PANEL_MAX_WIDTH = 440
+const PANEL_MAX_HEIGHT = 480
+// Gap between the picker and its trigger, and between the picker and its column edges.
+const PANEL_GAP = 8
+// Room kept free past the picker's far edge, so it never touches the window edge.
+const PANEL_EDGE_MARGIN = 16
 const RAIL_BUTTON = `flex size-8 shrink-0 items-center justify-center rounded-lg text-secondary hover:bg-surface-hover aria-pressed:bg-accent-bg aria-pressed:text-accent aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-accent ${FOCUS_RING}`
 
 interface ModelSelectorProps {
@@ -126,15 +133,15 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
     const position = (): void => {
       const rect = anchor.getBoundingClientRect()
       const bounds = column?.getBoundingClientRect()
-      const left = Math.max(0, bounds?.left ?? 0) + 8
-      const right = Math.min(window.innerWidth, bounds?.right ?? window.innerWidth) - 8
+      const left = Math.max(0, bounds?.left ?? 0) + PANEL_GAP
+      const right = Math.min(window.innerWidth, bounds?.right ?? window.innerWidth) - PANEL_GAP
       const above = rect.top >= window.innerHeight - rect.bottom
       const room = above ? rect.top : window.innerHeight - rect.bottom
-      panel.style.width = `${Math.min(440, Math.max(0, right - left))}px`
-      panel.style.left = `${Math.max(left, Math.min(right, rect.right) - 440)}px`
-      panel.style.maxHeight = `${Math.min(480, room - 16)}px`
-      panel.style.top = above ? 'auto' : `${rect.bottom + 8}px`
-      panel.style.bottom = above ? `${window.innerHeight - rect.top + 8}px` : 'auto'
+      panel.style.width = `${Math.min(PANEL_MAX_WIDTH, Math.max(0, right - left))}px`
+      panel.style.left = `${Math.max(left, Math.min(right, rect.right) - PANEL_MAX_WIDTH)}px`
+      panel.style.maxHeight = `${Math.min(PANEL_MAX_HEIGHT, Math.max(0, room - PANEL_EDGE_MARGIN))}px`
+      panel.style.top = above ? 'auto' : `${rect.bottom + PANEL_GAP}px`
+      panel.style.bottom = above ? `${window.innerHeight - rect.top + PANEL_GAP}px` : 'auto'
     }
     position()
     panel.showPopover()
@@ -204,7 +211,8 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
       ? effortDraft.level
       : undefined
   const levels = useMemo(() => highlightedModel ? thinkingLevels(highlightedModel) : [], [highlightedModel])
-  const displayedEffort = draftFor(highlightedModel) ?? (levels.includes(currentEffort) ? currentEffort : levels[0])
+  // An effort the model does not list is still the engine's level: Confirm sends none.
+  const displayedEffort = draftFor(highlightedModel) ?? currentEffort
   const stepEffort = (step: -1 | 1): void => {
     if (!highlightedModel || levels.length < 2 || selecting || binding.locked) return
     setEffortDraft({ model: highlightedModel, level: stepThinkingLevel(levels, displayedEffort, step) })
@@ -309,14 +317,14 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
           role="dialog"
           aria-label={t('models.selector.selectModel')}
           onKeyDown={handlePickerKeyDown}
-          className="fixed inset-auto m-0 flex flex-col overflow-hidden rounded-xl border border-border-strong bg-surface p-0 text-primary shadow-xl shadow-black/20"
+          className="fixed inset-auto m-0 flex flex-col overflow-hidden rounded-xl border border-border-strong bg-surface p-0 text-primary shadow-xl shadow-black/40 animate-fade-in motion-reduce:animate-none!"
         >
           {selectedId && (
             <div
               className="flex items-center gap-2 bg-card px-3 py-2 text-xs"
               title={selectedProvider ? `${selectedProvider}/${selectedId}` : selectedId}
             >
-              <Check size={14} aria-hidden="true" className="shrink-0 text-accent" />
+              <Check size={14} aria-hidden="true" className="shrink-0 text-primary" />
               <span className="text-secondary">{t('models.selector.current')}</span>
               <span className="min-w-0 flex-1 truncate font-medium text-primary">
                 {pending?.name ?? currentModel?.name ?? selectedId}

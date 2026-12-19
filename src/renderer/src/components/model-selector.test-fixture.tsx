@@ -328,6 +328,15 @@ export async function run(): Promise<Array<{ name: string; error?: string }>> {
       await until(() => !p.host.querySelector('input'))
       check(p.calls.join() === 'vision,high,focus', 'Confirmation must switch the previewed model before its effort')
     })
+    await scenario('an effort the model does not list stays shown and Confirm leaves it to the engine', async (p) => {
+      p.change({ thinkingLevel: 'xhigh' })
+      await p.ready()
+      const shown = Array.from(p.host.querySelectorAll('[aria-live="polite"]')).map((node) => node.textContent)
+      check(shown.includes('xhigh') && !shown.includes('off'), `The footer must show the engine's effort, not ${shown}`)
+      p.key('Enter')
+      await until(() => !p.host.querySelector('input'))
+      check(p.calls.join() === 'model,focus', 'Confirm without a staged effort must not send one')
+    })
     await scenario('a failed catalog can be retried inside the picker', async (p) => {
       let loads = 0
       p.change({ list: async () => {

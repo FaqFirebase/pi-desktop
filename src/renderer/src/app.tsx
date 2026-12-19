@@ -18,7 +18,7 @@ import { CommandPalette } from './components/command-palette'
 import { ExtensionUiDialog, AppConfirmDialog } from './components/extension-ui-dialog'
 import { ChatToolRail } from './components/chat-tool-rail'
 import { WorkspaceTabs } from './components/workspace-tabs'
-import { MainColumnHeader, SplitPanes } from './components/split-panes'
+import { MainColumnHeader, MIN_COLUMN_WIDTH, SplitPanes } from './components/split-panes'
 import { splitDropTargets } from './components/split-drag'
 import { RepoBar } from './components/repo-bar'
 import { GitMissingBanner } from './components/git-missing-banner'
@@ -181,7 +181,7 @@ export function App(): React.JSX.Element {
               data-split-column="main"
               {...(currentView === 'chat' && !globalWorkflowOpen && splitDropTargets.main)}
               className="relative flex min-w-0 flex-1 flex-col overflow-hidden"
-              style={splitOpen && currentView === 'chat' && !globalWorkflowOpen ? { flex: `${mainSplitWeight} 1 0%`, minWidth: 320 } : undefined}
+              style={splitOpen && currentView === 'chat' && !globalWorkflowOpen ? { flex: `${mainSplitWeight} 1 0%`, minWidth: MIN_COLUMN_WIDTH } : undefined}
             >
               <div className={globalWorkflowOpen ? 'hidden' : 'contents'}>
                 {currentView === 'home' && <HomeScreen />}

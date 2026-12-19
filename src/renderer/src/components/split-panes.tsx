@@ -10,6 +10,9 @@ import { useTranslation } from 'react-i18next'
 import { pathsEqual } from '../../../shared/path-compare'
 import { getSessionTitle } from '../utils/session-title'
 
+/** The narrowest a chat column gets while panes are open, main and panes alike. */
+export const MIN_COLUMN_WIDTH = 320
+
 /** The main chat's column header while panes are open: the active session's name. */
 export function MainColumnHeader(): React.JSX.Element | null {
   const { t } = useTranslation()
@@ -67,7 +70,7 @@ export function SplitPanes({ hidden }: { hidden: boolean }): React.JSX.Element |
         const offset = index - order.indexOf('main')
         // Each pane owns the divider towards main, even when main is on its right.
         return (
-          <div key={pane.slot} className="flex min-w-[320px]" style={{ order: offset, flex: `${pane.weight} 1 0%` }}>
+          <div key={pane.slot} className="flex" style={{ order: offset, flex: `${pane.weight} 1 0%`, minWidth: MIN_COLUMN_WIDTH }}>
             {offset > 0 && <ResizeHandle onResize={(delta) => resize(order[index - 1], pane.slot, delta)} />}
             <section
               data-split-slot={pane.slot}
@@ -96,6 +99,3 @@ export function SplitPanes({ hidden }: { hidden: boolean }): React.JSX.Element |
 function runtimesOutside(panes: readonly SplitPaneEntry[], slot: SplitPaneSlot): string[] {
   return panes.flatMap((pane) => pane.slot !== slot && pane.runtimeId ? [pane.runtimeId] : [])
 }
-
-/** Matches the panes' `min-w-[320px]`; the main chat keeps the same minimum while panes are open. */
-const MIN_COLUMN_WIDTH = 320
