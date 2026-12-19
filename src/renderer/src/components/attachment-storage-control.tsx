@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { HardDrive } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AttachmentStorage } from '../../../shared/ipc-contracts'
+import { ORPHANED_DRAFT_AGE_DAYS } from '../../../shared/attachment-rules'
 import { formatFileSize } from '../utils/format-file-size'
 
 type Operation = () => Promise<AttachmentStorage>
@@ -12,14 +13,17 @@ export function AttachmentStorageControl({ inspect, clean }: { inspect: Operatio
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [stats, setStats] = useState<AttachmentStorage | null>(null)
-  const [error, setError] = useState('')
+  const [failed, setFailed] = useState(false)
   async function run(operation: Operation): Promise<void> {
     setBusy(true)
     setConfirming(false)
-    setError('')
+    setFailed(false)
     setStats(null)
     try { setStats(await operation()) }
-    catch (err) { setError(err instanceof Error ? err.message : String(err)) }
+    catch (err) {
+      console.error('[attachments] Storage check failed:', err)
+      setFailed(true)
+    }
     finally { setBusy(false) }
   }
   return <>
@@ -31,8 +35,8 @@ export function AttachmentStorageControl({ inspect, clean }: { inspect: Operatio
       <div role="status">{busy && t('common.loading')}{stats && t('chat.attach.storageUsage', {
         total: formatFileSize(stats.totalBytes), available: formatFileSize(stats.discardableBytes), files: stats.discardableCount,
       })}</div>
-      {error && <p role="alert" className="text-error">{error}</p>}
-      {confirming && <p>{t('chat.attach.storageConfirm')}</p>}
+      {failed && <p role="alert" className="text-error">{t('chat.attach.storageFailed')}</p>}
+      {confirming && <p>{t('chat.attach.storageConfirm', { days: ORPHANED_DRAFT_AGE_DAYS })}</p>}
       <div className="flex gap-3">
         {!!stats?.discardableCount && <button type="button" className="text-accent" onClick={() => confirming ? void run(clean) : setConfirming(true)}>
           {confirming ? t('common.confirm') : t('chat.attach.storageClean')}

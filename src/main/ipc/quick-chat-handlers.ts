@@ -599,7 +599,7 @@ export function createBoundChatHandlers(ctx: IpcContext, windowControls: WindowC
       })
       handle(channels.stageDroppedAttachment, async (input) => {
         if (!isObject(input) || !isString(input.name) || !isString(input.dataBase64)) throw new Error('Invalid dropped attachment')
-        return stageDroppedAttachment(input.name, input.dataBase64, undefined, true)
+        return stageDroppedAttachment(input.name, input.dataBase64)
       })
       handle(channels.settleAttachment, (input) => {
         if (!isObject(input)) throw new Error('Invalid attachment receipt')

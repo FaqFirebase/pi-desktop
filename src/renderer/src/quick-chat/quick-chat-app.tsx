@@ -181,7 +181,7 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
       streaming: state.busy, sending: state.sending,
       focusRequested, requestFocus, clearFocusRequest,
       pendingInsert: insert, clearPendingInsert: () => setInsert(null),
-      ...owner, draftVersion: state.draftVersion, recoveryFailed: state.recoveryFailed,
+      ...owner, draftVersion: state.draftVersion, recoveryFailed: state.recoveryFailed, sendUnconfirmed: state.sendUnconfirmed,
       history: state.history, historyBlocked: picker !== null,
       recordPrompt: (text) => controller.recordPrompt(text),
       stop: () => controller.stop(), escape: pane ? 'abort' : 'hide', hide: () => controller.hide(),

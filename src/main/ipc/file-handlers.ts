@@ -55,7 +55,7 @@ export function registerFileHandlers(ctx: IpcContext): void {
   ipcMain.handle(IPC_CHANNELS.FILE_STAGE_DROPPED_ATTACHMENT, async (event, name: unknown, dataBase64: unknown) => {
     assertTrustedSender(event)
     if (!isString(name) || !isString(dataBase64)) throw new Error('name and dataBase64 must be strings')
-    return stageDroppedAttachment(name, dataBase64, undefined, true)
+    return stageDroppedAttachment(name, dataBase64)
   })
   ipcMain.handle(IPC_CHANNELS.FILE_SETTLE_ATTACHMENT, (event, id: unknown, action: unknown) => {
     assertTrustedSender(event)

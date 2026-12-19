@@ -57,6 +57,8 @@ export interface ChatComposerBindings {
   /** Host-side draft replacement: send acknowledgement or rejection recovery. */
   draftVersion?: number
   recoveryFailed?: boolean
+  /** The last send of this recovered draft failed after it may have reached the agent. */
+  sendUnconfirmed?: boolean
   history: readonly string[]
   historyBlocked?: boolean
   recordPrompt(text: string): void

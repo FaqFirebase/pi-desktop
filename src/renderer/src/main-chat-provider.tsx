@@ -12,7 +12,7 @@ import type { ContextMentionKind } from './utils/context-mentions'
 import { readWorkspaceTerminalContext } from './utils/terminal-context'
 import { TurnActivityLine } from './components/turn-activity-line'
 import { SubagentProgress } from './components/subagent-progress'
-import { loadSessionDraft, saveSessionDraft, sshChatDraftKey } from './utils/ssh-chat-draft'
+import { createSessionDraftWriter, isSendUnconfirmed, markSendUnconfirmed, sshChatDraftKey } from './utils/ssh-chat-draft'
 
 function mainDraftKey(s: ReturnType<typeof useAppStore.getState>, host: string | undefined): string | null {
   const runtime = s.activeSessionRuntimeId && s.sessionRuntimes[s.activeSessionRuntimeId]
@@ -30,6 +30,7 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
   const host = window.piDesktop.ssh?.host ?? undefined
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const [draftVersion, refreshDraft] = useState(0)
+  const [drafts] = useState(createSessionDraftWriter)
   const state = useAppStore(useShallow((s) => ({
     recoveryKey: mainDraftKey(s, host),
     workspaceId: s.activeWorkspace?.id ?? '', runtimeId: s.activeSessionRuntimeId,
@@ -45,6 +46,8 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
   const recoveryKey = state.recoveryKey
   const scopeKey = host ? recoveryKey ?? JSON.stringify([host, state.workspaceId, state.runtimeId]) : state.workspaceId
   const workspaceId = state.workspaceId
+  const [sendCheck, setSendCheck] = useState<{ key: string | null; unconfirmed: boolean }>({ key: null, unconfirmed: false })
+  if (sendCheck.key !== recoveryKey) setSendCheck({ key: recoveryKey, unconfirmed: !!recoveryKey && isSendUnconfirmed(recoveryKey) })
   const transientKey = host ? JSON.stringify([host, workspaceId, state.runtimeId]) : workspaceId
   const temporary = useMemo(() => ({ key: transientKey, draft: EMPTY_COMPOSER_DRAFT }), [transientKey])
   const owner = useMemo(() => {
@@ -52,17 +55,17 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
     const readDraft = (): ComposerDraft => {
       if (!host) return useAppStore.getState().composerDrafts[workspaceId] ?? EMPTY_COMPOSER_DRAFT
       if (!recoveryKey) return temporary.draft
-      const saved = loadSessionDraft(recoveryKey, onError)
       const pending = temporary.draft
       temporary.draft = EMPTY_COMPOSER_DRAFT
-      if (saved || pending === EMPTY_COMPOSER_DRAFT) return saved ?? EMPTY_COMPOSER_DRAFT
-      saveSessionDraft(recoveryKey, pending, onError)
-      return pending
+      return drafts.adopt(recoveryKey, pending, onError) ?? EMPTY_COMPOSER_DRAFT
     }
     const saveDraft = (draft: ComposerDraft): void => {
       if (!host) useAppStore.getState().saveComposerDraft(workspaceId, draft)
-      else if (recoveryKey) saveSessionDraft(recoveryKey, draft, onError)
-      else temporary.draft = draft
+      else if (recoveryKey) {
+        drafts.save(recoveryKey, draft, onError)
+        // An emptied draft drops its unconfirmed-send mark with it.
+        if (!draft.text && !draft.attachments.length) setSendCheck((check) => check.unconfirmed ? { key: recoveryKey, unconfirmed: false } : check)
+      } else temporary.draft = draft
     }
     return {
       readDraft, saveDraft,
@@ -83,7 +86,14 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
               if (mainDraftKey(useAppStore.getState(), host) === recoveryKey) refreshDraft((v) => v + 1)
             }
           }
+          // Marked before the send: the link can drop after the agent got it but before the answer.
+          if (recoveryKey) markSendUnconfirmed(recoveryKey, true, onError)
           const accepted = await current.sendPrompt(prompt.message, prompt.options, host ? onRefused : undefined)
+          if (recoveryKey) {
+            // A failed send may still have reached the agent: only an accepted one clears the mark.
+            if (accepted) markSendUnconfirmed(recoveryKey, false, onError)
+            setSendCheck({ key: recoveryKey, unconfirmed: !accepted })
+          }
           if (host && !accepted) return false
         }
         return true
@@ -96,7 +106,7 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
         return batch ?? { attachments: [], errors: [] }
       },
     }
-  }, [host, scopeKey, recoveryKey, workspaceId, temporary])
+  }, [host, scopeKey, recoveryKey, workspaceId, temporary, drafts])
   const bindings = useMemo<ChatSessionBindings>(() => {
     const settings = { ...DEFAULT_SETTINGS, ...state.settings, ...state.settingsDraft }
     const actions = useAppStore.getState()
@@ -132,7 +142,7 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
         dismissNotify: actions.dismissExtensionNotify,
       },
       composer: {
-        scopeKey, recoveryFailed: failedKey === scopeKey, draftVersion, active: state.visible, loading: state.loading,
+        scopeKey, recoveryFailed: failedKey === scopeKey, sendUnconfirmed: sendCheck.unconfirmed, draftVersion, active: state.visible, loading: state.loading,
         streaming: state.streaming, sending: false, focusRequested: state.focusRequested,
         requestFocus: () => useAppStore.setState({ composerFocusRequested: true }),
         clearFocusRequest: () => useAppStore.setState({ composerFocusRequested: false }),
@@ -169,6 +179,6 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
       },
       voice: mainVoice,
     }
-  }, [state, owner, builtins, allCommands, failedKey, scopeKey, draftVersion])
+  }, [state, owner, builtins, allCommands, failedKey, scopeKey, draftVersion, sendCheck.unconfirmed])
   return <ChatSessionContext.Provider value={bindings}>{children}</ChatSessionContext.Provider>
 }

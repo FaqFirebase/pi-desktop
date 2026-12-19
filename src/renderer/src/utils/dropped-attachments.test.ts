@@ -141,7 +141,7 @@ test('oversized non-image files without a disk path reject before reading or sta
     diskPath: '',
     stageFile: async () => {
       staged = true
-      return { name: 'huge.xlsx', path: '/tmp/huge.xlsx' }
+      return { name: 'huge.xlsx', path: '/tmp/huge.xlsx', stageId: 'id' }
     },
   }), /too large/i)
   assert.equal(staged, false)

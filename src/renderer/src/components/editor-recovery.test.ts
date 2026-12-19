@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { editorFingerprint, recoveredPaths, recoveryPath, recoveryScope, storedEditorCopy } from './editor-recovery'
+import { editorCopyToKeep, editorFingerprint, recoveredPaths, recoveryPath, recoveryScope, storedEditorCopy } from './editor-recovery'
 import { runChromiumProbe } from './chromium-probe.test-helper'
 
 test('recovery discovery isolates local, SSH account and workspace including repointed roots', () => {
@@ -24,6 +24,16 @@ test('copy preserves empty text and only a digest of the original; corrupt recor
   assert.ok(!raw.includes('private baseline'))
   assert.deepEqual(storedEditorCopy({ getItem: () => raw } as unknown as Storage, 'k'), copy)
   assert.throws(() => storedEditorCopy({ getItem: () => '{}' } as unknown as Storage, 'k'))
+})
+
+test('a local copy is kept only for an unsaved buffer while the SSH link is down', () => {
+  const base = 'a'.repeat(64)
+  assert.deepEqual(editorCopyToKeep('edited', 'saved', base, true), { text: 'edited', base })
+  assert.equal(editorCopyToKeep('edited', 'saved', base, false), null)
+  assert.equal(editorCopyToKeep('saved', 'saved', base, true), null)
+  assert.equal(editorCopyToKeep('edited', null, base, true), null)
+  assert.equal(editorCopyToKeep(null, 'saved', base, true), null)
+  assert.equal(editorCopyToKeep('edited', 'saved', null, true), null)
 })
 
 test('mounted SSH editor recovers and compares without an implicit write', async () => {

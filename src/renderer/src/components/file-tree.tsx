@@ -11,7 +11,7 @@ import type { FileTreeNode, GitFileStatus, FileSearchResult } from '../../../sha
 import { toFileUrl } from '../../../shared/file-url'
 import { HTML_PREVIEW_PARTITION, PDF_PREVIEW_PARTITION } from '../../../shared/preview-partitions'
 import { CodeEditor } from './code-editor'
-import { editorFingerprint, persistEditorCopy, recoveryPath, recoveryScope, storedEditorCopy, type EditorCopy } from './editor-recovery'
+import { editorCopyToKeep, editorFingerprint, persistEditorCopy, recoveryPath, recoveryScope, storedEditorCopy, type EditorCopy } from './editor-recovery'
 import { EditorRecoveryCompare, EditorRecoveryList } from './editor-recovery-panel'
 import { MarkdownRenderer } from './markdown-renderer'
 import { isImagePath } from '../utils/file-reference'
@@ -572,6 +572,7 @@ function FilePreviewBuffer({ copyKey }: { copyKey: string | null }): React.JSX.E
   const [copy, setCopy] = useState<EditorCopy | null>(null)
   const [base, setBase] = useState<string | null>(null)
   const [storageError, setStorageError] = useState(false)
+  const [linkDown, setLinkDown] = useState(false)
   const storeCopy = useCallback((value: EditorCopy | null) => {
     if (!copyKey) return true
     try { persistEditorCopy(copyKey, value); setStorageError(false); return true }
@@ -684,15 +685,22 @@ function FilePreviewBuffer({ copyKey }: { copyKey: string | null }): React.JSX.E
     }
   }, [editBuffer])
 
+  useEffect(() => copyKey ? window.piDesktop.ssh?.onDisconnect(() => setLinkDown(true)) : undefined, [copyKey])
+  // Writes follow the committed buffer, so they share the editor's input debounce.
+  useEffect(() => {
+    const keep = editorCopyToKeep(content, savedContent, base, linkDown)
+    if (keep) storeCopy(keep)
+  }, [content, savedContent, base, linkDown, storeCopy])
+
   const handleChange = useCallback(
     (value: string) => {
       editBuffer.push(value)
-      if (copyKey && base) storeCopy(value === savedContent ? null : { text: value, base })
+      if (copyKey && value === savedContent) storeCopy(null)
       // The store flag must not lag the debounce window: a file switch inside
       // it would otherwise discard these keystrokes without asking.
       setEditorDirty(savedContent !== null && value !== savedContent)
     },
-    [editBuffer, savedContent, setEditorDirty, copyKey, base, storeCopy]
+    [editBuffer, savedContent, setEditorDirty, copyKey, storeCopy]
   )
 
   if (!file || !path) return null
@@ -724,12 +732,13 @@ function FilePreviewBuffer({ copyKey }: { copyKey: string | null }): React.JSX.E
         }
       }
       await window.piDesktop.files.write(path, text)
+      // Saved text first: a copy is only ever kept for text that differs from it.
+      setSavedContent(text)
       if (copyKey) {
         storeCopy(null)
         try { setBase(await editorFingerprint(text)) }
         catch { setBase(null); setStorageError(true) }
       }
-      setSavedContent(text)
       setSaveSuccess(true)
       setReloadKey((k) => k + 1)
       setTimeout(() => setSaveSuccess(false), 2000)
@@ -843,7 +852,8 @@ function FilePreviewBuffer({ copyKey }: { copyKey: string | null }): React.JSX.E
             discard={() => { if (storeCopy(null)) setCopy(null) }}
             useCopy={() => {
               if (savedContent === null) return
-              if (base) storeCopy(copy.text === savedContent ? null : { text: copy.text, base })
+              // The text moves into the buffer; it is stored again only while the link is down.
+              storeCopy(null)
               setContent(copy.text)
               setViewMode('source')
               setCopy(null)

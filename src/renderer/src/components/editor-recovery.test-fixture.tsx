@@ -9,6 +9,9 @@ import { EditorRecoveryList } from './editor-recovery-panel'
 import { recoveryScope, storedEditorCopy } from './editor-recovery'
 import type { ChromiumProbeResult } from './chromium-probe.test-helper'
 
+// Longer than the editor's input debounce, so a write would have happened.
+const CONNECTED_WRITE_WAIT_MS = 400
+
 async function until<T>(get: () => T | null | undefined): Promise<T> {
   const deadline = performance.now() + 3000
   do {
@@ -23,8 +26,15 @@ export async function run(): Promise<ChromiumProbeResult[]> {
   let remote: string | null = 'original'
   let writes = 0
   const host = 'User@remote'
+  let linkDown = false
+  const disconnectListeners = new Set<() => void>()
+  const onDisconnect = (callback: () => void): (() => void) => {
+    if (linkDown) callback()
+    disconnectListeners.add(callback)
+    return () => { disconnectListeners.delete(callback) }
+  }
   const ws = { id: 'w1', name: 'Workspace', path: '/repo', color: '', createdAt: 0, lastActiveAt: 0 }
-  Object.defineProperty(window, 'piDesktop', { value: { ssh: { host }, files: {
+  Object.defineProperty(window, 'piDesktop', { value: { ssh: { host, onDisconnect }, files: {
     read: async () => { if (remote === null) throw new Error('unavailable'); return remote },
     write: async (_path: string, text: string) => { writes++; remote = text }, getDiff: async () => '',
   }, onFileChange: () => () => {}, ui: { setEditorDirty: () => {} } } })
@@ -42,7 +52,11 @@ export async function run(): Promise<ChromiumProbeResult[]> {
   const save = () => Array.from(document.querySelectorAll('button')).find(b => b.title === t('files.preview.saveTitle'))!
   const view = await until(cm)
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'unsaved' } })
-  if (storedEditorCopy(localStorage, key)?.text !== 'unsaved') throw new Error('Last keystroke not persisted')
+  await new Promise(resolve => setTimeout(resolve, CONNECTED_WRITE_WAIT_MS))
+  if (localStorage.getItem(key) !== null) throw new Error('A connected editor must not keep a local copy')
+  linkDown = true
+  for (const notify of disconnectListeners) notify()
+  await until(() => storedEditorCopy(localStorage, key)?.text === 'unsaved')
   flushSync(() => useAppStore.setState({ previewTarget: null, editorDirty: false }))
   remote = 'changed remotely'
   ;(await until(() => button('note.txt'))).click()
@@ -62,6 +76,7 @@ export async function run(): Promise<ChromiumProbeResult[]> {
   await until(() => !useAppStore.getState().editorDirty)
   const next = await until(cm)
   next.dispatch({ changes: { from: 0, insert: 'more ' } })
+  await until(() => storedEditorCopy(localStorage, key)?.text === 'more unsaved')
   flushSync(() => useAppStore.setState({ previewTarget: null, editorDirty: false }))
   remote = null
   ;(await until(() => button('note.txt'))).click()

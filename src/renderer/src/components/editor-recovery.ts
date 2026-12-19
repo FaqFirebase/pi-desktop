@@ -17,6 +17,15 @@ export function recoveryPath(root: string, path: string): string | null {
 
 export interface EditorCopy { text: string; base: string }
 
+/**
+ * The copy to keep on this device for an open remote file, or null. Only an unsaved
+ * buffer while the SSH link is down needs one: a connected editor saves to the server,
+ * and file text (perhaps secrets) must not sit in local storage without a reason.
+ */
+export function editorCopyToKeep(text: string | null, savedText: string | null, base: string | null, linkDown: boolean): EditorCopy | null {
+  return linkDown && base && text !== null && savedText !== null && text !== savedText ? { text, base } : null
+}
+
 // No second copy of the original remote source is retained.
 export async function editorFingerprint(text: string): Promise<string> {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))

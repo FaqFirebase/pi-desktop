@@ -23,6 +23,9 @@ const BYTES_PER_MEGABYTE = 1024 * 1024
 const MAX_ATTACHMENT_MEGABYTES = 25
 // Guard against accidentally base64-inlining a huge file into a prompt.
 export const MAX_ATTACHMENT_BYTES = MAX_ATTACHMENT_MEGABYTES * BYTES_PER_MEGABYTE
+// A recovered SSH draft can still publish its staged file after a restart. Past
+// this age, an unpublished staged file with no receipt in this process is left over.
+export const ORPHANED_DRAFT_AGE_DAYS = 30
 
 /** Throws the localized "too large" error for a file over the attachment limit. */
 export function assertAttachmentSize(sizeBytes: number): void {

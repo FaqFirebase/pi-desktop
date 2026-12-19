@@ -158,6 +158,32 @@ test('SSH pane restores by session path, not runtime; refusal retains the local 
   second.controller.dispose()
 })
 
+test('SSH pane marks a draft whose send failed without an answer as possibly sent, across a reopen', async (ctx) => {
+  const rows = new Map<string, string>()
+  const storage = { getItem: (k: string) => rows.get(k) ?? null, setItem: (k: string, v: string) => rows.set(k, v), removeItem: (k: string) => rows.delete(k) }
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: storage } })
+  ctx.after(() => { if (original) Object.defineProperty(globalThis, 'window', original); else Reflect.deleteProperty(globalThis, 'window') })
+  const target = binding('A')
+  const first = harness(target, 'user@host')
+  first.controller.start()
+  await flush()
+  typeDraft(first.controller, 'run the migration')
+  first.api.submitText = async () => { throw new Error('SSH link closed') }
+  assert.equal(await first.controller.submit(), false)
+  assert.equal(first.controller.getState().sendUnconfirmed, true)
+  first.controller.dispose()
+  const reopened = harness(target, 'user@host')
+  reopened.controller.start()
+  await flush()
+  assert.equal(reopened.controller.readDraft().text, 'run the migration')
+  assert.equal(reopened.controller.getState().sendUnconfirmed, true)
+  typeDraft(reopened.controller, '')
+  assert.equal(reopened.controller.getState().sendUnconfirmed, false)
+  assert.equal(rows.size, 0)
+  reopened.controller.dispose()
+})
+
 test('popup stays bound while main changes active session, filters events, and isolates drafts', async () => {
   const h = harness()
   h.controller.start()

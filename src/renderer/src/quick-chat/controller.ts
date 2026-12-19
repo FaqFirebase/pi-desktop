@@ -11,13 +11,14 @@ import { markUnansweredToolCallsRunning, settleRunningToolCall } from '../reatta
 import { placeStreamedDelta } from '../streamed-delta'
 import { animationFrames, createFrameBatch, type FrameBatch, type FrameScheduler } from '../frame-batch'
 import { thinkingLevels } from '../utils/thinking-levels'
-import { loadSessionDraft, saveSessionDraft, sshChatDraftKey } from '../utils/ssh-chat-draft'
+import { createSessionDraftWriter, isSendUnconfirmed, markSendUnconfirmed, sshChatDraftKey } from '../utils/ssh-chat-draft'
 
 export interface QuickChatState {
   visible: boolean
   history: string[]
   draftVersion: number
   recoveryFailed?: boolean
+  sendUnconfirmed?: boolean
   notify: PiExtensionUiRequest | null
   context: QuickChatContext | null
   binding: QuickChatBinding | null
@@ -128,6 +129,7 @@ export class QuickChatController {
   private workspaceDefaulted = false
 
   private recoveryKeys = new Map<string, string>()
+  private readonly sessionDrafts = createSessionDraftWriter()
   constructor(private readonly api: QuickChatApi, private readonly frames: FrameScheduler = animationFrames, private readonly sshHost?: string) {}
   getState = (): QuickChatState => this.state
   subscribe = (listener: () => void): (() => void) => {
@@ -152,34 +154,44 @@ export class QuickChatController {
     if (this.disposed) return
     const previous = this.state
     this.state = { ...this.state, ...patch }
-    if (this.sshHost && ('binding' in patch || 'context' in patch)) {
-      const binding = this.state.binding
-      const key = this.getScopeKey()
-      const ws = this.state.context?.workspaces.find((item) => item.id === binding?.runtime.workspaceId)
-      const durable = sshChatDraftKey(this.sshHost, ws, binding?.runtime.sessionPath)
-      if (durable && (previous.binding?.runtime.runtimeId !== binding?.runtime.runtimeId || this.recoveryKeys.get(key) !== durable)) {
-        const previousKey = this.recoveryKeys.get(key)
-        this.recoveryKeys.set(key, durable)
-        let failed = false
-        const onError = (): void => { failed = true }
-        const saved = loadSessionDraft(durable, onError)
-        // A runtime can acquire its first session path after typing or creating a task.
-        const pending = !previousKey ? this.drafts.get(key) : null
-        const draft = saved ?? { text: pending?.text ?? '', attachments: pending?.attachments ?? [] }
-        if (!saved && pending && !failed) saveSessionDraft(durable, draft, onError)
-        this.drafts.set(key, { ...this.drafts.get(key), ...draft, revision: pending?.revision ?? 0 })
-        this.state = { ...this.state, draft: draft.text, attachments: draft.attachments, recoveryFailed: failed, draftVersion: this.state.draftVersion + 1 }
-      } else if (!durable) this.state.recoveryFailed = false
-    }
+    if (this.sshHost && ('binding' in patch || 'context' in patch)) this.adoptRecoveryDraft(this.sshHost, previous)
     for (const listener of this.listeners) listener()
+  }
+  /** Part of `patch`: binds the composer to the bound session's durable SSH draft. */
+  private adoptRecoveryDraft(host: string, previous: QuickChatState): void {
+    const binding = this.state.binding
+    const key = this.getScopeKey()
+    const ws = this.state.context?.workspaces.find((item) => item.id === binding?.runtime.workspaceId)
+    const durable = sshChatDraftKey(host, ws, binding?.runtime.sessionPath)
+    if (!durable) {
+      this.state = { ...this.state, recoveryFailed: false, sendUnconfirmed: false }
+      return
+    }
+    if (previous.binding?.runtime.runtimeId === binding?.runtime.runtimeId && this.recoveryKeys.get(key) === durable) return
+    const previousKey = this.recoveryKeys.get(key)
+    this.recoveryKeys.set(key, durable)
+    let failed = false
+    // A runtime can acquire its first session path after typing or creating a task.
+    const pending = previousKey ? undefined : this.drafts.get(key)
+    const draft = this.sessionDrafts.adopt(durable, pending ? { text: pending.text, attachments: pending.attachments ?? [] } : null, () => { failed = true })
+      ?? { text: '', attachments: [] }
+    this.drafts.set(key, { ...this.drafts.get(key), ...draft, revision: pending?.revision ?? 0 })
+    this.state = {
+      ...this.state, draft: draft.text, attachments: draft.attachments, recoveryFailed: failed,
+      sendUnconfirmed: isSendUnconfirmed(durable), draftVersion: this.state.draftVersion + 1,
+    }
   }
   getScopeKey = (): string => this.state.mode === 'session' && this.state.binding
     ? bindingDraftKey(this.state.binding)
     : newDraftKey(this.state.workspaceId)
   readDraft = (): ComposerDraft => ({ text: this.state.draft, attachments: this.state.attachments })
+  private readonly reportRecoveryFailure = (): void => this.patch({ recoveryFailed: true })
   private persistDraft(key: string, draft: ComposerDraft): void {
     const durable = this.recoveryKeys.get(key)
-    if (durable) saveSessionDraft(durable, draft, () => this.patch({ recoveryFailed: true }))
+    if (!durable) return
+    this.sessionDrafts.save(durable, draft, this.reportRecoveryFailure)
+    // An emptied draft drops its unconfirmed-send mark with it.
+    if (!draft.text && !draft.attachments.length && this.state.sendUnconfirmed && this.getScopeKey() === key) this.patch({ sendUnconfirmed: false })
   }
   saveDraft(draft: ComposerDraft, scopeKey = this.getScopeKey()): void {
     if (scopeKey !== this.getScopeKey()) return
@@ -492,6 +504,7 @@ export class QuickChatController {
     let textKey = key
     const revision = this.drafts.get(key)?.revision ?? 0
     let runtimeId: string | null = null
+    let unconfirmed: string | undefined
     this.patch({ sending: true, error: null })
     try {
       if (mode === 'new') {
@@ -515,6 +528,9 @@ export class QuickChatController {
       const draftEntry = this.drafts.get(key)
       const pendingModel = draftEntry?.model ?? null
       const pendingThinking = draftEntry?.thinkingLevel ?? null
+      // Marked before the send: the link can drop after the agent got it but before the answer.
+      unconfirmed = this.recoveryKeys.get(key)
+      if (unconfirmed) markSendUnconfirmed(unconfirmed, true, this.reportRecoveryFailure)
       const response = await this.api.submitText({
         version: binding.version, text: message, mode: busy ? 'steer' : 'prompt',
         ...(options?.images ? { images: options.images } : {}),
@@ -523,6 +539,9 @@ export class QuickChatController {
       })
       prompt.id = response?.id
       prompt.acknowledged = true
+      // The engine answered, so the outcome is known whether it accepted or refused.
+      if (unconfirmed) markSendUnconfirmed(unconfirmed, false, this.reportRecoveryFailure)
+      unconfirmed = undefined
       if (this.state.binding?.runtime.runtimeId === runtimeId) prompt.generation = this.generation
       const result = prompt.id ? prompt.earlyResults.get(prompt.id) : undefined
       prompt.earlyResults.clear()
@@ -544,6 +563,7 @@ export class QuickChatController {
       const sentKey = this.draftAliases.get(key) ?? key
       this.sessionErrors.set(sentKey, formatIpcError(error))
       if (this.getScopeKey() === sentKey || mode === 'new' && runtimeId === null) this.patch({ error: formatIpcError(error) })
+      if (unconfirmed && this.getScopeKey() === sentKey) this.patch({ sendUnconfirmed: true })
       return false
     } finally {
       this.creatingSession = null

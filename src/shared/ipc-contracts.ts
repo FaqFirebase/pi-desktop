@@ -1279,7 +1279,7 @@ export interface PromptImage {
 export interface StagedAttachmentResult {
   name: string
   path: string
-  stageId?: string
+  stageId: string
 }
 
 export interface AttachmentStorage {
