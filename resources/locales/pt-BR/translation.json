@@ -294,6 +294,9 @@
     "newRepoSet": {
       "description": "Criar um conjunto de repositórios para tarefas vinculadas"
     },
+    "reload": {
+      "description": "Recarregar extensões, habilidades, comandos e configurações"
+    },
     "resume": {
       "description": "Abrir a lista de sessões"
     },
@@ -2198,6 +2201,8 @@
       "notGitRepository": "Este projeto não é um repositório Git. Selecione “Nova sessão” para iniciar outra conversa ou abra um projeto Git para usar uma aba isolada.",
       "openFolderError": "Erro ao abrir a pasta: {{detail}}",
       "pinError": "Erro ao fixar: {{detail}}",
+      "reloaded": "{{agent}} recarregado.",
+      "reloadWhileStreaming": "Não é possível recarregar enquanto {{agent}} está respondendo. Interrompa o turno primeiro.",
       "removedPackage": "Pacote {{spec}} removido",
       "removePackageFailed": "Falha na remoção",
       "removeWorkspaceError": "Erro ao remover o espaço de trabalho: {{detail}}",

@@ -589,6 +589,7 @@ export function useCommandCatalog(): { builtins: BuiltinCommand[]; allCommands: 
   const { t } = useTranslation()
   const commands = useAppStore((s) => s.commands)
   const compactContext = useAppStore((s) => s.compactContext)
+  const reloadPi = useAppStore((s) => s.reloadPi)
   const cloneBranch = useAppStore((s) => s.cloneBranch)
   const createNewSession = useAppStore((s) => s.createNewSession)
   const setTaskLauncherOpen = useAppStore((s) => s.setTaskLauncherOpen)
@@ -602,6 +603,7 @@ export function useCommandCatalog(): { builtins: BuiltinCommand[]; allCommands: 
   const builtins = useMemo<BuiltinCommand[]>(
     () => [
       { name: 'compact', description: t('commands.compact.description'), run: () => { void compactContext() } },
+      { name: 'reload', description: t('commands.reload.description'), run: () => { void reloadPi() } },
       { name: 'model', description: t('commands.model.description'), run: requestModelSelectorOpen },
       // OMP has no clone RPC command, so the action is not offered there.
       ...(piEngine === 'omp'
@@ -625,7 +627,7 @@ export function useCommandCatalog(): { builtins: BuiltinCommand[]; allCommands: 
       { name: 'quick-chat', description: t('quickChat.title'), run: () => { void window.piDesktop.settings.openQuickChat() } },
     ],
     [
-      compactContext, cloneBranch, createNewSession, setTaskLauncherOpen, setLinkedTaskDialog, addRepoToLinkedTask,
+      compactContext, reloadPi, cloneBranch, createNewSession, setTaskLauncherOpen, setLinkedTaskDialog, addRepoToLinkedTask,
       inLinkedTask, setCurrentView, requestModelSelectorOpen, piEngine, t,
     ]
   )

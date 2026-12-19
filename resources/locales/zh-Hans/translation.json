@@ -282,6 +282,9 @@
     "newRepoSet": {
       "description": "创建仓库组：用于关联任务的一组仓库"
     },
+    "reload": {
+      "description": "重新加载扩展、技能、命令和设置"
+    },
     "resume": {
       "description": "打开会话列表"
     },
@@ -2114,6 +2117,8 @@
       "notGitRepository": "此项目不是 Git 仓库。要另开对话请使用“新建会话”，或打开 Git 项目以使用隔离标签页。",
       "openFolderError": "打开文件夹错误：{{detail}}",
       "pinError": "置顶错误：{{detail}}",
+      "reloaded": "已重新加载 {{agent}}。",
+      "reloadWhileStreaming": "{{agent}} 正在回复，无法重新加载。请先停止当前轮次。",
       "removedPackage": "已移除 {{spec}}",
       "removePackageFailed": "移除失败",
       "removeWorkspaceError": "移除工作区错误：{{detail}}",
