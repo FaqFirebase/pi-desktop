@@ -18,6 +18,7 @@ import type { DisplayAttachment, DisplayMessage } from './message-parsing'
 import { appendPromptHistory, applyChatStreamUpdate, applyChatToolExecution, chatEventNotice, parseChatMessage, retainChatMessageIdentity, turnErrorText, type ChatToolCall } from './chat-session-state'
 import { isStoppedAnswer } from '../../shared/stopped-answer'
 import { createStaleGuard } from './utils/stale-guard'
+import { createChatSearchJumpRequest, type ChatSearchJumpRequest } from './utils/chat-search-jump'
 import { formatIpcError } from './utils/ipc-error'
 import { createFrameBatch } from './frame-batch'
 import { splitClaudeCliMarkers } from './claude-cli-markers'
@@ -427,6 +428,10 @@ interface AppState extends WorkspaceLayout {
   // session/workspace from Home). In-app session switches leave it untouched so
   // the chat restores each session's remembered scroll position instead.
   chatScrollBottomNonce: number
+  // A Sessions content-search jump waiting for its session's history to
+  // settle on screen; the chat panel consumes it exactly once (apply or
+  // drop) via consumeChatSearchJump. Null when no jump is pending.
+  pendingChatSearchJump: ChatSearchJumpRequest | null
   // Chat side panel: which secondary view (file tree, diff, or Tasks) is open
   // in the chat workspace. Lifted into the store so it survives navigating
   // away from chat (e.g. into Settings) and back.
@@ -665,8 +670,19 @@ interface AppActions {
    * switcher): auto-switches or creates the owning workspace first, then
    * switches to the session and shows Chat. The previous session runtime keeps
    * running in the background while the new one hydrates.
+   *
+   * `options.searchQuery` (Sessions content matches only) additionally asks
+   * the chat to open its find bar at that query's first hit once this
+   * session settles on screen. The request is registered only after the
+   * workspace guard passes, so a declined confirm leaves no jump behind;
+   * a plain open (no query) supersedes any jump still pending.
    */
-  openSessionItem: (session: SessionListItem) => Promise<void>
+  openSessionItem: (session: SessionListItem, options?: { searchQuery?: string }) => Promise<void>
+  /**
+   * Drop the pending chat-search jump with `nonce` (applied or stale). A
+   * newer click's request carries a higher nonce and survives.
+   */
+  consumeChatSearchJump: (nonce: number) => void
   reloadActiveSession: (options?: { refreshList?: boolean }) => Promise<void>
   refreshSessionState: () => Promise<void>
   refreshSubagentTasks: () => Promise<void>
@@ -931,6 +947,9 @@ function withoutSession(map: Record<string, number>, sessionId: string): Record<
 let sessionLoadGeneration = 0
 let historyLoadId = 0
 let sessionStateRequestId = 0
+// Each Sessions content-match click gets a fresh jump nonce, so repeat clicks
+// on the same session/query re-apply instead of looking already consumed.
+let chatSearchJumpSeq = 0
 let historyLoadingRuntime: string | null = null
 // Activation intents have their own sequence: a declined or superseded request
 // must not invalidate the retained chat's session I/O, which is what
@@ -1658,6 +1677,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   workflowPanelFilter: null,
   workflowPanelWorkspaceId: null,
   chatScrollBottomNonce: 0,
+  pendingChatSearchJump: null,
   chatSidePanel: null,
   splitPanes: [],
   splitOrder: ['main'],
@@ -2574,7 +2594,9 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     }
   },
 
-  openSessionItem: async (session) => {
+  openSessionItem: async (session, options) => {
+    const intent = ++chatSearchJumpSeq
+    if (get().pendingChatSearchJump) set({ pendingChatSearchJump: null })
     // Auto-switch workspace if the session is from a different project. Skip
     // the resume+history load — switchSession below loads the target session
     // once. Paths are compared the way main compares them (case-insensitive on
@@ -2592,13 +2614,24 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         if (newWs && !(await get().activateWorkspace(newWs.id, { awaitingSession: true }))) return
       }
     }
+    if (intent !== chatSearchJumpSeq) return
     // switchSession's working-workspace guard covers the live-turn cases from
     // here on: the turn's own session re-attaches instead of switching, and
     // opening a different session of a mid-turn workspace warns first.
     await get().switchSession(session.path, projectPath)
+    if (intent !== chatSearchJumpSeq) return
+    if (options?.searchQuery) {
+      const jump = createChatSearchJumpRequest(session, options.searchQuery, intent)
+      if (jump) set({ pendingChatSearchJump: jump })
+    }
     // Bring the chat into view (may be on Settings/Notes/etc.). In-app
     // switches keep their remembered scroll position, so no force-to-bottom.
     get().setCurrentView('chat')
+  },
+
+  consumeChatSearchJump: (nonce) => {
+    if (get().pendingChatSearchJump?.nonce !== nonce) return
+    set({ pendingChatSearchJump: null })
   },
 
   refreshSessionState: async () => {

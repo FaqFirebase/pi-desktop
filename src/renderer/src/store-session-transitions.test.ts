@@ -402,6 +402,7 @@ beforeEach(() => {
     permissionRulesDrafts: { global: null, workspace: null },
     hiddenProjectTabIds: [],
     piEngine: 'pi',
+    pendingChatSearchJump: null,
   })
   // AFTER the state reset: the editor-dirty mirror subscription fires on the
   // reset itself when the previous test left the flag set, and that push
@@ -2633,6 +2634,166 @@ test('openSessionItem creates a workspace for an unknown project path', async ()
     'an unknown project path must get a workspace before the session switch'
   )
   assert.equal(calls.includes(`switch:${SESSION_PATH}`), true)
+})
+
+// ─── openSessionItem with a Sessions search query (content-match jump) ───────
+
+function sessionItemAtPath(workspace: Workspace, path: string, sessionId: string): SessionListItem {
+  return { ...sessionItemFor(workspace), path, sessionId }
+}
+
+test('a search-query open registers a jump for the session it opens', async () => {
+  workspaceListResult = [WORKSPACE_ONE]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE],
+    currentView: 'sessions',
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_ONE), { searchQuery: '  retry  ' })
+
+  assert.equal(calls.includes(`switch:${SESSION_PATH}`), true)
+  assert.equal(useAppStore.getState().currentView, 'chat')
+  const jump = useAppStore.getState().pendingChatSearchJump
+  assert.equal(jump?.query, 'retry', 'the jump carries the actual (trimmed) Sessions query')
+  assert.equal(jump?.sessionPath, SESSION_PATH)
+  assert.equal(jump?.sessionId, 'target-1')
+  assert.ok(jump && jump.nonce > 0, 'each jump click gets a fresh nonce')
+})
+
+test('a search-query open across workspaces goes through activation before registering the jump', async () => {
+  workspaceListResult = [WORKSPACE_ONE, WORKSPACE_TWO]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE, WORKSPACE_TWO],
+    currentView: 'sessions',
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_TWO), { searchQuery: 'retry' })
+
+  assert.equal(calls.includes(`setActiveWorkspace:${WORKSPACE_TWO.id}`), true)
+  assert.equal(calls.includes(`switch:${SESSION_PATH}`), true)
+  assert.equal(useAppStore.getState().pendingChatSearchJump?.sessionPath, SESSION_PATH)
+})
+
+test('a declined workspace guard registers no jump and opens nothing', async () => {
+  workspaceListResult = [WORKSPACE_ONE, WORKSPACE_TWO]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE, WORKSPACE_TWO],
+    currentView: 'sessions',
+    editorDirty: true,
+    previewTarget: { path: '/tmp/one/file.ts', name: 'file.ts', kind: 'code' } as PreviewTarget,
+  })
+
+  const pending = useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_TWO), { searchQuery: 'retry' })
+  const { promise: tick, resolve: tickNow } = Promise.withResolvers<void>()
+  setImmediate(tickNow)
+  await tick
+  assert.ok(useAppStore.getState().confirmRequest, 'the dirty-editor guard must be asked first')
+  useAppStore.getState().resolveConfirm(false)
+  await pending
+
+  assert.equal(useAppStore.getState().pendingChatSearchJump, null, 'a cancelled open leaves no jump behind')
+  assert.equal(calls.some((c) => c.startsWith('switch:')), false, 'a declined switch must not reach main')
+  assert.equal(useAppStore.getState().currentView, 'sessions', 'the view stays where the user was')
+})
+
+test('a plain open supersedes a pending jump and registers none of its own', async () => {
+  workspaceListResult = [WORKSPACE_ONE]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE],
+    currentView: 'sessions',
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_ONE), { searchQuery: 'retry' })
+  assert.ok(useAppStore.getState().pendingChatSearchJump, 'the match click registered its jump')
+
+  await useAppStore.getState().openSessionItem(sessionItemAtPath(WORKSPACE_ONE, '/tmp/session-c.jsonl', 'c-1'))
+
+  assert.equal(calls.includes('switch:/tmp/session-c.jsonl'), true)
+  assert.equal(useAppStore.getState().pendingChatSearchJump, null, 'normal opens are unchanged: no jump fires for them')
+})
+
+test('a second match click supersedes the first jump', async () => {
+  workspaceListResult = [WORKSPACE_ONE]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE],
+    currentView: 'sessions',
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_ONE), { searchQuery: 'retry' })
+  const firstNonce = useAppStore.getState().pendingChatSearchJump?.nonce
+  await useAppStore.getState().openSessionItem(
+    sessionItemAtPath(WORKSPACE_ONE, '/tmp/session-c.jsonl', 'c-1'),
+    { searchQuery: 'flake' }
+  )
+
+  const jump = useAppStore.getState().pendingChatSearchJump
+  assert.equal(jump?.sessionPath, '/tmp/session-c.jsonl')
+  assert.equal(jump?.query, 'flake')
+  assert.ok(jump && firstNonce !== undefined && jump.nonce > firstNonce, 'the newer click wins with a fresh nonce')
+})
+
+test('a too-short search query opens normally with no jump', async () => {
+  workspaceListResult = [WORKSPACE_ONE]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE],
+    currentView: 'sessions',
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_ONE), { searchQuery: 'r' })
+
+  assert.equal(calls.includes(`switch:${SESSION_PATH}`), true, 'the session still opens')
+  assert.equal(useAppStore.getState().pendingChatSearchJump, null)
+})
+
+test('jumping to the already-open session registers the jump without reloading it', async () => {
+  workspaceListResult = [WORKSPACE_ONE]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE],
+    currentView: 'sessions',
+    sessionState: sessionStateWith(SESSION_PATH),
+    sessionLoading: false,
+    messages: [{ id: 'm1', role: 'user', content: 'retry this', timestamp: 0 }],
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_ONE), { searchQuery: 'retry' })
+
+  assert.equal(calls.some((c) => c.startsWith('switch:')), false, 'the open session is not switched again')
+  assert.equal(useAppStore.getState().pendingChatSearchJump?.sessionPath, SESSION_PATH)
+  assert.equal(useAppStore.getState().currentView, 'chat')
+})
+
+test('consumeChatSearchJump drops only its own request', async () => {
+  workspaceListResult = [WORKSPACE_ONE]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE],
+    currentView: 'sessions',
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_ONE), { searchQuery: 'retry' })
+  const nonce = useAppStore.getState().pendingChatSearchJump?.nonce
+  assert.ok(nonce !== undefined)
+
+  useAppStore.getState().consumeChatSearchJump(nonce + 999)
+  assert.ok(useAppStore.getState().pendingChatSearchJump, 'a stale consume leaves the newer request alone')
+
+  useAppStore.getState().consumeChatSearchJump(nonce)
+  assert.equal(useAppStore.getState().pendingChatSearchJump, null)
 })
 
 test('switching into a working workspace shows the indicator and marks the attach', async () => {
