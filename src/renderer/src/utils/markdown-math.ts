@@ -5,6 +5,7 @@ import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
+import { remarkAutolinkHostPorts } from './markdown-host-links'
 import katex from 'katex'
 import { createElement, type ComponentProps } from 'react'
 import type { ExtraProps } from 'react-markdown'
@@ -88,7 +89,13 @@ interface InlineMathNode extends Literal {
 const remarkPluginsBySingleDollar = new Map<boolean, PluggableList>(
   [false, true].map((singleDollarMath) => [
     singleDollarMath,
-    [remarkGfm, [remarkMath, { singleDollarTextMath: singleDollarMath }], remarkPlaceMath],
+    [
+      remarkGfm,
+      // Addresses without a scheme (`localhost:18080/v1`) are not GFM autolinks.
+      remarkAutolinkHostPorts,
+      [remarkMath, { singleDollarTextMath: singleDollarMath }],
+      remarkPlaceMath,
+    ],
   ]),
 )
 

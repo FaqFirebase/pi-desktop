@@ -28,12 +28,44 @@ test('parseFileReference rejects a relative name with a space and command-like t
   assert.equal(parseFileReference('/home/me/a  b.ts'), null)
 })
 
-test('parseFileReference rejects code, URLs and unknown extensions', () => {
+test('parseFileReference rejects code, URLs and unknown bare-name extensions', () => {
   assert.equal(parseFileReference('foo(bar.ts)'), null)
   assert.equal(parseFileReference('https://example.com/a.js'), null)
   assert.equal(parseFileReference('1.2.3'), null)
   assert.equal(parseFileReference('e.g'), null)
   assert.equal(parseFileReference(''), null)
+  assert.equal(parseFileReference('car.rpf'), null)
+  assert.equal(parseFileReference('notes.nfo'), null)
+})
+
+test('parseFileReference reads an absolute path whatever its extension', () => {
+  assert.deepEqual(
+    parseFileReference('C:\\dev\\build\\setup.exe'),
+    { absolutePath: 'C:/dev/build/setup.exe' }
+  )
+  assert.deepEqual(
+    parseFileReference('D:/games/packages/weapon.rpf'),
+    { absolutePath: 'D:/games/packages/weapon.rpf' }
+  )
+  assert.deepEqual(
+    parseFileReference('C:\\Program Files\\Pi Desktop\\app.asar'),
+    { absolutePath: 'C:/Program Files/Pi Desktop/app.asar' }
+  )
+  // UNC: the two leading backslashes normalize to the share path.
+  assert.deepEqual(
+    parseFileReference('\\\\nas\\mesh\\body.ytd'),
+    { absolutePath: '//nas/mesh/body.ytd' }
+  )
+})
+
+test('parseFileReference reads a relative path with a separator and any extension', () => {
+  assert.deepEqual(parseFileReference('models/car.rpf'), { absolutePath: null })
+  assert.deepEqual(parseFileReference('assets/ui/icon.psd'), { absolutePath: null })
+})
+
+test('parseFileReference rejects a rooted path with no extension', () => {
+  assert.equal(parseFileReference('C:\\Program Files'), null)
+  assert.equal(parseFileReference('/usr/local/bin'), null)
 })
 
 test('isImagePath matches image extensions in any case', () => {
