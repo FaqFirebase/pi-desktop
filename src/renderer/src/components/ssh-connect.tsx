@@ -338,7 +338,7 @@ export function SshSession(): React.JSX.Element {
   return (
     <>
       {disconnected && (
-        <div role="alert" className="fixed inset-x-0 top-0 z-50 flex flex-col items-center gap-2 bg-error-bg p-2 text-center text-sm text-error">
+        <div role="alert" className="fixed inset-x-0 top-0 z-50 flex flex-col items-center gap-2 border-b border-error bg-surface p-2 text-center text-sm text-error shadow-lg">
           <p>{t('ssh.disconnected')}</p>
           <button
             type="button"

@@ -151,7 +151,7 @@ async function openRemoteWindow(target: SshTarget, preload: string, renderer: st
     },
     ready: () => { if (!win.isDestroyed()) win.setTitle(title) },
     lost: () => {
-      if (contents.isDestroyed()) return
+      if (win.isDestroyed() || contents.isDestroyed()) return
       win.setTitle(`${title} — ${t('ssh.disconnected')}`)
       contents.send(SSH_DISCONNECTED)
     },

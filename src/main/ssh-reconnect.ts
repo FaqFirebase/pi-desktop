@@ -44,6 +44,7 @@ export interface SshReconnectDeps<L extends SshLink> {
 export class SshReconnectSession<L extends SshLink> {
   private current: L
   private down = false
+  private closed = false
   private flight: Promise<SshProblem | 'cancelled' | null> | null = null
   private connecting: L | null = null
 
@@ -62,18 +63,20 @@ export class SshReconnectSession<L extends SshLink> {
   /** Wire as every client's disconnect callback. Only the live client's death counts. */
   linkLost(client: L): void {
     if (client === this.connecting) this.connecting = null
-    if (client !== this.current) return
+    if (this.closed || client !== this.current) return
     this.down = true
     this.deps.lost()
   }
 
   close(): void {
+    this.closed = true
     this.connecting?.close()
     this.connecting = null
     this.current.close()
   }
 
   reconnect(): Promise<SshProblem | 'cancelled' | null> {
+    if (this.closed) return Promise.resolve('failed')
     if (this.flight) return this.flight
     if (!this.down) return Promise.resolve('failed')
     this.flight = this.attempt().finally(() => { this.flight = null })
@@ -108,10 +111,12 @@ export class SshReconnectSession<L extends SshLink> {
       await this.deps.activate()
     } catch (error) {
       candidate.close()
+      if (this.closed) return 'failed'
       this.down = true
       this.deps.lost()
       return this.deps.problem(error)
     }
+    if (this.closed) return 'failed'
     if (this.down) {
       // The candidate died during activation and its first notice may have been
       // lost in the navigation; say it again now that the new page is loaded.

@@ -174,6 +174,18 @@ test('a connection lost during the editor prompt is never activated', async () =
   assert.equal(h.session.disconnected, true)
 })
 
+test('closing a reconnected window releases SSH without notifying its destroyed renderer', async () => {
+  const h = harness()
+  h.session.client.close()
+  assert.equal(await h.session.reconnect(), null)
+  h.events.length = 0
+  h.session.close()
+  assert.equal(h.made[1].closed, true)
+  assert.deepEqual(h.events, [])
+  assert.equal(await h.session.reconnect(), 'failed')
+  assert.equal(h.made.length, 2)
+})
+
 test('closing the window during startup releases the new helper without reloading', async () => {
   const h = harness()
   h.session.client.close()
