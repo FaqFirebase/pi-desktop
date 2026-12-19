@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { QUICK_CHAT_CHANNELS, type QuickChatApi, type QuickChatUpdate } from '../shared/quick-chat'
 
 const api: QuickChatApi = {
@@ -22,6 +22,11 @@ const api: QuickChatApi = {
   setRuntimeFastMode: (input) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.setRuntimeFastMode, input),
   hide: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.hide),
   pickAttachment: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.pickAttachment),
+  stageDroppedAttachment: (input) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.stageDroppedAttachment, input),
+  settleAttachment: (id, action) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.settleAttachment, { id, action }),
+  attachmentStorage: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.attachmentStorage),
+  cleanAttachmentStorage: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.cleanAttachmentStorage),
+  getPathForFile: (file) => webUtils.getPathForFile(file),
   openInMain: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.openInMain),
   onUpdate: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, update: QuickChatUpdate): void => callback(update)

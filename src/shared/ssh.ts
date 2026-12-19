@@ -3,6 +3,12 @@ export const SSH_CONNECT = 'ssh:connect'
 export const SSH_ALIASES = 'ssh:aliases'
 export const SSH_INSPECT = 'ssh:inspect'
 export const SSH_INSTALL = 'ssh:install'
+// Handled by the SSH window on the client, never by the remote helper.
+export const SSH_COPY_TEXT = 'ssh:copy-text'
+const MAX_COPY_CHARS = 16 * 1024 * 1024
+export function isSshCopyText(text: unknown): text is string {
+  return typeof text === 'string' && text.length <= MAX_COPY_CHARS
+}
 
 export type SshProblem = 'auth' | 'trust' | 'network' | 'runtime' | 'setup' | 'busy' | 'folder' | 'failed'
 /** `outdated`: the server's helper is from another build than this client's, so its channels may not match. */

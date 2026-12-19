@@ -24,6 +24,7 @@ const CHANNEL_NAMES: Record<BoundChatChannel, true> = {
   openInMain: true, createSession: true, newDraft: true, pickWorkspace: true, stop: true,
   listModels: true, setRuntimeModel: true, setRuntimeThinking: true, setRuntimeFastMode: true, searchFiles: true,
   listCommands: true, voiceStatus: true, voiceTranscribe: true, openSettings: true, pickAttachment: true,
+  stageDroppedAttachment: true, settleAttachment: true, attachmentStorage: true, cleanAttachmentStorage: true,
 }
 
 export function splitPaneChannels(slot: SplitPaneSlot): BoundChatChannels {

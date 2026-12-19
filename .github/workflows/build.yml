@@ -1,15 +1,19 @@
 name: Build
 
-# Nothing builds on a normal push. Builds are manual: a workflow dispatch
+# Pull requests run verification only. A workflow dispatch
 # (Actions tab / gh CLI) builds all three platforms and uploads the
 # installers as artifacts — no release. Pushing a version tag (e.g.
 # v0.0.3-alpha), the deliberate "create a release" step, builds all three
 # and publishes a GitHub prerelease.
 on:
+  pull_request:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 # Cancel superseded runs for the same ref to save runner time.
 concurrency:
@@ -18,7 +22,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Lint & test
+    name: Type-check, lint & test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -32,6 +36,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
 
       - name: Lint
         run: npm run lint
@@ -47,6 +54,7 @@ jobs:
   build:
     name: Build (${{ matrix.os }})
     needs: verify
+    if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

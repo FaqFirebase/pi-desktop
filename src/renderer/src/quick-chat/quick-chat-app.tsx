@@ -47,7 +47,8 @@ export interface QuickChatPane {
 
 export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickChatApi; pane?: QuickChatPane }): React.JSX.Element {
   const { t } = useTranslation()
-  const controller = useMemo(() => new QuickChatController(api), [api])
+  const sshHost = pane ? window.piDesktop.ssh?.host ?? undefined : undefined
+  const controller = useMemo(() => new QuickChatController(api, undefined, sshHost), [api, sshHost])
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
   const context = state.context
   const settings = context?.settings ?? DEFAULT_SETTINGS
@@ -114,6 +115,13 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
       return controller.submit()
     },
     pickAttachments: () => api.pickAttachment(),
+    stageDroppedAttachment: api.stageDroppedAttachment
+      ? (name: string, dataBase64: string) => api.stageDroppedAttachment!({ name, dataBase64 })
+      : undefined,
+    getPathForFile: api.getPathForFile,
+    settleAttachment: api.settleAttachment,
+    attachmentStorage: api.attachmentStorage,
+    cleanAttachmentStorage: api.cleanAttachmentStorage,
   }), [api, controller, scopeKey])
   const bindings: ChatSessionBindings = {
     engine: runtime?.engine ?? (settings.piEngine === 'omp' ? 'omp' : 'pi'),
@@ -173,7 +181,7 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
       streaming: state.busy, sending: state.sending,
       focusRequested, requestFocus, clearFocusRequest,
       pendingInsert: insert, clearPendingInsert: () => setInsert(null),
-      ...owner, draftVersion: state.draftVersion,
+      ...owner, draftVersion: state.draftVersion, recoveryFailed: state.recoveryFailed,
       history: state.history, historyBlocked: picker !== null,
       recordPrompt: (text) => controller.recordPrompt(text),
       stop: () => controller.stop(), escape: pane ? 'abort' : 'hide', hide: () => controller.hide(),

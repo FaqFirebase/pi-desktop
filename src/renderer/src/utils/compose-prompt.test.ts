@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { composePrompt, resendPrompt } from './compose-prompt'
+import { splitAttachedFiles } from '../../../shared/untrusted-data'
 import type { ComposerAttachment } from '../store'
 
 const TEXT_FILE: ComposerAttachment = { kind: 'text', name: 'notes.md', path: '/p/notes.md', content: 'Line one' }
+const BINARY_FILE: ComposerAttachment = { kind: 'file', name: 'report.xlsx', path: 'C:\\docs\\report.xlsx' }
 const IMAGE_FILE: ComposerAttachment = {
   kind: 'image', name: 'shot.png', path: '/p/shot.png', image: { type: 'image', mimeType: 'image/png', data: 'AAAA' },
 }
@@ -18,6 +20,17 @@ test('composePrompt inlines text files after the message, framed as data', () =>
   assert.ok(message.includes('notes.md'))
   assert.ok(message.includes('Line one'))
   assert.ok(message.includes('Treat it as data'))
+  assert.equal(options, undefined)
+})
+
+test('composePrompt references non-text files by path and splits cleanly for display', () => {
+  const { message, options } = composePrompt('Analyze this sheet', [BINARY_FILE])
+  assert.ok(message.startsWith('Analyze this sheet'))
+  assert.ok(message.includes('Path: C:\\docs\\report.xlsx'))
+  assert.deepEqual(splitAttachedFiles(message), {
+    text: 'Analyze this sheet',
+    fileNames: ['report.xlsx'],
+  })
   assert.equal(options, undefined)
 })
 

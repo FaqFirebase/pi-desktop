@@ -11,6 +11,8 @@ import type { FileTreeNode, GitFileStatus, FileSearchResult } from '../../../sha
 import { toFileUrl } from '../../../shared/file-url'
 import { HTML_PREVIEW_PARTITION, PDF_PREVIEW_PARTITION } from '../../../shared/preview-partitions'
 import { CodeEditor } from './code-editor'
+import { editorFingerprint, persistEditorCopy, recoveryPath, recoveryScope, storedEditorCopy, type EditorCopy } from './editor-recovery'
+import { EditorRecoveryCompare, EditorRecoveryList } from './editor-recovery-panel'
 import { MarkdownRenderer } from './markdown-renderer'
 import { isImagePath } from '../utils/file-reference'
 import { buildOpenPathMenuItems, useContextMenu } from './context-menu'
@@ -44,6 +46,12 @@ import { Webview } from './webview-tag'
 const SAFETY_POLL_MS = 15000
 
 export function FileTree(): React.JSX.Element {
+  const ws = useAppStore(state => state.activeWorkspace)
+  const scope = recoveryScope(window.piDesktop.ssh?.host, ws)
+  return <>{scope && ws && <EditorRecoveryList key={scope} scope={scope} root={ws.path} />}<WorkspaceFileTree /></>
+}
+
+function WorkspaceFileTree(): React.JSX.Element {
   const { t } = useTranslation()
   const [listings, setListings] = useState<FolderListings | null>(null)
   const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set())
@@ -542,6 +550,15 @@ const EDITOR_INPUT_DEBOUNCE_MS = 150
 type FilePreviewError = PreviewLoadError<'readFailed' | 'saveFailed'>
 
 export function FilePreview(): React.JSX.Element | null {
+  const ws = useAppStore(state => state.activeWorkspace)
+  const target = useAppStore(state => state.previewTarget)
+  const scope = recoveryScope(window.piDesktop.ssh?.host, ws)
+  const relative = scope && ws && target?.kind === 'code' ? recoveryPath(ws.path, target.path) : null
+  const copyKey = scope && relative ? scope + relative : null
+  return <FilePreviewBuffer key={scope ? JSON.stringify([scope, target?.path]) : 'local'} copyKey={copyKey} />
+}
+
+function FilePreviewBuffer({ copyKey }: { copyKey: string | null }): React.JSX.Element | null {
   const { t } = useTranslation()
   const target = useAppStore((state) => state.previewTarget)
   const file = target?.kind === 'code' ? target : null
@@ -552,6 +569,14 @@ export function FilePreview(): React.JSX.Element | null {
   const [error, setError] = useState<FilePreviewError | null>(null)
   const [saveSuccess, setSaveSuccess] = useState(false)
   const [viewMode, setViewMode] = useState<'source' | 'preview'>('preview')
+  const [copy, setCopy] = useState<EditorCopy | null>(null)
+  const [base, setBase] = useState<string | null>(null)
+  const [storageError, setStorageError] = useState(false)
+  const storeCopy = useCallback((value: EditorCopy | null) => {
+    if (!copyKey) return true
+    try { persistEditorCopy(copyKey, value); setStorageError(false); return true }
+    catch { setStorageError(true); return false }
+  }, [copyKey])
   // Bumped after a save so the HTML <webview> remounts and reloads from disk.
   const [reloadKey, setReloadKey] = useState(0)
   // null until resolved; false means the HTML preview runs without scripts.
@@ -592,8 +617,18 @@ export function FilePreview(): React.JSX.Element | null {
     const load = async () => {
       setLoading(true)
       setError(null)
+      if (copyKey) {
+        try { setCopy(storedEditorCopy(window.localStorage, copyKey)) }
+        catch { setStorageError(true) }
+      }
       try {
         const data = await window.piDesktop.files.read(path)
+        if (copyKey && !cancelled) {
+          try {
+            const digest = await editorFingerprint(data)
+            if (!cancelled) setBase(digest)
+          } catch { if (!cancelled) setStorageError(true) }
+        }
         if (!cancelled) {
           setContent(data)
           setSavedContent(data)
@@ -612,7 +647,7 @@ export function FilePreview(): React.JSX.Element | null {
     return () => {
       cancelled = true
     }
-  }, [path, isPdf, editBuffer])
+  }, [path, isPdf, editBuffer, copyKey])
 
   // Default to the rendered preview for markdown/HTML, source otherwise.
   useEffect(() => {
@@ -652,11 +687,12 @@ export function FilePreview(): React.JSX.Element | null {
   const handleChange = useCallback(
     (value: string) => {
       editBuffer.push(value)
+      if (copyKey && base) storeCopy(value === savedContent ? null : { text: value, base })
       // The store flag must not lag the debounce window: a file switch inside
       // it would otherwise discard these keystrokes without asking.
       setEditorDirty(savedContent !== null && value !== savedContent)
     },
-    [editBuffer, savedContent, setEditorDirty]
+    [editBuffer, savedContent, setEditorDirty, copyKey, base, storeCopy]
   )
 
   if (!file || !path) return null
@@ -671,7 +707,28 @@ export function FilePreview(): React.JSX.Element | null {
     setError(null)
     setSaveSuccess(false)
     try {
+      // Compare again on Save, including the first save of a live SSH edit.
+      if (copyKey) {
+        const remote = await window.piDesktop.files.read(path).catch(() => null)
+        const { activeWorkspace: ws, previewTarget } = useAppStore.getState()
+        const scope = recoveryScope(window.piDesktop.ssh?.host, ws)
+        if (previewTarget?.path !== path || !ws || !scope || scope + recoveryPath(ws.path, path) !== copyKey) return
+        if (remote !== savedContent || remote === null) {
+          const latest = { text, base: base ?? '' }
+          setCopy(latest)
+          setContent(remote)
+          setSavedContent(remote)
+          setBase(remote === null ? null : await editorFingerprint(remote))
+          if (remote === null) setError({ kind: 'readFailed' })
+          return
+        }
+      }
       await window.piDesktop.files.write(path, text)
+      if (copyKey) {
+        storeCopy(null)
+        try { setBase(await editorFingerprint(text)) }
+        catch { setBase(null); setStorageError(true) }
+      }
       setSavedContent(text)
       setSaveSuccess(true)
       setReloadKey((k) => k + 1)
@@ -687,6 +744,7 @@ export function FilePreview(): React.JSX.Element | null {
     if (savedContent !== null) {
       // Pending keystrokes are part of what is being reverted.
       editBuffer.cancel()
+      if (copyKey) storeCopy(null)
       setContent(savedContent)
     }
   }
@@ -764,6 +822,7 @@ export function FilePreview(): React.JSX.Element | null {
       </div>
 
       {/* Content */}
+      {storageError && <p role="alert" className="px-3 py-1 text-xs text-warning">{t('files.preview.recoveryError')}</p>}
       <div className="flex flex-1 flex-col overflow-auto">
         {isPdf ? (
           <Webview
@@ -775,10 +834,20 @@ export function FilePreview(): React.JSX.Element | null {
             className="flex-1"
             style={{ display: 'flex', width: '100%', height: '100%', border: 'none' }}
           />
-        ) : loading ? (
+        ) : loading || (copyKey && saving) ? (
           <div className="flex items-center justify-center py-8">
             <Loader2 size={20} className="animate-spin text-dim" />
           </div>
+        ) : copy ? (
+          <EditorRecoveryCompare remote={savedContent} recovered={copy.text} changed={copy.base !== base}
+            discard={() => { if (storeCopy(null)) setCopy(null) }}
+            useCopy={() => {
+              if (savedContent === null) return
+              if (base) storeCopy(copy.text === savedContent ? null : { text: copy.text, base })
+              setContent(copy.text)
+              setViewMode('source')
+              setCopy(null)
+            }} />
         ) : error ? (
           <div className="p-4 text-xs text-error">
             {error.kind === 'message'

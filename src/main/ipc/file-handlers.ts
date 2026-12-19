@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { IPC_CHANNELS, isRuntimeBusy } from '../../shared/ipc-contracts'
 import { readAttachment } from '../attachment-reader'
+import { attachmentStorage, settleAttachment, stageDroppedAttachment } from '../attachment-stage'
 import { isAuthorizedAttachmentPath } from '../path-authorization'
 import { assertTrustedSender, isString } from './validation'
 import type { IpcContext } from './context'
@@ -49,6 +50,24 @@ export function registerFileHandlers(ctx: IpcContext): void {
       throw new Error(t('errors.attachments.pathNotPermitted'))
     }
     return readAttachment(filePath)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.FILE_STAGE_DROPPED_ATTACHMENT, async (event, name: unknown, dataBase64: unknown) => {
+    assertTrustedSender(event)
+    if (!isString(name) || !isString(dataBase64)) throw new Error('name and dataBase64 must be strings')
+    return stageDroppedAttachment(name, dataBase64, undefined, true)
+  })
+  ipcMain.handle(IPC_CHANNELS.FILE_SETTLE_ATTACHMENT, (event, id: unknown, action: unknown) => {
+    assertTrustedSender(event)
+    return settleAttachment(id, action)
+  })
+  ipcMain.handle(IPC_CHANNELS.FILE_ATTACHMENT_STORAGE, (event) => {
+    assertTrustedSender(event)
+    return attachmentStorage()
+  })
+  ipcMain.handle(IPC_CHANNELS.FILE_CLEAN_ATTACHMENT_STORAGE, (event) => {
+    assertTrustedSender(event)
+    return attachmentStorage(true)
   })
 
   ipcMain.handle(IPC_CHANNELS.FILE_WRITE, async (event, filePath: unknown, content: unknown) => {

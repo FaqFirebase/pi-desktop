@@ -23,6 +23,7 @@ import { LineNumberedCode } from './line-numbered-code'
 import { MarkdownRenderer } from './markdown-renderer'
 import { ReadOnlyChatContext } from './read-only-chat-context'
 import { CopyButton } from './copy-button'
+import { useCopyFeedback } from '../hooks/use-copy-feedback'
 import { useContextMenu, buildMessageContextMenu, buildOpenPathMenuItems } from './context-menu'
 import { RelativeTime } from '../utils/relative-time'
 import { isImeComposing } from '../utils/ime-composing'
@@ -61,7 +62,7 @@ function MessageBubbleImpl({
   hideModelHeader?: boolean
 }): React.JSX.Element {
   const view = useContext(ReadOnlyChatContext)
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopyFeedback()
   const allThinkingExpanded = useAppStore((state) => state.allThinkingExpanded)
   const [showThinking, setShowThinking] = useState(allThinkingExpanded ?? message.initiallyShowThinking ?? false)
   // A collapse-or-expand-all command overrides this block's own toggle once, when it arrives.
@@ -73,11 +74,7 @@ function MessageBubbleImpl({
   const [isEditing, setIsEditing] = useState(false)
   const [editContent, setEditContent] = useState(message.content)
 
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(message.content)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
+  const handleCopy = () => copy(message.content)
 
   const handleEdit = () => {
     setEditContent(message.content)

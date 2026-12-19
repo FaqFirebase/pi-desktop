@@ -8,6 +8,7 @@ import { formatRelativeTime } from '../utils/format-relative-time'
 import { formatDecimal, formatPercent } from '../utils/format-number'
 import { useAppStore } from '../store'
 import { useEscapeToClose } from '../hooks'
+import { useCopyFeedback } from '../hooks/use-copy-feedback'
 import { DEFAULT_AGENT_ENGINE_LABEL, agentEngineLabel } from '../../../shared/agent-engine-label'
 import { invocationToken } from '../../../shared/pi-command'
 import type {
@@ -77,7 +78,7 @@ export function StatusPopover(): React.JSX.Element {
   const engineLabel = useAppStore((state) => agentEngineLabel(state.piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL)
   const piPid = useAppStore((state) => state.piPid)
   const piError = useAppStore((state) => state.piError)
-  const [errorCopied, setErrorCopied] = useState(false)
+  const { copied: errorCopied, copy } = useCopyFeedback()
   const sessionState = useAppStore((state) => state.sessionState)
   const sessionList = useAppStore((state) => state.sessionList)
   const sessionStats = useAppStore((state) => state.sessionStats)
@@ -214,11 +215,7 @@ export function StatusPopover(): React.JSX.Element {
                     <span className="text-[10px] uppercase tracking-wide text-error font-semibold">{t('status.row.error')}</span>
                     <button
                       type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(piError)
-                        setErrorCopied(true)
-                        setTimeout(() => setErrorCopied(false), 1500)
-                      }}
+                      onClick={() => copy(piError)}
                       className="text-[10px] text-error/80 hover:text-error"
                     >
                       {errorCopied ? t('status.errorCopied') : t('status.errorCopy')}

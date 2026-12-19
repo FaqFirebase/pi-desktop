@@ -34,6 +34,7 @@ test('Copied shows after the write resolves, then clears after the feedback time
 
 test('a failed write never shows Copied', async () => {
   const r = recorder()
+  assert.equal(await copyThenShowCopied(async () => false, (on) => r.shown.push(on), r.schedule), false)
   assert.equal(await copyThenShowCopied(() => Promise.reject(new Error('denied')), (on) => r.shown.push(on), r.schedule), false)
   assert.deepEqual(r.shown, [])
   assert.deepEqual(r.delays, [])

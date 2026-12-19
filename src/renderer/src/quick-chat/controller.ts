@@ -11,11 +11,13 @@ import { markUnansweredToolCallsRunning, settleRunningToolCall } from '../reatta
 import { placeStreamedDelta } from '../streamed-delta'
 import { animationFrames, createFrameBatch, type FrameBatch, type FrameScheduler } from '../frame-batch'
 import { thinkingLevels } from '../utils/thinking-levels'
+import { loadSessionDraft, saveSessionDraft, sshChatDraftKey } from '../utils/ssh-chat-draft'
 
 export interface QuickChatState {
   visible: boolean
   history: string[]
   draftVersion: number
+  recoveryFailed?: boolean
   notify: PiExtensionUiRequest | null
   context: QuickChatContext | null
   binding: QuickChatBinding | null
@@ -125,7 +127,8 @@ export class QuickChatController {
   // The first context picks main's project once; later the user's choice wins.
   private workspaceDefaulted = false
 
-  constructor(private readonly api: QuickChatApi, private readonly frames: FrameScheduler = animationFrames) {}
+  private recoveryKeys = new Map<string, string>()
+  constructor(private readonly api: QuickChatApi, private readonly frames: FrameScheduler = animationFrames, private readonly sshHost?: string) {}
   getState = (): QuickChatState => this.state
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -147,13 +150,37 @@ export class QuickChatController {
   }
   private patch(patch: Partial<QuickChatState>): void {
     if (this.disposed) return
+    const previous = this.state
     this.state = { ...this.state, ...patch }
+    if (this.sshHost && ('binding' in patch || 'context' in patch)) {
+      const binding = this.state.binding
+      const key = this.getScopeKey()
+      const ws = this.state.context?.workspaces.find((item) => item.id === binding?.runtime.workspaceId)
+      const durable = sshChatDraftKey(this.sshHost, ws, binding?.runtime.sessionPath)
+      if (durable && (previous.binding?.runtime.runtimeId !== binding?.runtime.runtimeId || this.recoveryKeys.get(key) !== durable)) {
+        const previousKey = this.recoveryKeys.get(key)
+        this.recoveryKeys.set(key, durable)
+        let failed = false
+        const onError = (): void => { failed = true }
+        const saved = loadSessionDraft(durable, onError)
+        // A runtime can acquire its first session path after typing or creating a task.
+        const pending = !previousKey ? this.drafts.get(key) : null
+        const draft = saved ?? { text: pending?.text ?? '', attachments: pending?.attachments ?? [] }
+        if (!saved && pending && !failed) saveSessionDraft(durable, draft, onError)
+        this.drafts.set(key, { ...this.drafts.get(key), ...draft, revision: pending?.revision ?? 0 })
+        this.state = { ...this.state, draft: draft.text, attachments: draft.attachments, recoveryFailed: failed, draftVersion: this.state.draftVersion + 1 }
+      } else if (!durable) this.state.recoveryFailed = false
+    }
     for (const listener of this.listeners) listener()
   }
   getScopeKey = (): string => this.state.mode === 'session' && this.state.binding
     ? bindingDraftKey(this.state.binding)
     : newDraftKey(this.state.workspaceId)
   readDraft = (): ComposerDraft => ({ text: this.state.draft, attachments: this.state.attachments })
+  private persistDraft(key: string, draft: ComposerDraft): void {
+    const durable = this.recoveryKeys.get(key)
+    if (durable) saveSessionDraft(durable, draft, () => this.patch({ recoveryFailed: true }))
+  }
   saveDraft(draft: ComposerDraft, scopeKey = this.getScopeKey()): void {
     if (scopeKey !== this.getScopeKey()) return
     const previous = this.drafts.get(scopeKey)
@@ -161,6 +188,7 @@ export class QuickChatController {
       ...(previous ?? { revision: 0 }), ...draft,
       revision: (previous?.revision ?? 0) + (previous?.text === draft.text ? 0 : 1),
     })
+    this.persistDraft(scopeKey, draft)
     this.patch({ draft: draft.text, attachments: draft.attachments })
   }
   recordPrompt(text: string): void {
@@ -254,7 +282,7 @@ export class QuickChatController {
     this.reloadRequested = false
     const draftKey = binding ? bindingDraftKey(binding) : newDraftKey(this.state.workspaceId)
     const draftEntry = this.drafts.get(draftKey)
-    const draft = binding || this.enteringNewDraft ? draftEntry?.text ?? '' : this.state.draft
+    const draft = binding || this.enteringNewDraft || this.sshHost ? draftEntry?.text ?? '' : this.state.draft
     const error = this.enteringNewDraft ? null
       : binding ? binding.runtime.error ?? this.sessionErrors.get(draftKey) ?? null
         : previous ? t('quickChat.targetUnavailable') : null
@@ -559,6 +587,7 @@ export class QuickChatController {
       const remaining = (current.attachments ?? []).filter((item) => !sent.attachments.includes(item))
       const next = { ...current, text: textUnchanged ? '' : current.text, attachments: remaining, revision: textUnchanged ? sent.revision + 1 : current.revision }
       this.drafts.set(textKey, next)
+      this.persistDraft(textKey, next)
       if (this.getScopeKey() === textKey) this.patch({ draft: next.text, attachments: remaining, draftVersion: this.state.draftVersion + 1 })
     }
     const sessionDraft = configApplied ? this.drafts.get(sentKey) : undefined
@@ -692,6 +721,7 @@ export class QuickChatController {
           ...retained,
         ]
         this.drafts.set(key, { ...current, text: prompt.text, attachments, revision: current.revision + 1 })
+        this.persistDraft(key, { text: prompt.text, attachments })
         if (this.getScopeKey() === key) this.patch({ draft: prompt.text, attachments, draftVersion: this.state.draftVersion + 1 })
       }
       this.patch({ error: refusal.reason || t('quickChat.sendRejected') })

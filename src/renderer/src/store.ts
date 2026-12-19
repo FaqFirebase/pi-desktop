@@ -140,10 +140,11 @@ export function sidePanelHidesPreview(panel: ChatSidePanel | null): boolean {
 
 // ─── Composer Draft ──────────────────────────────────────────────────────────
 
-// A staged attachment: either inlined as text or sent to Pi as an image block.
+// A staged attachment: inlined as text, sent to Pi as an image block, or referenced by disk path.
 export type ComposerAttachment =
   | { kind: 'text'; name: string; path: string; content: string }
   | { kind: 'image'; name: string; path: string; image: PromptImage }
+  | { kind: 'file'; name: string; path: string; stageId?: string }
 
 /** Unsent composer content for one workspace: its text and staged files. */
 export interface ComposerDraft {
@@ -636,11 +637,11 @@ interface AppActions {
   recordPrompt: (text: string) => void
 
   // Prompts
-  sendPrompt: (message: string, options?: { images?: PromptImage[]; attachments?: DisplayAttachment[] }) => Promise<void>
+  sendPrompt: (message: string, options?: { images?: PromptImage[]; attachments?: DisplayAttachment[] }, onRefused?: () => void) => Promise<boolean | void>
   sendSteer: (message: string) => Promise<void>
   sendFollowUp: (message: string) => Promise<void>
   /** Continue the previous turn without a new user message. */
-  continueTurn: () => Promise<void>
+  continueTurn: () => Promise<boolean | void>
   runCouncil: (request: string) => Promise<void>
   approveCouncilPlan: () => Promise<void>
   reviseCouncilPlan: (feedback: string) => Promise<void>
@@ -1035,7 +1036,7 @@ let agentRunStarts = 0
  * reports a turn's prompt after the turn's own agent_end: a late report for an
  * earlier prompt must not end a newer turn.
  */
-let latestPrompt: { generation: number; runsAtSend: number } | null = null
+let latestPrompt: { generation: number; runsAtSend: number; onResult?: (event: PiPromptResultEvent) => void } | null = null
 
 /** The chat text for a prompt the engine refused, which may come with no reason. */
 function refusalText(reason: string): string {
@@ -1195,25 +1196,36 @@ async function sendTurnCommand(
   set: ZustandSet,
   get: () => AppState & AppActions,
   send: () => Promise<unknown>,
-  outcomeEvent: boolean
-): Promise<void> {
+  outcomeEvent: boolean,
+  onRefused?: () => void,
+): Promise<boolean> {
   const gen = sessionLoadGeneration
   const workspaceId = get().activeWorkspace?.id
   // The answer belongs to the chat the command was sent from.
   const isCurrent = (): boolean => gen === sessionLoadGeneration && workspaceId === get().activeWorkspace?.id
   const runsAtSend = agentRunStarts
   // Set before the command goes out: OMP can report the outcome before its answer.
-  latestPrompt = { generation: gen, runsAtSend }
+  let refused = false
+  const early = new Set<string>()
+  let acknowledgedId: string | undefined = undefined
+  latestPrompt = { generation: gen, runsAtSend, onResult: onRefused && ((event) => {
+    if (!event.id || !promptResultRefusal(event)) return
+    if (!acknowledgedId) early.add(event.id)
+    else if (event.id === acknowledgedId && !refused) { refused = true; onRefused() }
+  }) }
   const response = await send()
-  if (!isCurrent()) return
+  acknowledgedId = (response as { id?: string } | null)?.id
+  refused = !!acknowledgedId && early.has(acknowledgedId)
   // None of these answers starts a turn, so no agent_end will end the stream.
   const refusal = promptRefusal(response)
+  if (!isCurrent()) return !refusal && !refused
   if (refusal) endTurnWithoutAgent(set, get, refusal.reason)
   // OMP answers a local slash command (`/context`) in the response itself.
   else if (promptRanWithoutAgent(response)) endTurnWithoutAgent(set, get)
   else if (agentRunStarts === runsAtSend && !outcomeEvent) {
     await endTurnUnlessRunning(set, get, isCurrent, runsAtSend)
   }
+  return !refusal && !refused
 }
 
 // Keeps the refusal line's React key stable across history loads.
@@ -1921,13 +1933,13 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
 
   // ─── Prompts ──────────────────────────────────────────────────────────
 
-  sendPrompt: async (message, options) => {
+  sendPrompt: async (message, options, onRefused) => {
     const trimmed = message.trim().toLowerCase()
     if (trimmed === '/workflow' || trimmed === '/workflows') {
       // Route through the action so a session-scoped filter can never leak
       // into the global view opened from chat.
       get().setWorkflowPanelOpen(true)
-      return
+      return true
     }
     if (trimmed.startsWith('/workflows run ')) get().setWorkflowPanelOpen(true)
 
@@ -1937,10 +1949,9 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     }
 
     if (!options?.images?.length && isContinueShortcut(message)) {
-      await get().continueTurn()
-      return
+      return get().continueTurn()
     }
-    if (get().piStatus !== 'running' && !(await startStoppedRuntime(get))) return
+    if (get().piStatus !== 'running' && !(await startStoppedRuntime(get))) return false
     releaseInterruptedSendQueue(set, get().activeSessionRuntimeId)
 
     const { sessionState, settings } = get()
@@ -1973,14 +1984,14 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       if (isStreaming) {
         // Queue as steering during streaming, carrying any image attachments.
         recordLocalEcho(message, get().commands)
-        await window.piDesktop.commands.steer(message, options?.images)
+        return !promptRefusal(await window.piDesktop.commands.steer(message, options?.images))
       } else {
         const prompt = settings?.permissionMode === 'plan-readonly'
           ? buildPlanningPrompt(message)
           : message
         // The echo is matched after parsing, which drops the plan-mode wrapper.
         recordLocalEcho(stripInjectedPreamble(prompt), get().commands)
-        await sendTurnCommand(set, get, () => window.piDesktop.commands.prompt(prompt, options), reportsPromptOutcome(get().piEngine))
+        return await sendTurnCommand(set, get, () => window.piDesktop.commands.prompt(prompt, options), reportsPromptOutcome(get().piEngine), onRefused)
       }
     } catch (err) {
       get().addMessage({
@@ -1990,6 +2001,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         timestamp: Date.now(),
       })
       if (!isStreaming) set({ isStreaming: false })
+      return false
     }
   },
 
@@ -2025,7 +2037,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   },
 
   continueTurn: async () => {
-    if (get().piStatus !== 'running' && !(await startStoppedRuntime(get))) return
+    if (get().piStatus !== 'running' && !(await startStoppedRuntime(get))) return false
     const { isStreaming, activeSessionRuntimeId } = get()
     if (isStreaming) {
       // Continuing a running turn stops it first, as the Stop button does: its
@@ -2037,7 +2049,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     }
     try {
       // OMP sends no prompt_result for resume, and Pi none at all.
-      await sendTurnCommand(set, get, () => window.piDesktop.commands.continueTurn(), false)
+      return await sendTurnCommand(set, get, () => window.piDesktop.commands.continueTurn(), false)
     } catch (err) {
       get().addMessage({
         id: generateId(),
@@ -2046,6 +2058,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         timestamp: Date.now(),
       })
       if (!isStreaming) set({ isStreaming: false })
+      return false
     }
   },
 
@@ -3406,6 +3419,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         // Before any turn started for it, the prompt ran none: a refusal after
         // admission (its error reaches no message_end), a finished command, or a stop.
         if (latestPrompt?.generation === sessionLoadGeneration && latestPrompt.runsAtSend === agentRunStarts) {
+          latestPrompt.onResult?.(event as PiPromptResultEvent)
           endTurnWithoutAgent(set, get, promptResultRefusal(event as PiPromptResultEvent)?.reason)
         }
         break

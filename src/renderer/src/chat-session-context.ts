@@ -5,6 +5,7 @@ import type { ComposerAttachment, ComposerDraft } from './store'
 import type { ContextMentionKind } from './utils/context-mentions'
 import type { QueuedPrompt, SendQueueHold } from './send-queue'
 import type { AttachmentBatch } from './utils/attachment-batch'
+import type { AttachmentStorage, StagedAttachmentResult } from '../../shared/ipc-contracts'
 
 export interface ChatModelBindings {
   scopeKey: string
@@ -55,6 +56,7 @@ export interface ChatComposerBindings {
   saveDraft(draft: ComposerDraft): void
   /** Host-side draft replacement: send acknowledgement or rejection recovery. */
   draftVersion?: number
+  recoveryFailed?: boolean
   history: readonly string[]
   historyBlocked?: boolean
   recordPrompt(text: string): void
@@ -66,6 +68,10 @@ export interface ChatComposerBindings {
   searchFiles(query: string): Promise<FileSearchResult[]>
   readContextMention?(kind: ContextMentionKind): Promise<string>
   pickAttachments(): Promise<AttachmentBatch>
+  stageDroppedAttachment?(name: string, dataBase64: string): Promise<StagedAttachmentResult>
+  settleAttachment?(id: string, action: 'keep' | 'discard'): Promise<void>
+  attachmentStorage?(): Promise<AttachmentStorage>
+  cleanAttachmentStorage?(): Promise<AttachmentStorage>
   getPathForFile?(file: File): string
   commands: PiCommand[]
   guiCommands: Array<GuiCommand & { run(): void }>

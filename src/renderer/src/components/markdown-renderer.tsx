@@ -11,6 +11,7 @@ import {
   buildOpenPathMenuItems,
 } from './context-menu'
 import { CopyButton } from './copy-button'
+import { copyText } from '../utils/copy-text'
 import { LineNumberedCode } from './line-numbered-code'
 import { splitReadTruncationNote } from '../message-grouping'
 import {
@@ -194,7 +195,7 @@ export function MarkdownRenderer({ content, fallbackDirection }: MarkdownRendere
         <code
           dir="ltr"
           onClick={() => {
-            if (inlineText) navigator.clipboard.writeText(inlineText)
+            if (inlineText) void copyText(inlineText)
           }}
           onContextMenu={(e) => {
             if (!inlineText || view) return

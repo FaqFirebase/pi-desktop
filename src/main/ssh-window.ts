@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { createHash } from 'node:crypto'
 import {
   SSH_ALIASES, SSH_ARGUMENT, SSH_CONNECT, SSH_DISCONNECTED, SSH_INSPECT, SSH_INSTALL,
@@ -12,6 +12,7 @@ import { assertTrustedSender } from './ipc/validation'
 import { SSH_BUSY_ERROR, SshClient } from './ssh-client'
 import { remoteCalls, SSH_FOCUS } from './ssh-wire'
 import { watchWindowZoomKeys } from './window-zoom'
+import { registerSshClipboard } from './ssh-clipboard'
 
 export function registerSshWindows(getMain: () => BrowserWindow | null, preload: string, renderer: string): void {
   function localWindow(event: IpcMainInvokeEvent): BrowserWindow {
@@ -117,6 +118,7 @@ async function openRemoteWindow(target: SshTarget, preload: string, renderer: st
   contents.ipc.on(IPC_CHANNELS.UI_EDITOR_DIRTY_SET, (event, dirty, file) => {
     if (event.senderFrame === contents.mainFrame) guard.setDirty(dirty === true, typeof file === 'string' ? file : null)
   })
+  registerSshClipboard(contents, () => win.isFocused(), text => clipboard.writeText(text))
 
   // WebContents-scoped handlers win over ipcMain. The local sender guard deliberately
   // excludes this window: a missing remote method can never execute on the desktop.

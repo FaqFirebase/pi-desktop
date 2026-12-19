@@ -52,3 +52,15 @@ test('a batch that goes stale mid-read is discarded, not attached elsewhere', as
   assert.equal(batch, null)
   assert.equal(secondFileRead, false, 'no further files are read once the batch is stale')
 })
+
+test('a staged file attachment overrides the placeholder drop path', async () => {
+  const source: AttachmentSource = {
+    label: 'sheet.xlsx',
+    path: 'drop://sheet.xlsx-10-1',
+    read: async () => ({ kind: 'file', name: 'sheet.xlsx', path: '/remote/staged/sheet.xlsx' }),
+  }
+  const batch = await readAttachmentBatch([source], () => true)
+  assert.deepEqual(batch?.attachments, [
+    { kind: 'file', name: 'sheet.xlsx', path: '/remote/staged/sheet.xlsx' },
+  ])
+})
