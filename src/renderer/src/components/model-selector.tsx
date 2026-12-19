@@ -325,7 +325,7 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
               title={selectedProvider ? `${selectedProvider}/${selectedId}` : selectedId}
             >
               <Check size={14} aria-hidden="true" className="shrink-0 text-primary" />
-              <span className="text-secondary">{t('models.selector.current')}</span>
+              <span className="sr-only">{t('models.selector.current')}</span>
               <span className="min-w-0 flex-1 truncate font-medium text-primary">
                 {pending?.name ?? currentModel?.name ?? selectedId}
               </span>
