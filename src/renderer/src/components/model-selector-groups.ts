@@ -8,7 +8,10 @@ interface ModelOption {
   showId: boolean
 }
 
+export type ModelFilter = 'all' | 'pinned' | { provider: string }
+
 interface ModelCatalog {
+  providers: string[]
   ordered: ModelInfo[]
   options: Map<ModelInfo, ModelOption>
 }
@@ -39,18 +42,24 @@ export function modelCatalog(models: ModelInfo[], recency: ModelRecency): ModelC
     names.set(nameKey, option)
     options.set(model, option)
   }
-  return { ordered: sortModelsByRecency(models, recency), options }
+  const ordered = sortModelsByRecency(models, recency)
+  const providers = new Set<string>()
+  for (const model of ordered) providers.add(model.provider)
+  return { ordered, providers: [...providers], options }
 }
 
 /** Render and navigate the same rows. A favorite moves to the top instead of appearing twice. */
 export function modelGroups(
   catalog: ModelCatalog, query: string,
   favorites: ReadonlySet<string>, collapsed: ReadonlySet<string>,
+  filter: ModelFilter,
 ): { groups: ModelGroup[]; visible: ModelOption[] } {
   const sections = new Map<string | null, ModelOption[]>([[null, []]])
   for (const model of filterModels(catalog.ordered, query)) {
+    if (typeof filter === 'object' && model.provider !== filter.provider) continue
     const option = catalog.options.get(model)!
     const provider = favorites.has(option.key) ? null : model.provider
+    if (filter === 'pinned' && provider !== null) continue
     const section = sections.get(provider)
     if (section) section.push(option)
     else sections.set(provider, [option])

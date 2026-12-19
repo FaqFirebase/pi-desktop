@@ -1103,6 +1103,8 @@
       "unreadable": "Не вдалося прочитати {{file}}: {{detail}}"
     },
     "selector": {
+      "allProviders": "Усі провайдери",
+      "clearSearch": "Очистити пошук",
       "current": "Поточна",
       "currentModelTitle": "{{model}}\n{{hint}}",
       "loadFailed": "Не вдалося завантажити моделі",

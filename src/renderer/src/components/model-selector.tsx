@@ -8,17 +8,15 @@ import { normalizeModelSearchText } from '../utils/model-search'
 import { readModelRecency, recordModelUse } from '../utils/model-recency'
 import { thinkingLevels, stepThinkingLevel } from '../utils/thinking-levels'
 import { clsx } from 'clsx'
-import { ArrowLeft, ArrowRight, Cpu, ChevronUp, ChevronRight, Check, Loader2, Search, Star } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Cpu, ChevronUp, ChevronRight, Check, Loader2, Search, Star, LayoutGrid, Image, SlidersHorizontal, X } from 'lucide-react'
 import { isImeComposing } from '../utils/ime-composing'
-import { roomAboveAndLeft } from '../utils/popup-fit'
-import { modelCatalog, modelGroups } from './model-selector-groups'
+import { modelCatalog, modelGroups, type ModelFilter } from './model-selector-groups'
 import { MODEL_COLLAPSED_PROVIDERS_STORAGE_KEY, MODEL_FAVORITES_STORAGE_KEY, toggled, usePickerPreference } from './model-selector-preferences'
 import { ProviderMark } from './model-selector-provider'
 
 const NO_COLLAPSED_PROVIDERS: ReadonlySet<string> = new Set()
-// Tallest the picker popup gets when there is room for it.
-const POPUP_MAX_HEIGHT = '65vh'
 const FOCUS_RING = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus'
+const RAIL_BUTTON = `flex size-8 shrink-0 items-center justify-center rounded-lg text-secondary hover:bg-surface-hover aria-pressed:bg-accent-bg aria-pressed:text-accent aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-accent ${FOCUS_RING}`
 
 interface ModelSelectorProps {
   className?: string
@@ -32,7 +30,7 @@ export function ModelSelector(props: ModelSelectorProps): React.JSX.Element {
 }
 
 function SessionModelSelector({ className, compact = false }: ModelSelectorProps): React.JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { models: binding, engine, settings, composer } = useChatSession()
   const { open: isOpen, setOpen: setIsOpen } = binding
   const listModels = binding.list
@@ -43,6 +41,9 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
   const [models, setModels] = useState<ModelInfo[]>([])
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<ModelFilter>('all')
+  const [reload, setReload] = useState(0)
+  const panelRef = useRef<HTMLDivElement>(null)
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null)
   const [favorites, toggleFavorite] = usePickerPreference(MODEL_FAVORITES_STORAGE_KEY)
   const [collapsed, toggleCollapsed] = usePickerPreference(MODEL_COLLAPSED_PROVIDERS_STORAGE_KEY)
@@ -96,6 +97,8 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
     setQuery('')
     setHighlightedKey(null)
     setSearchCollapsed(NO_COLLAPSED_PROVIDERS)
+    setFilter('all')
+    setActionError(null)
     setModels([])
     setLoading(true)
     setLoadError(false)
@@ -111,21 +114,39 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
     })
     // Never populate a different session's picker with an old RPC result.
     return () => { cancelled = true }
-  }, [isOpen, binding.scopeKey, listModels])
+  }, [isOpen, binding.scopeKey, listModels, reload])
 
-  // The popup opens up and to the left of the button. In a narrow chat column,
-  // or above the centred Home composer, part of it would be cut off, so cap
-  // its size to the room that is there.
-  const popupRef = useRef<HTMLDivElement>(null)
-  const [popupRoom, setPopupRoom] = useState<{ width: number; height: number } | null>(null)
+  // The top layer escapes composer clipping. Keep the picker inside its own split,
+  // even when the trigger is near the left edge or the composer is centered.
   useLayoutEffect(() => {
-    if (!isOpen) return
-    const fit = (): void => {
-      if (popupRef.current) setPopupRoom(roomAboveAndLeft(popupRef.current))
+    const panel = panelRef.current
+    const anchor = ref.current
+    if (!isOpen || !panel || !anchor) return
+    const column = anchor.closest('[data-split-column]')
+    const position = (): void => {
+      const rect = anchor.getBoundingClientRect()
+      const bounds = column?.getBoundingClientRect()
+      const left = Math.max(0, bounds?.left ?? 0) + 8
+      const right = Math.min(window.innerWidth, bounds?.right ?? window.innerWidth) - 8
+      const above = rect.top >= window.innerHeight - rect.bottom
+      const room = above ? rect.top : window.innerHeight - rect.bottom
+      panel.style.width = `${Math.min(440, Math.max(0, right - left))}px`
+      panel.style.left = `${Math.max(left, Math.min(right, rect.right) - 440)}px`
+      panel.style.maxHeight = `${Math.min(480, room - 16)}px`
+      panel.style.top = above ? 'auto' : `${rect.bottom + 8}px`
+      panel.style.bottom = above ? `${window.innerHeight - rect.top + 8}px` : 'auto'
     }
-    fit()
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
+    position()
+    panel.showPopover()
+    const observer = new ResizeObserver(position)
+    observer.observe(column ?? document.documentElement)
+    observer.observe(anchor)
+    window.addEventListener('resize', position)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', position)
+      if (panel.matches(':popover-open')) panel.hidePopover()
+    }
   }, [isOpen])
 
   useEffect(() => {
@@ -147,14 +168,22 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
 
   const catalog = useMemo(() => modelCatalog(models, recency), [models, recency])
   // A new search reveals every hit without changing which providers the user folded.
-  const searching = !!normalizeModelSearchText(query)
+  const searching = filter !== 'all' || !!normalizeModelSearchText(query)
   const folds = searching ? searchCollapsed : collapsed
   const { groups, visible } = useMemo(
-    () => modelGroups(catalog, query, favorites, folds),
-    [catalog, query, favorites, folds],
+    () => modelGroups(catalog, query, favorites, folds, filter),
+    [catalog, query, favorites, folds, filter],
   )
-  const highlighted = highlightedKey === null ? 0 : Math.max(0, visible.findIndex((row) => row.key === highlightedKey))
+  // Opening the picker and confirming without navigating must not switch to
+  // an unrelated provider's first model. A search still starts at its first hit.
+  const highlighted = useMemo(() => {
+    if (highlightedKey !== null) return Math.max(0, visible.findIndex((row) => row.key === highlightedKey))
+    if (searching || !selectedId) return 0
+    return Math.max(0, visible.findIndex(({ model }) => model.id === selectedId && model.provider === selectedProvider))
+  }, [highlightedKey, visible, searching, selectedId, selectedProvider])
   const highlightedModel = visible[highlighted]?.model
+  const contextSize = useMemo(() => highlightedModel?.contextWindow > 0
+    ? highlightedModel.contextWindow.toLocaleString(i18n.language) : null, [highlightedModel, i18n.language])
 
   useEffect(() => {
     const list = listRef.current
@@ -174,7 +203,19 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
     model && effortDraft?.model.id === model.id && effortDraft.model.provider === model.provider
       ? effortDraft.level
       : undefined
-  const displayedEffort = draftFor(highlightedModel) ?? currentEffort
+  const levels = useMemo(() => highlightedModel ? thinkingLevels(highlightedModel) : [], [highlightedModel])
+  const displayedEffort = draftFor(highlightedModel) ?? (levels.includes(currentEffort) ? currentEffort : levels[0])
+  const stepEffort = (step: -1 | 1): void => {
+    if (!highlightedModel || levels.length < 2 || selecting || binding.locked) return
+    setEffortDraft({ model: highlightedModel, level: stepThinkingLevel(levels, displayedEffort, step) })
+    searchRef.current?.focus({ preventScroll: true })
+  }
+  const changeFilter = (next: ModelFilter): void => {
+    setFilter(next)
+    setHighlightedKey(null)
+    setSearchCollapsed(NO_COLLAPSED_PROVIDERS)
+    searchRef.current?.focus({ preventScroll: true })
+  }
 
   const handleSelect = async (model: ModelInfo): Promise<void> => {
     if (binding.locked || selectionPending.current) return
@@ -218,11 +259,7 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
       e.preventDefault()
       e.stopPropagation()
-      if (loading || selecting || binding.locked || !highlightedModel) return
-      const next = stepThinkingLevel(
-        thinkingLevels(highlightedModel), displayedEffort, e.key === 'ArrowRight' ? 1 : -1,
-      )
-      setEffortDraft({ model: highlightedModel, level: next })
+      stepEffort(e.key === 'ArrowRight' ? 1 : -1)
     } else if (e.key === 'Enter') {
       e.preventDefault()
       if (highlightedModel && !loading && !binding.locked && !selecting) void handleSelect(highlightedModel)
@@ -257,7 +294,7 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
         aria-label={t('models.selector.selectModel')}
         aria-expanded={isOpen}
       >
-        <Cpu size={10} className="shrink-0" />
+        {selectedProvider ? <ProviderMark provider={selectedProvider} /> : <Cpu size={12} className="shrink-0" />}
         <span className="min-w-0 truncate">{fallbackLabel}</span>
         <ChevronUp
           size={10}
@@ -267,18 +304,20 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
 
       {isOpen && (
         <div
-          ref={popupRef}
+          ref={panelRef}
+          popover="manual"
+          role="dialog"
+          aria-label={t('models.selector.selectModel')}
           onKeyDown={handlePickerKeyDown}
-          style={popupRoom === null ? undefined : { maxWidth: popupRoom.width, maxHeight: `min(${POPUP_MAX_HEIGHT}, ${popupRoom.height}px)` }}
-          className="absolute bottom-full right-0 z-50 mb-2 flex w-[min(22rem,70vw)] flex-col overflow-hidden rounded-xl border border-border-strong bg-surface shadow-xl shadow-black/40 animate-fade-in motion-reduce:animate-none!"
+          className="fixed inset-auto m-0 flex flex-col overflow-hidden rounded-xl border border-border-strong bg-surface p-0 text-primary shadow-xl shadow-black/20"
         >
           {selectedId && (
             <div
               className="flex items-center gap-2 bg-card px-3 py-2 text-xs"
               title={selectedProvider ? `${selectedProvider}/${selectedId}` : selectedId}
             >
-              <Check size={14} aria-hidden="true" className="shrink-0 text-primary" />
-              <span className="sr-only">{t('models.selector.current')}</span>
+              <Check size={14} aria-hidden="true" className="shrink-0 text-accent" />
+              <span className="text-secondary">{t('models.selector.current')}</span>
               <span className="min-w-0 flex-1 truncate font-medium text-primary">
                 {pending?.name ?? currentModel?.name ?? selectedId}
               </span>
@@ -286,13 +325,13 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
             </div>
           )}
 
-          <label className="flex items-center gap-2 border-b border-border px-3 py-2">
+          <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 focus-within:border-accent">
             <Search size={15} aria-hidden="true" className="shrink-0 text-secondary" />
-            <span className="sr-only">{t('models.selector.searchPlaceholder')}</span>
             <input
               ref={searchRef}
               type="text"
               aria-controls={listId}
+              aria-label={t('models.selector.searchPlaceholder')}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value)
@@ -300,20 +339,38 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
                 setSearchCollapsed(NO_COLLAPSED_PROVIDERS)
               }}
               placeholder={t('models.selector.searchPlaceholder')}
-              className="min-w-0 flex-1 rounded-sm bg-transparent text-sm text-primary placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              className="h-6 min-w-0 flex-1 rounded-sm bg-transparent text-sm text-primary placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             />
-          </label>
-          {highlightedModel && (
-            <div className="order-last flex items-center gap-1 border-t border-border bg-card px-3 py-2 text-xs text-secondary" aria-live="polite">
-              <span className="sr-only">{`${highlightedModel.provider}/${highlightedModel.id}`}</span>
-              <span className="min-w-0 flex-1 truncate">
-                {t('thinking.effortWithLevel', { level: displayedEffort })}
-              </span>
-              <ArrowLeft size={12} aria-hidden="true" />
-              <ArrowRight size={12} aria-hidden="true" />
-            </div>
-          )}
-          <div id={listId} ref={listRef} className="min-h-0 max-h-80 overflow-y-auto overscroll-contain p-1">
+            {query && (
+              <button type="button" aria-label={t('models.selector.clearSearch')} className={clsx('rounded p-1 text-muted hover:bg-surface-hover hover:text-primary', FOCUS_RING)}
+                onClick={() => { setQuery(''); changeFilter(filter) }}>
+                <X size={15} aria-hidden />
+              </button>
+            )}
+          </div>
+          <div className="flex min-h-0">
+            {(catalog.providers.length > 1 || favorites.size > 0 || filter === 'pinned') && (
+              <div className="flex w-11 shrink-0 flex-col items-center gap-1 overflow-y-auto overscroll-contain border-r border-border bg-card py-1.5">
+                <button type="button" title={t('models.selector.allProviders')} aria-label={t('models.selector.allProviders')}
+                  aria-pressed={filter === 'all'} onClick={() => changeFilter('all')} className={RAIL_BUTTON}>
+                  <LayoutGrid size={16} aria-hidden />
+                </button>
+                {(favorites.size > 0 || filter === 'pinned') && (
+                  <button type="button" title={t('sessions.pinnedBadge')} aria-label={t('sessions.pinnedBadge')}
+                    aria-pressed={filter === 'pinned'} onClick={() => changeFilter('pinned')} className={RAIL_BUTTON}>
+                    <Star size={16} fill="currentColor" aria-hidden />
+                  </button>
+                )}
+                {catalog.providers.map((provider) => (
+                  <button key={provider} type="button" title={provider} aria-label={provider}
+                    aria-pressed={typeof filter === 'object' && filter.provider === provider}
+                    onClick={() => changeFilter({ provider })} className={RAIL_BUTTON}>
+                    <ProviderMark provider={provider} />
+                  </button>
+                ))}
+              </div>
+            )}
+          <div id={listId} ref={listRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-1">
             {actionError && (
               <div role="alert" className="px-3 py-2 text-xs text-error">{t('store.messages.error', { detail: actionError })}</div>
             )}
@@ -324,7 +381,10 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
               </div>
             )}
             {loadError && (
-              <div className="px-3 py-2 text-xs text-error">{t('models.selector.loadFailed')}</div>
+              <div role="alert" className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-error">
+                {t('models.selector.loadFailed')}
+                <button type="button" className={clsx('rounded px-2 py-1 text-accent hover:bg-surface-hover', FOCUS_RING)} onClick={() => setReload((value) => value + 1)}>{t('common.retry')}</button>
+              </div>
             )}
             {!loading && !loadError && groups.length === 0 && (
               <div role="status" className="px-3 py-2 text-xs text-secondary">{t('models.selector.noModelsMatch')}</div>
@@ -365,11 +425,10 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
                   return (
                     <div
                       key={key}
-                      onMouseMove={() => setHighlightedKey(key)}
                       onFocus={() => setHighlightedKey(key)}
                       className={clsx(
                         'flex items-center rounded-lg pe-0.5',
-                        index === highlighted ? 'bg-accent-bg' : selected && 'bg-card',
+                        index === highlighted ? 'bg-accent-bg' : selected ? 'bg-card' : 'hover:bg-surface-hover',
                       )}
                     >
                       <button
@@ -412,12 +471,58 @@ function SessionModelSelector({ className, compact = false }: ModelSelectorProps
                       >
                         <Star size={15} aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
                       </button>
+                      <button
+                        type="button"
+                        aria-label={`${t('thinking.effort')}: ${label}`}
+                        aria-pressed={index === highlighted}
+                        title={t('thinking.effort')}
+                        className={clsx('flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-surface-hover', index === highlighted ? 'text-accent-fg' : 'text-muted', FOCUS_RING)}
+                        onClick={() => {
+                          setHighlightedKey(key)
+                          searchRef.current?.focus({ preventScroll: true })
+                        }}
+                      >
+                        <SlidersHorizontal size={14} aria-hidden />
+                      </button>
                     </div>
                   )
                 })}
               </div>
             ))}
           </div>
+          </div>
+          {highlightedModel && (
+            <div className="shrink-0 border-t border-border bg-card px-3 py-2 text-xs">
+              <div className="flex items-center gap-2 text-secondary" aria-live="polite">
+                <span className="min-w-0 flex-1 truncate" title={`${highlightedModel.provider}/${highlightedModel.id}`}>
+                  {highlightedModel.provider} · {highlightedModel.name}
+                </span>
+                {highlightedModel.input?.includes('image') && <Image size={14} aria-label={t('customModels.visionLabel')} />}
+                {contextSize && <span className="shrink-0 tabular-nums">{t('customModels.contextWindowLabel')} {contextSize}</span>}
+              </div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate">{t('thinking.effort')}</span>
+                <div className="flex items-center rounded-lg border border-border bg-surface">
+                  {([-1, 1] as const).map((step) => {
+                    const next = stepThinkingLevel(levels, displayedEffort, step)
+                    const Arrow = step === -1 ? ArrowLeft : ArrowRight
+                    return (
+                      <button key={step} type="button" aria-label={t('thinking.effortWithLevel', { level: next })}
+                        disabled={next === displayedEffort || binding.locked || selecting}
+                        className={clsx('rounded-md p-1.5 hover:bg-surface-hover disabled:opacity-40', step === 1 && 'order-last', FOCUS_RING)}
+                        onClick={() => stepEffort(step)}><Arrow size={13} aria-hidden /></button>
+                    )
+                  })}
+                  <span className="min-w-12 text-center font-medium" aria-live="polite">{displayedEffort}</span>
+                </div>
+                <button type="button" disabled={binding.locked || selecting} onClick={() => void handleSelect(highlightedModel)}
+                  className={clsx('flex h-7 shrink-0 items-center gap-1 rounded-lg bg-accent px-2 text-white hover:bg-accent-hover disabled:opacity-50', FOCUS_RING)}>
+                  {selecting ? <Loader2 size={13} className="motion-safe:animate-spin" /> : <Check size={13} aria-hidden />}
+                  {t('common.confirm')}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

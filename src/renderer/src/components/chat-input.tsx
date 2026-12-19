@@ -643,6 +643,12 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     const frame = requestAnimationFrame(() => {
       const textarea = textareaRef.current
       if (!textarea) return
+      // A sibling's picker may already have focus before this composer mounts,
+      // so the focusin listener below would never see the user's choice.
+      if (document.activeElement?.closest(':popover-open')) {
+        clearFocusRequest()
+        return
+      }
       textarea.focus()
       if (document.activeElement === textarea) {
         clearFocusRequest()
