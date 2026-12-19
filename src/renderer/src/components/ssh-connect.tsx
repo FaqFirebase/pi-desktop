@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
-import { ArrowLeft, Check, Folder, History, Loader2, Pin, PinOff, Server, X } from 'lucide-react'
+import { ArrowLeft, Check, Folder, History, Loader2, Pin, PinOff, RefreshCw, Server, X } from 'lucide-react'
 import { isSshHost, isSshTarget, normalizeSshHost, shownSshHosts, type SshInspection, type SshProblem, type SshTarget } from '../../../shared/ssh'
 import { useAppStore } from '../store'
 
@@ -297,6 +297,8 @@ function RemoteFolders({ host, path, choose }: {
 export function SshSession(): React.JSX.Element {
   const { t } = useTranslation()
   const [disconnected, setDisconnected] = useState(false)
+  const [reconnecting, setReconnecting] = useState(false)
+  const [problem, setProblem] = useState<SshProblem | null>(null)
   const [title, setTitle] = useState('')
   const [path, setPath] = useState('')
   const [directory, setDirectory] = useState(false)
@@ -314,11 +316,42 @@ export function SshSession(): React.JSX.Element {
       dialog.current.showModal()
       return request.promise
     })
-    return window.piDesktop.ssh.onDisconnect(() => setDisconnected(true))
+    return window.piDesktop.ssh.onDisconnect(() => {
+      setDisconnected(true)
+      setProblem(null)
+      setReconnecting(false)
+    })
   }, [t])
+  // Only from this button: a dropped link never reconnects on its own, and a
+  // failed prompt or command is never resent — the reload re-reads server state.
+  const reconnect = async (): Promise<void> => {
+    if (reconnecting) return
+    setReconnecting(true)
+    setProblem(null)
+    try {
+      const result = await window.piDesktop.ssh.reconnect()
+      if (result === 'cancelled') return
+      if (result) setProblem(result)
+      else setDisconnected(false)
+    } catch { setProblem('failed') } finally { setReconnecting(false) }
+  }
   return (
     <>
-      {disconnected && <div role="alert" className="fixed inset-x-0 top-0 z-50 bg-error-bg p-2 text-center text-sm text-error">{t('ssh.disconnected')}</div>}
+      {disconnected && (
+        <div role="alert" className="fixed inset-x-0 top-0 z-50 flex flex-col items-center gap-2 bg-error-bg p-2 text-center text-sm text-error">
+          <p>{t('ssh.disconnected')}</p>
+          <button
+            type="button"
+            disabled={reconnecting}
+            onClick={() => void reconnect()}
+            className="inline-flex items-center gap-2 rounded-md bg-accent-bg px-3 py-1.5 font-medium text-accent-fg disabled:opacity-50"
+          >
+            {reconnecting ? <Loader2 size={14} className="shrink-0 animate-spin" /> : <RefreshCw size={14} className="shrink-0" />}
+            {reconnecting ? t('common.loading') : t('ssh.reconnect')}
+          </button>
+          {problem && <p className="text-xs">{t(problemKeys[problem])}</p>}
+        </div>
+      )}
       <dialog className={panel} ref={dialog} onClose={() => {
         pending.current?.(dialog.current?.returnValue === 'pick' ? path : null)
         pending.current = null

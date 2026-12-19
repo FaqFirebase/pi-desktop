@@ -6,5 +6,5 @@ test('SSH project picker lists unique remote paths and leaves attachments separa
   const run = await runChromiumProbe(new URL('./ssh-connect.test-fixture.tsx', import.meta.url), 'SshPickerProbe')
   assert.equal(run.error, undefined, `${run.error?.message}\n${run.stderr}`)
   assert.equal(run.status, 0, run.stderr)
-  assert.equal(run.results.length, 1, run.stderr)
+  assert.equal(run.results.length, 2, run.stderr)
 })
