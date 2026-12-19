@@ -21,7 +21,7 @@ export interface SshLink {
 export interface SshReconnectDeps<L extends SshLink> {
   /** A fresh link to the same pinned host. The renderer never chooses the host. */
   makeClient(): L
-  allowReload(): boolean
+  allowReload(): Promise<boolean>
   problem(error: unknown): SshProblem
   /** Point the renderer at the new link (reload its page). Runs inside the single flight. */
   activate(): Promise<void>
@@ -88,10 +88,11 @@ export class SshReconnectSession<L extends SshLink> {
       await candidate.start()
       if (this.connecting !== candidate) return 'failed'
       // Check at handover, not before the SSH handshake: edits can arrive while waiting.
-      if (!this.deps.allowReload()) {
+      if (!(await this.deps.allowReload())) {
         candidate.close()
         return 'cancelled'
       }
+      if (this.connecting !== candidate) return 'failed'
     } catch (error) {
       candidate?.close()
       return this.deps.problem(error)

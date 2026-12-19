@@ -107,16 +107,15 @@ async function openRemoteWindow(target: SshTarget, preload: string, renderer: st
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   hardenSession(contents.session)
   const guard = createEditorGuard()
-  function allowTeardown(): boolean {
-    if (!guard.needsPrompt()) return true
-    const answer = dialog.showMessageBoxSync(win, {
+  function discardPrompt(): Electron.MessageBoxOptions {
+    return {
       type: 'warning', title: t('editorGuard.title'), message: guard.promptMessage(),
       buttons: [t('editorGuard.discardButton'), t('editorGuard.keepEditing')], defaultId: 1, cancelId: 1,
-    })
-    return answer === 0
+    }
   }
   win.on('close', event => {
-    if (!allowTeardown()) event.preventDefault()
+    if (!guard.needsPrompt()) return
+    if (dialog.showMessageBoxSync(win, discardPrompt()) !== 0) event.preventDefault()
     else guard.confirmDiscard()
   })
   contents.ipc.on(IPC_CHANNELS.UI_EDITOR_DIRTY_SET, (event, dirty, file) => {
@@ -138,7 +137,13 @@ async function openRemoteWindow(target: SshTarget, preload: string, renderer: st
   const session: SshReconnectSession<SshClient> = new SshReconnectSession(spawnClient(), {
     makeClient: spawnClient,
     problem: sshConnectProblem,
-    allowReload: () => !win.isDestroyed() && allowTeardown(),
+    allowReload: async () => {
+      if (win.isDestroyed()) return false
+      if (!guard.needsPrompt()) return true
+      // Keep sending heartbeats while the user decides whether to reload.
+      const answer = await dialog.showMessageBox(win, discardPrompt())
+      return answer.response === 0 && !win.isDestroyed()
+    },
     activate: async () => {
       guard.reset()
       await win.loadURL(renderer)

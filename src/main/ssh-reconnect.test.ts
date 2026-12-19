@@ -50,7 +50,7 @@ interface Harness {
   made: FakeLink[]
   events: string[]
   activations: number
-  allowReload: boolean
+  allowReload: boolean | Promise<boolean>
   activateBehavior: () => Promise<void>
   queueStart(behavior: () => Promise<void>): void
 }
@@ -78,7 +78,7 @@ function harness(): Harness {
     queueStart: behavior => { starts.push(behavior) },
     session: new SshReconnectSession(first, {
       makeClient: spawn,
-      allowReload: () => h.allowReload,
+      allowReload: async () => h.allowReload,
       problem,
       activate: async () => { activations++; await h.activateBehavior() },
       ready: () => { events.push('ready') },
@@ -157,6 +157,21 @@ test('keeping unsaved edits cancels the handover and leaves the old window retry
   assert.equal(h.session.disconnected, true)
   h.allowReload = true
   assert.equal(await h.session.reconnect(), null)
+})
+
+test('a connection lost during the editor prompt is never activated', async () => {
+  const h = harness()
+  h.session.client.close()
+  const answer = Promise.withResolvers<boolean>()
+  const prompted = Promise.withResolvers<void>()
+  Object.defineProperty(h, 'allowReload', { get() { prompted.resolve(); return answer.promise } })
+  const reconnect = h.session.reconnect()
+  await prompted.promise
+  h.made[1].close()
+  answer.resolve(true)
+  assert.equal(await reconnect, 'failed')
+  assert.equal(h.activations, 0)
+  assert.equal(h.session.disconnected, true)
 })
 
 test('closing the window during startup releases the new helper without reloading', async () => {
