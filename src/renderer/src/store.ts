@@ -637,11 +637,11 @@ interface AppActions {
   recordPrompt: (text: string) => void
 
   // Prompts
-  sendPrompt: (message: string, options?: { images?: PromptImage[]; attachments?: DisplayAttachment[] }, onRefused?: () => void) => Promise<boolean | void>
+  sendPrompt: (message: string, options?: { images?: PromptImage[]; attachments?: DisplayAttachment[] }, onRefused?: () => void) => Promise<boolean>
   sendSteer: (message: string) => Promise<void>
   sendFollowUp: (message: string) => Promise<void>
   /** Continue the previous turn without a new user message. */
-  continueTurn: () => Promise<boolean | void>
+  continueTurn: () => Promise<boolean>
   runCouncil: (request: string) => Promise<void>
   approveCouncilPlan: () => Promise<void>
   reviseCouncilPlan: (feedback: string) => Promise<void>
@@ -987,9 +987,14 @@ let switchPipeline: Promise<void> = Promise.resolve()
 // The last-session lookup a start must wait for, so a send or a model-picker
 // open during the lookup joins the resumed session instead of racing it.
 let pendingLastSessionOpen: Promise<boolean> | null = null
+/** The GUI command that restarts the chat's agent process (typed as `/reload`). */
+export const RELOAD_COMMAND_NAME = 'reload'
+const RELOAD_COMMAND = `/${RELOAD_COMMAND_NAME}`
 // Scopes (runtime or workspace) with a /reload restart in flight, so rapid
 // repeated triggers do not double-restart the same session.
 const reloadingScopes = new Set<string>()
+/** The one reload scope of a chat with no workspace open. */
+const NO_WORKSPACE_RELOAD_SCOPE = 'no-workspace'
 
 // Attach backfills ride the same pipeline as session switches so their
 // get_messages can never run concurrently with a switch's (each response is a
@@ -1524,9 +1529,14 @@ async function applyPinChange(
   }
 }
 
+/** Put a notice in the chat as a system message. */
+function addSystemNotice(get: StoreGet, content: string): void {
+  get().addMessage({ id: generateId(), role: 'system', content, timestamp: Date.now() })
+}
+
 /** Put the reason an action failed in the chat as a system message. */
 function reportChatError(get: StoreGet, errorText: (detail: string) => string, err: unknown): void {
-  get().addMessage({ id: generateId(), role: 'system', content: errorText(formatIpcError(err)), timestamp: Date.now() })
+  addSystemNotice(get, errorText(formatIpcError(err)))
 }
 
 /** The reply of a session command (fork, clone) the agent can refuse. */
@@ -1849,19 +1859,17 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
 
   reloadPi: async () => {
     const { piStatus, isStreaming, piEngine, activeSessionRuntimeId, activeWorkspace } = get()
-    if (piStatus === 'starting') return
-    if (isStreaming) {
-      const agent = agentEngineLabel(piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL
-      get().addMessage({
-        id: generateId(),
-        role: 'system',
-        content: t('store.messages.reloadWhileStreaming', { agent }),
-        timestamp: Date.now(),
-      })
+    const scopeKey = activeSessionRuntimeId ?? activeWorkspace?.id ?? NO_WORKSPACE_RELOAD_SCOPE
+    if (reloadingScopes.has(scopeKey)) return
+    const agent = agentEngineLabel(piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL
+    if (piStatus === 'starting') {
+      addSystemNotice(get, t('store.messages.reloadWhileStarting', { agent }))
       return
     }
-    const scopeKey = activeSessionRuntimeId ?? activeWorkspace?.id ?? ''
-    if (reloadingScopes.has(scopeKey)) return
+    if (isStreaming) {
+      addSystemNotice(get, t('store.messages.reloadWhileStreaming', { agent }))
+      return
+    }
     reloadingScopes.add(scopeKey)
     const isCurrent = captureChatScope(get)
     try {
@@ -1872,21 +1880,10 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       }
       if (!isCurrent()) return
       const next = get()
-      const agent = agentEngineLabel(next.piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL
       if (next.piStatus === 'running') {
-        get().addMessage({
-          id: generateId(),
-          role: 'system',
-          content: t('store.messages.reloaded', { agent }),
-          timestamp: Date.now(),
-        })
+        addSystemNotice(get, t('store.messages.reloaded', { agent: agentEngineLabel(next.piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL }))
       } else if (next.piStatus === 'error') {
-        get().addMessage({
-          id: generateId(),
-          role: 'system',
-          content: t('store.messages.error', { detail: next.piError || t('store.messages.unknownError') }),
-          timestamp: Date.now(),
-        })
+        addSystemNotice(get, t('store.messages.error', { detail: next.piError || t('store.messages.unknownError') }))
       }
     } finally {
       reloadingScopes.delete(scopeKey)
@@ -1943,9 +1940,9 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     }
     if (trimmed.startsWith('/workflows run ')) get().setWorkflowPanelOpen(true)
 
-    if (!options?.images?.length && !options?.attachments?.length && trimmed === '/reload') {
+    if (!options?.images?.length && !options?.attachments?.length && trimmed === RELOAD_COMMAND) {
       await get().reloadPi()
-      return
+      return true
     }
 
     if (!options?.images?.length && isContinueShortcut(message)) {

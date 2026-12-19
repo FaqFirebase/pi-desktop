@@ -62,7 +62,8 @@
       "reading": "Adding attachments…",
       "storage": "Attachment storage on this host",
       "storageClean": "Reclaim space",
-      "storageConfirm": "Delete the discarded copies? Original files, drafts and files used in conversations will be kept.",
+      "storageConfirm": "Delete the discarded copies and drafts unused for {{days}} days? Original files, newer drafts and files used in conversations will be kept.",
+      "storageFailed": "Could not read or clean attachment storage.",
       "storageUsage": "Total: {{total}}. Discarded copies: {{files}} ({{available}}).",
       "unknownMimeType": "unknown",
       "unsupportedImageType": "Unsupported image type ({{mimeType}}). Use PNG, JPEG, GIF, or WebP."
@@ -177,6 +178,7 @@
       "sendNowHint": "Send this message into the running turn now",
       "title": "Queued messages"
     },
+    "sendUnconfirmed": "Sending this message failed, but it may have reached the agent before the connection dropped. Check the conversation before you send it again.",
     "startingAgent": "Starting agent…",
     "stopButton": {
       "ariaLabel": "Stop generating",
@@ -353,6 +355,7 @@
     "save": "Save",
     "selectAll": "Select All",
     "send": "Send",
+    "sendToChat": "Send to chat",
     "settings": "Settings",
     "showSidebar": "Show sidebar",
     "skills": "Skills",
@@ -669,11 +672,14 @@
       "addCommentAriaLabel": "Add review comment on line {{line}}",
       "addCommentTitle": "Add comment on line {{line}}",
       "clearAll": "Clear",
+      "inStagedView_one": "{{count}} more in the Staged view",
+      "inStagedView_other": "{{count}} more in the Staged view",
+      "inWorkingView_one": "{{count}} more in the Working view",
+      "inWorkingView_other": "{{count}} more in the Working view",
       "pendingCount_one": "{{count}} review comment ready",
       "pendingCount_other": "{{count}} review comments ready",
       "placeholder": "Write a review comment for the agent… (Enter to save, Shift+Enter for new line)",
       "removeCommentAriaLabel": "Remove review comment",
-      "sendToChat": "Send to chat",
       "staleHeading": "Lines changed since these comments were added:"
     },
     "sessionFilter": {
@@ -714,8 +720,10 @@
       "unknownError": "unknown error"
     },
     "fileService": {
+      "binaryFile": "This file is binary, so the code editor does not open it",
       "refusedRead": "Refusing to read outside the active workspace",
-      "refusedWrite": "Refusing to write outside the active workspace"
+      "refusedWrite": "Refusing to write outside the active workspace",
+      "tooLargeToOpen": "This file is too large for the code editor (max {{limit}} MB)"
     },
     "fs": {
       "blockedWrite": "Could not write \"{{path}}\" ({{code}}). On Windows this is usually Controlled Folder Access (Ransomware protection) blocking the change. Either allow Pi Desktop in Windows Security → Virus & threat protection → Ransomware protection → \"Allow an app through Controlled folder access\", or move this project out of Documents/Desktop to an unprotected folder (for example C:\\dev)."
@@ -2207,6 +2215,7 @@
       "openFolderError": "Open folder error: {{detail}}",
       "pinError": "Pin error: {{detail}}",
       "reloaded": "Reloaded {{agent}}.",
+      "reloadWhileStarting": "Cannot reload while {{agent}} is starting. Try again when it is ready.",
       "reloadWhileStreaming": "Cannot reload while {{agent}} is responding. Stop the turn first.",
       "removedPackage": "Removed {{spec}}",
       "removePackageFailed": "Remove failed",
@@ -2255,7 +2264,6 @@
     "restoreLabel": "Restore terminal",
     "sendOutputToChat": "Send recent output to chat",
     "sendSelectionToChat": "Send selection to chat",
-    "sendToChatAriaLabel": "Send terminal output to chat",
     "sendToChatTitle": "Send selection or recent output to chat",
     "tabs": {
       "editor": "Editor",

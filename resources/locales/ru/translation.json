@@ -62,7 +62,8 @@
       "reading": "Добавление вложений…",
       "storage": "Хранилище вложений на этом компьютере",
       "storageClean": "Освободить место",
-      "storageConfirm": "Удалить отброшенные копии? Исходные файлы, черновики и файлы из переписки сохранятся.",
+      "storageConfirm": "Удалить отброшенные копии и черновики, не использованные {{days}} дней? Исходные файлы, более новые черновики и файлы из переписки сохранятся.",
+      "storageFailed": "Не удалось прочитать или очистить хранилище вложений.",
       "storageUsage": "Всего: {{total}}. Отброшенных копий: {{files}} ({{available}}).",
       "unknownMimeType": "неизвестен",
       "unsupportedImageType": "Формат изображения не поддерживается ({{mimeType}}). Используйте PNG, JPEG, GIF или WebP."
@@ -124,7 +125,7 @@
         "staged": "",
         "terminal": ""
       },
-      "insertHint": "↑↓ навигация · Enter/Tab вставить путь · Esc закрыть"
+      "insertHint": "↑↓ навигация · Enter/Tab вставить · Esc закрыть"
     },
     "message": {
       "branchFromHere": "Создать ответвление отсюда",
@@ -181,6 +182,7 @@
       "sendNowHint": "Отправить сообщение агенту в текущий ход",
       "title": "Очередь сообщений"
     },
+    "sendUnconfirmed": "Не удалось отправить это сообщение, но агент мог получить его до разрыва соединения. Проверьте переписку, прежде чем отправлять его снова.",
     "startingAgent": "Запуск агента…",
     "stopButton": {
       "ariaLabel": "Остановить генерацию",
@@ -367,6 +369,7 @@
     "save": "Сохранить",
     "selectAll": "Выделить всё",
     "send": "Отправить",
+    "sendToChat": "Отправить в чат",
     "settings": "Настройки",
     "showSidebar": "Показать боковую панель",
     "skills": "Навыки",
@@ -697,13 +700,20 @@
       "addCommentAriaLabel": "",
       "addCommentTitle": "",
       "clearAll": "",
+      "inStagedView_one": "",
+      "inStagedView_few": "",
+      "inStagedView_many": "",
+      "inStagedView_other": "",
+      "inWorkingView_one": "",
+      "inWorkingView_few": "",
+      "inWorkingView_many": "",
+      "inWorkingView_other": "",
       "pendingCount_one": "",
       "pendingCount_few": "",
       "pendingCount_many": "",
       "pendingCount_other": "",
       "placeholder": "",
       "removeCommentAriaLabel": "",
-      "sendToChat": "",
       "staleHeading": ""
     },
     "sessionFilter": {
@@ -744,8 +754,10 @@
       "unknownError": "неизвестная ошибка"
     },
     "fileService": {
+      "binaryFile": "Это двоичный файл, редактор кода его не открывает",
       "refusedRead": "Чтение за пределами активного проекта запрещено",
-      "refusedWrite": "Запись за пределами активного проекта запрещена"
+      "refusedWrite": "Запись за пределами активного проекта запрещена",
+      "tooLargeToOpen": "Файл слишком большой для редактора кода (макс. {{limit}} МБ)"
     },
     "fs": {
       "blockedWrite": "Не удалось записать «{{path}}» ({{code}}). В Windows запись обычно блокирует контролируемый доступ к папкам (защита от программ-вымогателей). Разрешите Pi Desktop в разделе «Безопасность Windows → Защита от вирусов и угроз → Защита от программ-вымогателей → Разрешить работу приложения через контролируемый доступ к папкам» или перенесите проект из папки «Документы»/«Рабочий стол» в незащищённую папку (например, C:\\dev)."
@@ -2295,6 +2307,7 @@
       "openFolderError": "Ошибка открытия папки: {{detail}}",
       "pinError": "Ошибка закрепления: {{detail}}",
       "reloaded": "{{agent}} перезагружен.",
+      "reloadWhileStarting": "Нельзя перезагрузить, пока {{agent}} запускается. Повторите, когда он будет готов.",
       "reloadWhileStreaming": "Нельзя перезагрузить, пока {{agent}} отвечает. Сначала остановите текущий ход.",
       "removedPackage": "Удалён {{spec}}",
       "removePackageFailed": "Ошибка удаления",
@@ -2347,7 +2360,6 @@
     "restoreLabel": "Восстановить размер терминала",
     "sendOutputToChat": "",
     "sendSelectionToChat": "",
-    "sendToChatAriaLabel": "",
     "sendToChatTitle": "",
     "tabs": {
       "editor": "Редактор",

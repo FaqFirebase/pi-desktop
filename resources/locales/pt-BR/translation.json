@@ -62,7 +62,8 @@
       "reading": "Adicionando anexos…",
       "storage": "Armazenamento de anexos neste computador",
       "storageClean": "Liberar espaço",
-      "storageConfirm": "Excluir as cópias descartadas? Os arquivos originais, os rascunhos e os arquivos usados em conversas serão mantidos.",
+      "storageConfirm": "Excluir as cópias descartadas e os rascunhos sem uso há {{days}} dias? Os arquivos originais, os rascunhos mais recentes e os arquivos usados em conversas serão mantidos.",
+      "storageFailed": "Não foi possível ler ou limpar o armazenamento de anexos.",
       "storageUsage": "Total: {{total}}. Cópias descartadas: {{files}} ({{available}}).",
       "unknownMimeType": "desconhecido",
       "unsupportedImageType": "Tipo de imagem não compatível ({{mimeType}}). Use PNG, JPEG, GIF ou WebP."
@@ -179,6 +180,7 @@
       "sendNowHint": "Enviar esta mensagem agora no turno em andamento",
       "title": "Mensagens na fila"
     },
+    "sendUnconfirmed": "O envio desta mensagem falhou, mas ela pode ter chegado ao agente antes de a conexão cair. Confira a conversa antes de enviá-la de novo.",
     "startingAgent": "Iniciando agente…",
     "stopButton": {
       "ariaLabel": "Parar de gerar",
@@ -360,6 +362,7 @@
     "save": "Salvar",
     "selectAll": "Selecionar tudo",
     "send": "Enviar",
+    "sendToChat": "Enviar para o chat",
     "settings": "Configurações",
     "showSidebar": "Mostrar barra lateral",
     "skills": "Skills",
@@ -683,12 +686,17 @@
       "addCommentAriaLabel": "Adicionar comentário de revisão na linha {{line}}",
       "addCommentTitle": "Adicionar comentário na linha {{line}}",
       "clearAll": "Limpar",
+      "inStagedView_one": "mais {{count}} na visão Preparadas",
+      "inStagedView_many": "mais {{count}} na visão Preparadas",
+      "inStagedView_other": "mais {{count}} na visão Preparadas",
+      "inWorkingView_one": "mais {{count}} na visão Em edição",
+      "inWorkingView_many": "mais {{count}} na visão Em edição",
+      "inWorkingView_other": "mais {{count}} na visão Em edição",
       "pendingCount_one": "{{count}} comentário de revisão pronto",
       "pendingCount_many": "{{count}} comentários de revisão prontos",
       "pendingCount_other": "{{count}} comentários de revisão prontos",
       "placeholder": "Escreva um comentário de revisão para o agente… (Enter salva, Shift+Enter quebra linha)",
       "removeCommentAriaLabel": "Remover comentário de revisão",
-      "sendToChat": "Enviar para o chat",
       "staleHeading": "Linhas alteradas desde que estes comentários foram adicionados:"
     },
     "sessionFilter": {
@@ -729,8 +737,10 @@
       "unknownError": "erro desconhecido"
     },
     "fileService": {
+      "binaryFile": "Este arquivo é binário, então o editor de código não o abre",
       "refusedRead": "Não é permitido ler arquivos fora do espaço de trabalho ativo",
-      "refusedWrite": "Não é permitido gravar arquivos fora do espaço de trabalho ativo"
+      "refusedWrite": "Não é permitido gravar arquivos fora do espaço de trabalho ativo",
+      "tooLargeToOpen": "Este arquivo é grande demais para o editor de código (máximo de {{limit}} MB)"
     },
     "fs": {
       "blockedWrite": "Não foi possível gravar em \"{{path}}\" ({{code}}). No Windows, isso geralmente ocorre quando o Acesso controlado a pastas (proteção contra ransomware) bloqueia a alteração. Autorize o Pi Desktop em Segurança do Windows → Proteção contra vírus e ameaças → Proteção contra ransomware → \"Permitir um aplicativo pelo Acesso controlado a pastas\" ou mova o projeto de Documentos ou da Área de Trabalho para uma pasta sem proteção (por exemplo, C:\\dev)."
@@ -2251,6 +2261,7 @@
       "openFolderError": "Erro ao abrir a pasta: {{detail}}",
       "pinError": "Erro ao fixar: {{detail}}",
       "reloaded": "{{agent}} recarregado.",
+      "reloadWhileStarting": "Não é possível recarregar enquanto {{agent}} está iniciando. Tente de novo quando estiver pronto.",
       "reloadWhileStreaming": "Não é possível recarregar enquanto {{agent}} está respondendo. Interrompa o turno primeiro.",
       "removedPackage": "Pacote {{spec}} removido",
       "removePackageFailed": "Falha na remoção",
@@ -2301,7 +2312,6 @@
     "restoreLabel": "Restaurar terminal",
     "sendOutputToChat": "Enviar saída recente para o chat",
     "sendSelectionToChat": "Enviar seleção para o chat",
-    "sendToChatAriaLabel": "Enviar saída do terminal para o chat",
     "sendToChatTitle": "Enviar seleção ou saída recente para o chat",
     "tabs": {
       "editor": "Editor",

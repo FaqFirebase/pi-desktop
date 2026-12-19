@@ -62,7 +62,8 @@
       "reading": "Ekler ekleniyor…",
       "storage": "Bu bilgisayardaki ek depolama alanı",
       "storageClean": "Yer aç",
-      "storageConfirm": "Kaldırılan kopyalar silinsin mi? Özgün dosyalar, taslaklar ve sohbetlerde kullanılan dosyalar korunacak.",
+      "storageConfirm": "Kaldırılan kopyalar ve {{days}} gündür kullanılmayan taslaklar silinsin mi? Özgün dosyalar, daha yeni taslaklar ve sohbetlerde kullanılan dosyalar korunacak.",
+      "storageFailed": "Ek depolama alanı okunamadı veya temizlenemedi.",
       "storageUsage": "Toplam: {{total}}. Kaldırılan kopya sayısı: {{files}} ({{available}}).",
       "unknownMimeType": "bilinmiyor",
       "unsupportedImageType": "Desteklenmeyen görsel türü ({{mimeType}}). PNG, JPEG, GIF veya WebP kullanın."
@@ -124,7 +125,7 @@
         "staged": "",
         "terminal": ""
       },
-      "insertHint": "↑↓ gezin · Enter/Tab yolu ekle · Esc kapat"
+      "insertHint": "↑↓ gezin · Enter/Tab ekle · Esc kapat"
     },
     "message": {
       "branchFromHere": "Buradan dallan",
@@ -177,6 +178,7 @@
       "sendNowHint": "Bu mesajı çalışan tura hemen gönder",
       "title": "Kuyruktaki mesajlar"
     },
+    "sendUnconfirmed": "Bu mesaj gönderilemedi, ancak bağlantı kopmadan önce ajana ulaşmış olabilir. Yeniden göndermeden önce sohbeti kontrol edin.",
     "startingAgent": "Ajan başlatılıyor…",
     "stopButton": {
       "ariaLabel": "Üretimi durdur",
@@ -353,6 +355,7 @@
     "save": "Kaydet",
     "selectAll": "Tümünü seç",
     "send": "Gönder",
+    "sendToChat": "Sohbete gönder",
     "settings": "Ayarlar",
     "showSidebar": "Kenar çubuğunu göster",
     "skills": "Skill'ler",
@@ -669,11 +672,14 @@
       "addCommentAriaLabel": "",
       "addCommentTitle": "",
       "clearAll": "",
+      "inStagedView_one": "",
+      "inStagedView_other": "",
+      "inWorkingView_one": "",
+      "inWorkingView_other": "",
       "pendingCount_one": "",
       "pendingCount_other": "",
       "placeholder": "",
       "removeCommentAriaLabel": "",
-      "sendToChat": "",
       "staleHeading": ""
     },
     "sessionFilter": {
@@ -714,8 +720,10 @@
       "unknownError": "bilinmeyen hata"
     },
     "fileService": {
+      "binaryFile": "Bu dosya ikili bir dosya, kod düzenleyici onu açmaz",
       "refusedRead": "Etkin çalışma alanı dışından okuma reddedildi",
-      "refusedWrite": "Etkin çalışma alanı dışına yazma reddedildi"
+      "refusedWrite": "Etkin çalışma alanı dışına yazma reddedildi",
+      "tooLargeToOpen": "Bu dosya kod düzenleyici için çok büyük (en fazla {{limit}} MB)"
     },
     "fs": {
       "blockedWrite": "\"{{path}}\" yazılamadı ({{code}}). Windows'ta bunun nedeni genellikle değişikliği engelleyen Denetimli Klasör Erişimi'dir (Fidye yazılımı koruması). Ya Windows Güvenliği → Virüs ve tehdit koruması → Fidye yazılımı koruması → \"Bir uygulamaya Denetimli klasör erişimi üzerinden izin ver\" yolundan Pi Desktop'a izin verin ya da bu projeyi Belgeler/Masaüstü dışında korumasız bir klasöre taşıyın (örneğin C:\\dev)."
@@ -2207,6 +2215,7 @@
       "openFolderError": "Klasör açma hatası: {{detail}}",
       "pinError": "Sabitleme hatası: {{detail}}",
       "reloaded": "{{agent}} yeniden yüklendi.",
+      "reloadWhileStarting": "{{agent}} başlatılırken yeniden yüklenemez. Hazır olduğunda yeniden deneyin.",
       "reloadWhileStreaming": "{{agent}} yanıt verirken yeniden yüklenemez. Önce turu durdurun.",
       "removedPackage": "{{spec}} kaldırıldı",
       "removePackageFailed": "Kaldırma başarısız",
@@ -2255,7 +2264,6 @@
     "restoreLabel": "Terminali geri yükle",
     "sendOutputToChat": "",
     "sendSelectionToChat": "",
-    "sendToChatAriaLabel": "",
     "sendToChatTitle": "",
     "tabs": {
       "editor": "Düzenleyici",

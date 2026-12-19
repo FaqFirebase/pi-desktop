@@ -62,7 +62,8 @@
       "reading": "正在添加附件…",
       "storage": "此主机上的附件存储空间",
       "storageClean": "释放空间",
-      "storageConfirm": "删除已弃用的副本？原始文件、草稿和对话中使用的文件都会保留。",
+      "storageConfirm": "删除已弃用的副本和 {{days}} 天未使用的草稿？原始文件、较新的草稿和对话中使用的文件都会保留。",
+      "storageFailed": "无法读取或清理附件存储。",
       "storageUsage": "共占用 {{total}}。已弃用的副本：{{files}} 个（{{available}}）。",
       "unknownMimeType": "未知",
       "unsupportedImageType": "不支持的图片类型（{{mimeType}}）。请使用 PNG、JPEG、GIF 或 WebP。"
@@ -124,7 +125,7 @@
         "staged": "",
         "terminal": ""
       },
-      "insertHint": "↑↓ 选择 · Enter/Tab 插入路径 · Esc 关闭"
+      "insertHint": "↑↓ 选择 · Enter/Tab 插入 · Esc 关闭"
     },
     "message": {
       "branchFromHere": "从此处创建分支",
@@ -175,6 +176,7 @@
       "sendNowHint": "现在把这条消息发送到正在运行的回合中",
       "title": "排队的消息"
     },
+    "sendUnconfirmed": "此消息发送失败，但可能在连接断开前已送达智能体。再次发送前请先查看对话。",
     "startingAgent": "正在启动智能体…",
     "stopButton": {
       "ariaLabel": "停止生成",
@@ -346,6 +348,7 @@
     "save": "保存",
     "selectAll": "全选",
     "send": "发送",
+    "sendToChat": "发送到聊天",
     "settings": "设置",
     "showSidebar": "显示侧边栏",
     "skills": "技能",
@@ -655,10 +658,11 @@
       "addCommentAriaLabel": "",
       "addCommentTitle": "",
       "clearAll": "",
+      "inStagedView_other": "",
+      "inWorkingView_other": "",
       "pendingCount_other": "",
       "placeholder": "",
       "removeCommentAriaLabel": "",
-      "sendToChat": "",
       "staleHeading": ""
     },
     "sessionFilter": {
@@ -699,8 +703,10 @@
       "unknownError": "未知错误"
     },
     "fileService": {
+      "binaryFile": "此文件是二进制文件，代码编辑器不会打开它",
       "refusedRead": "拒绝读取当前工作区之外的内容",
-      "refusedWrite": "拒绝写入当前工作区之外的内容"
+      "refusedWrite": "拒绝写入当前工作区之外的内容",
+      "tooLargeToOpen": "此文件对代码编辑器来说过大（最大 {{limit}} MB）"
     },
     "fs": {
       "blockedWrite": "无法写入“{{path}}”（{{code}}）。在 Windows 上这通常是受控文件夹访问（勒索软件保护）阻止了更改。你可以在 Windows 安全中心 → 病毒和威胁防护 → 勒索软件保护 →“通过受控文件夹访问允许应用”中允许 Pi Desktop，或者把本项目移出“文档”/“桌面”到不受保护的文件夹（例如 C:\\dev）。"
@@ -2163,6 +2169,7 @@
       "openFolderError": "打开文件夹错误：{{detail}}",
       "pinError": "置顶错误：{{detail}}",
       "reloaded": "已重新加载 {{agent}}。",
+      "reloadWhileStarting": "{{agent}} 正在启动，无法重新加载。请在就绪后重试。",
       "reloadWhileStreaming": "{{agent}} 正在回复，无法重新加载。请先停止当前轮次。",
       "removedPackage": "已移除 {{spec}}",
       "removePackageFailed": "移除失败",
@@ -2209,7 +2216,6 @@
     "restoreLabel": "还原终端",
     "sendOutputToChat": "",
     "sendSelectionToChat": "",
-    "sendToChatAriaLabel": "",
     "sendToChatTitle": "",
     "tabs": {
       "editor": "编辑器",

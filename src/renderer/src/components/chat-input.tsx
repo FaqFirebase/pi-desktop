@@ -41,9 +41,9 @@ import type { Translate } from '../../../shared/i18n'
 import { formatIpcError } from '../utils/ipc-error'
 import {
   buildContextMentionAttachment,
-  filterContextMentions,
+  listMentionCandidates,
   type ContextMentionKind,
-  type ContextMentionOption,
+  type MentionCandidate,
 } from '../utils/context-mentions'
 
 const MAX_INPUT_HEIGHT = 160
@@ -58,10 +58,6 @@ interface MentionState {
   start: number
   query: string
 }
-
-type MentionCandidate =
-  | { kind: 'context'; option: ContextMentionOption }
-  | { kind: 'file'; file: FileSearchResult }
 
 function contextMentionDescription(kind: ContextMentionKind, t: Translate): string {
   switch (kind) {
@@ -271,12 +267,12 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
   }, [cancelDictation, markDraftEdited])
 
   // @-file mention autocomplete. `mention` is the token being typed (null when
-  // inactive); `mentionResults` are the workspace files matching it and
-  // `mentionIndex` is the highlighted row. The textarea keeps focus throughout —
+  // inactive); `mentionResults` are the workspace files matching it (null until
+  // its search answers) and `mentionIndex` is the highlighted row. The textarea keeps focus throughout —
   // the popup is an inline overlay, not a modal — so its keys are handled in the
   // textarea's own onKeyDown.
   const [mention, setMention] = useState<MentionState | null>(null)
-  const [mentionResults, setMentionResults] = useState<FileSearchResult[]>([])
+  const [mentionResults, setMentionResults] = useState<FileSearchResult[] | null>(null)
   const [mentionIndex, setMentionIndex] = useState(0)
 
   useLayoutEffect(() => {
@@ -294,7 +290,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     draft.current = ''
     setSlashToken(null)
     setMention(null)
-    setMentionResults([])
+    setMentionResults(null)
     setIsReadingAttachments(false)
     const saveOwnerDraft = draftOwner.saveDraft
 
@@ -326,15 +322,15 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
   }, [composer, ownsComposer, resizeTextarea])
 
   // Search the workspace for the active mention query (debounced). An empty
-  // query yields no results, so the popup stays hidden until the user types.
+  // query has no results, so a bare `@` shows no popup until the user types.
   useEffect(() => {
     if (!mention) {
-      setMentionResults([])
+      setMentionResults(null)
       return
     }
     const query = mention.query
     if (!query.trim()) {
-      setMentionResults([])
+      setMentionResults(null)
       return
     }
     let cancelled = false
@@ -354,14 +350,9 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     }
   }, [mention, ownsComposer, searchFiles])
 
-  const mentionCandidates = useMemo<MentionCandidate[]>(() => {
-    if (!mention) return []
-    const contextItems: MentionCandidate[] = readContextMention
-      ? filterContextMentions(mention.query).map((option) => ({ kind: 'context', option }))
-      : []
-    const fileItems: MentionCandidate[] = mentionResults.map((file) => ({ kind: 'file', file }))
-    return [...contextItems, ...fileItems]
-  }, [mention, mentionResults, readContextMention])
+  const mentionCandidates = useMemo(
+    () => mention ? listMentionCandidates(mention.query, mentionResults, readContextMention !== undefined) : [],
+    [mention, mentionResults, readContextMention])
 
   // Keep the highlight in range as results change.
   useEffect(() => {
@@ -372,7 +363,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
   // the agent reads the file with its own tools; built-in context mentions
   // (`@diff`, `@staged`, `@terminal`) remove the token and attach live context.
   const selectMention = useCallback(
-    (candidate: MentionCandidate) => {
+    (candidate: MentionCandidate<FileSearchResult>) => {
       const ta = textareaRef.current
       if (!ta || !mention) return
       const pos = ta.selectionStart
@@ -384,7 +375,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
         resizeTextarea(ta)
         ta.focus()
         setMention(null)
-        setMentionResults([])
+        setMentionResults(null)
         markDraftEdited()
         return
       }
@@ -394,7 +385,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
       resizeTextarea(ta)
       ta.focus()
       setMention(null)
-      setMentionResults([])
+      setMentionResults(null)
       markDraftEdited()
 
       if (!readContextMention) return
@@ -785,6 +776,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
           </div>
         )}
         {composer.recoveryFailed && <div role="alert" className="m-2 text-xs text-error">{t('chat.draftRecoveryFailed')}</div>}
+        {composer.sendUnconfirmed && <div role="status" className="m-2 text-xs text-warning">{t('chat.sendUnconfirmed')}</div>}
         {attachError && (
           <div role="alert" className="m-2 flex items-start gap-2 rounded-lg border border-error/30 bg-error/10 p-2 text-xs text-error">
             <AlertCircle size={16} className="mt-0.5 shrink-0" />
