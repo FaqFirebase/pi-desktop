@@ -15,6 +15,7 @@ import { readSessionMetadataCached } from '../session-metadata'
 import { engineProjectSessionDirs, findLatestProjectSession } from '../latest-project-session'
 import { getConfiguredEngineKind } from '../pi-rpc-manager'
 import { readForkPointsCached } from '../omp-fork-points'
+import { forgetCheckpoints } from '../turn-checkpoints'
 import { mapWithConcurrency } from '../map-concurrent'
 import { readSessionLineage } from '../session-lineage-reader'
 import { createLatestSearchSignals, searchSessionsContent } from '../session-search'
@@ -52,7 +53,9 @@ export function registerSessionHandlers(ctx: IpcContext): void {
   const getPinned = (): Promise<SessionTimestampMap> => pinnedSessions.getAll()
 
   // Every GUI-side registry keyed by a deleted session, so none keeps a stale entry.
-  async function forgetSessionRegistries(sessionId: string): Promise<void> {
+  async function forgetSessionRegistries(sessionPath: string): Promise<void> {
+    const sessionId = sessionIdFromPath(sessionPath)
+    await forgetCheckpoints(sessionPath)
     await archivedSessions.forget(sessionId)
     await tagManager.setTags(sessionId, [])
     await tagManager.forgetAuto(sessionId)
@@ -123,7 +126,7 @@ export function registerSessionHandlers(ctx: IpcContext): void {
       activityStatsStore.captureBeforeDelete(result.sessionPath)
       const deleteResult = await deleteSessionFile(result.sessionPath, trashSessionFile)
       deleted = deleteResult.ok
-      if (deleted) await forgetSessionRegistries(sessionIdFromPath(result.sessionPath))
+      if (deleted) await forgetSessionRegistries(result.sessionPath)
     }
     return { ...result, deleted }
   })
@@ -342,7 +345,7 @@ export function registerSessionHandlers(ctx: IpcContext): void {
     activityStatsStore.captureBeforeDelete(sessionPath)
 
     const result = await deleteSessionFile(sessionPath, trashSessionFile)
-    if (result.ok) await forgetSessionRegistries(sessionIdFromPath(sessionPath))
+    if (result.ok) await forgetSessionRegistries(sessionPath)
     return { ...result, replacementSessionPath: closed?.replacementSessionPath ?? null }
   })
 

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { KeepAwakeStatus } from '../shared/keep-awake'
+import type { CheckpointApi } from '../shared/turn-checkpoint'
 import type { TerminalSlot } from '../shared/terminal-slot'
 import type { DetectedEditor, OpenPathRequest, OpenPathResult } from '../shared/editors'
 import type {
@@ -412,6 +413,8 @@ interface PiDesktopAPI {
     update(id: string, patch: NoteUpdate): Promise<Note>
     remove(id: string): Promise<void>
   }
+
+  checkpoints: CheckpointApi
 
   // File operations
   files: {
@@ -890,6 +893,13 @@ const api: PiDesktopAPI = {
     create: (input) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_CREATE, input),
     update: (id, patch) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_UPDATE, id, patch),
     remove: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_REMOVE, id),
+  },
+
+  checkpoints: {
+    list: (scope) => ipcRenderer.invoke(IPC_CHANNELS.CHECKPOINT_LIST, scope),
+    setEnabled: (scope, enabled) => ipcRenderer.invoke(IPC_CHANNELS.CHECKPOINT_ENABLE, scope, enabled),
+    preview: (scope, id, path) => ipcRenderer.invoke(IPC_CHANNELS.CHECKPOINT_PREVIEW, scope, id, path),
+    restore: (scope, id, paths) => ipcRenderer.invoke(IPC_CHANNELS.CHECKPOINT_RESTORE, scope, id, paths),
   },
 
   files: {

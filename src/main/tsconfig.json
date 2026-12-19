@@ -15,6 +15,8 @@
     "../../resources/permission-rules.test.ts",
     "../../resources/permission-prompt-text.ts",
     "../../resources/permission-prompt-text.test.ts",
+    "../../resources/checkpoint-path.ts",
+    "../../resources/checkpoint-store.ts",
     "../../resources/path-within.ts",
     "../../resources/path-within.test.ts",
     "../../resources/repo-set-map.ts",
