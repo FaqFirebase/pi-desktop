@@ -128,7 +128,7 @@ export function userMessageText(record: unknown): string | null {
 }
 
 /** The session format allows `content` as a bare string or as a block array. */
-function contentText(content: unknown): string {
+export function contentText(content: unknown): string {
   if (typeof content === 'string') return content.trim()
   if (!Array.isArray(content)) return ''
 

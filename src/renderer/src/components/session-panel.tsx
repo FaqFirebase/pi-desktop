@@ -10,7 +10,13 @@ import { pathGroupKey, pathsEqual } from '../../../shared/path-compare'
 import { useContextMenu, buildSessionContextMenu, useSessionOpenBeside, useSessionPinActions } from './context-menu'
 import { SessionRowIcon, SessionUnreadDot } from './session-row-markers'
 import { orderSessionsPinnedFirst } from '../utils/session-pin-order'
-import { mergeSessionSearchGroups } from '../utils/session-search-merge'
+import {
+  currentSearchMatches,
+  groupSessionsByProject,
+  mergeSessionSearchGroups,
+  sessionSearchRequest,
+  type SessionContentSearch,
+} from '../utils/session-search-merge'
 import { createStaleGuard } from '../utils/stale-guard'
 import { getSessionMenuPosition, type MenuPosition } from './session-menu-position'
 import { resolveRunSessionId } from '../utils/workflow-runs'
@@ -20,6 +26,10 @@ import type { Translate } from '../../../shared/i18n'
 import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape } from '../utils/escape-key'
 import { DirectionalText } from './directional-text'
+
+/** Typing pause before a full-text search starts. */
+const SESSION_SEARCH_DEBOUNCE_MS = 220
+const NO_MATCHES: readonly SessionSearchMatch[] = []
 
 export function SessionPanel(): React.JSX.Element {
   const { t, i18n } = useTranslation()
@@ -51,41 +61,37 @@ export function SessionPanel(): React.JSX.Element {
   }, [sessionList, ensureAutoTags])
 
   const [searchQuery, setSearchQuery] = useState('')
-  const [contentMatches, setContentMatches] = useState<SessionSearchMatch[]>([])
-  const [searchingContent, setSearchingContent] = useState(false)
+  const [contentSearch, setContentSearch] = useState<SessionContentSearch | null>(null)
   const searchGuard = useMemo(() => createStaleGuard(), [])
+  const searchRequest = useMemo(
+    () =>
+      sessionSearchRequest({
+        query: searchQuery,
+        scope: sessionsScope,
+        workspacePath: activeWorkspace?.path,
+        includeArchived: showArchived,
+      }),
+    [searchQuery, sessionsScope, activeWorkspace?.path, showArchived]
+  )
+  // Matches of an older query or scope never show: null until this request is answered.
+  const currentMatches = currentSearchMatches(contentSearch, searchRequest)
+  const searchingContent = currentMatches === null
+  const contentMatches = currentMatches ?? NO_MATCHES
 
   // Debounced full-text search across session transcripts (Pi and OMP).
   useEffect(() => {
-    const trimmed = searchQuery.trim()
-    if (trimmed.length < 2) {
-      searchGuard.begin()
-      setContentMatches([])
-      setSearchingContent(false)
-      return
-    }
+    if (!searchRequest) return
     const isCurrent = searchGuard.begin()
-    setSearchingContent(true)
     const timer = setTimeout(() => {
       void window.piDesktop.session
-        .search({
-          query: trimmed,
-          projectPath: sessionsScope === 'current' ? activeWorkspace?.path : undefined,
-          includeArchived: showArchived,
-        })
+        .search(searchRequest)
+        .catch((): SessionSearchMatch[] => [])
         .then((matches) => {
-          if (!isCurrent()) return
-          setContentMatches(matches)
-          setSearchingContent(false)
+          if (isCurrent()) setContentSearch({ request: searchRequest, matches })
         })
-        .catch(() => {
-          if (!isCurrent()) return
-          setContentMatches([])
-          setSearchingContent(false)
-        })
-    }, 220)
+    }, SESSION_SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [searchQuery, sessionsScope, activeWorkspace?.path, showArchived, searchGuard])
+  }, [searchRequest, searchGuard])
 
   // Collapsed project groups are persisted in settings so the layout survives
   // navigating away and app restarts.
@@ -102,28 +108,14 @@ export function SessionPanel(): React.JSX.Element {
   // All Sessions / Current Only scope). The scope lives in the store so it
   // survives panel remounts and can be set by sidebar entry points.
   const groupedSessions = useMemo(() => {
-    const groups = new Map<string, SessionListItem[]>()
     const scopedToCurrent = sessionsScope === 'current'
     const activePath = activeWorkspace?.path
-
-    for (const session of sessionList) {
-      const isArchived = session.sessionId in archivedSessions
-      if (isArchived && !showArchived) continue
-      if (scopedToCurrent && (!activePath || !pathsEqual(session.projectPath, activePath))) continue
-
-      const key = session.projectPath || 'unknown'
-      if (!groups.has(key)) groups.set(key, [])
-      groups.get(key)!.push(session)
-    }
-
-    // Sort groups by most recent session
-    const sorted = Array.from(groups.entries()).sort((a, b) => {
-      const aLatest = Math.max(...a[1].map((s) => s.lastModified))
-      const bLatest = Math.max(...b[1].map((s) => s.lastModified))
-      return bLatest - aLatest
-    })
-
-    return sorted
+    return groupSessionsByProject(
+      sessionList.filter((session) => {
+        if (session.sessionId in archivedSessions && !showArchived) return false
+        return !scopedToCurrent || (activePath !== undefined && pathsEqual(session.projectPath, activePath))
+      })
+    )
   }, [sessionList, archivedSessions, showArchived, sessionsScope, activeWorkspace?.path])
 
   // Filter by title/project and merge with full-text message matches.

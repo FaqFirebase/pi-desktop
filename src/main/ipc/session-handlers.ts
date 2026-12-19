@@ -17,7 +17,8 @@ import { getConfiguredEngineKind } from '../pi-rpc-manager'
 import { readForkPointsCached } from '../omp-fork-points'
 import { mapWithConcurrency } from '../map-concurrent'
 import { readSessionLineage } from '../session-lineage-reader'
-import { searchSessionsContent } from '../session-search'
+import { createLatestSearchSignals, searchSessionsContent } from '../session-search'
+import { sessionSearchQuery } from '../../shared/session-search-query'
 import { activityStatsStore } from '../activity-stats'
 import { selectListedSessions } from '../pinned-sessions'
 import type { SessionTimestampMap } from '../session-timestamp-store'
@@ -206,30 +207,39 @@ export function registerSessionHandlers(ctx: IpcContext): void {
     return entries
   })
 
-  ipcMain.handle(IPC_CHANNELS.SESSION_SEARCH, async (_event, input: unknown): Promise<SessionSearchMatch[]> => {
+  // Keyed by renderer: each keystroke's search aborts that renderer's older scan.
+  const searchSignals = createLatestSearchSignals<number>()
+
+  ipcMain.handle(IPC_CHANNELS.SESSION_SEARCH, async (event, input: unknown): Promise<SessionSearchMatch[]> => {
     if (!isObject(input) || !isString(input.query)) {
       throw new Error('query must be a string')
     }
-    const query = input.query.trim()
-    if (query.length < 2) return []
+    const query = sessionSearchQuery(input.query)
+    if (query === null) return []
     const projectPath = isString(input.projectPath) && input.projectPath.trim() ? input.projectPath : undefined
     const includeArchived = input.includeArchived === true
     const limit = typeof input.limit === 'number' && Number.isFinite(input.limit) ? input.limit : undefined
 
-    const { entries, workspaceMatched } = await collectAllSessionCandidates(workspaceManager)
-    const archived = includeArchived ? null : await archivedSessions.getAll()
-    const candidates = entries.filter((entry) => {
-      if (archived && entry.sessionId in archived) return false
-      if (projectPath && !pathsEqual(entry.projectPath, projectPath)) return false
-      return true
-    })
+    const senderId = event.sender.id
+    const signal = searchSignals.begin(senderId)
+    try {
+      const { entries, workspaceMatched } = await collectAllSessionCandidates(workspaceManager)
+      const archived = includeArchived ? null : await archivedSessions.getAll()
+      const candidates = entries.filter((entry) => {
+        if (archived && entry.sessionId in archived) return false
+        if (projectPath && !pathsEqual(entry.projectPath, projectPath)) return false
+        return true
+      })
 
-    const matches = await searchSessionsContent(candidates, query, { limit })
-    if (matches.length === 0) return []
-    const matchedSessions = matches.map((m) => m.session)
-    await fillSessionLabels(matchedSessions, workspaceMatched)
-    rememberSessionFolders(matchedSessions)
-    return matches.filter((m) => m.session.contentState !== 'empty')
+      const matches = await searchSessionsContent(candidates, query, { limit, signal })
+      if (matches.length === 0) return []
+      const matchedSessions = matches.map((m) => m.session)
+      await fillSessionLabels(matchedSessions, workspaceMatched)
+      rememberSessionFolders(matchedSessions)
+      return matches
+    } finally {
+      searchSignals.end(senderId, signal)
+    }
   })
 
   // The session the renderer shows for a project whose runtime is not live, so

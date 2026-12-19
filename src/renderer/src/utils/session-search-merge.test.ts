@@ -1,7 +1,14 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { SessionListItem, SessionSearchMatch } from '../../../shared/ipc-contracts'
-import { mergeSessionSearchGroups } from './session-search-merge'
+import {
+  currentSearchMatches,
+  groupSessionsByProject,
+  mergeSessionSearchGroups,
+  sessionSearchRequest,
+  UNKNOWN_PROJECT_GROUP,
+  type SessionContentSearch,
+} from './session-search-merge'
 import { pathGroupKey } from '../../../shared/path-compare'
 
 function makeSession(overrides: Partial<SessionListItem> & { path: string; sessionId: string }): SessionListItem {
@@ -36,5 +43,51 @@ describe('mergeSessionSearchGroups', () => {
     assert.deepEqual(merged.groups[1][1].map((s) => s.sessionId), ['a2', 'a1'])
     assert.equal(merged.matchByPath.get(pathGroupKey('/sessions/a1.jsonl'))?.matchCount, 2)
     assert.equal(merged.matchByPath.get(pathGroupKey('/sessions/b1.jsonl'))?.role, 'user')
+  })
+})
+
+describe('groupSessionsByProject', () => {
+  it('groups by project, files an empty project as unknown, drops repeats, and puts the newest group first', () => {
+    const a = makeSession({ path: '/sessions/a.jsonl', sessionId: 'a', lastModified: 100, projectPath: '/repo/alpha' })
+    const b = makeSession({ path: '/sessions/b.jsonl', sessionId: 'b', lastModified: 900, projectPath: '' })
+    const c = makeSession({ path: '/sessions/c.jsonl', sessionId: 'c', lastModified: 300, projectPath: '/repo/alpha' })
+    const groups = groupSessionsByProject([a, b, c, a])
+    assert.deepEqual(groups.map(([project]) => project), [UNKNOWN_PROJECT_GROUP, '/repo/alpha'])
+    assert.deepEqual(groups[1][1].map((s) => s.sessionId), ['a', 'c'])
+  })
+})
+
+describe('sessionSearchRequest', () => {
+  const base = { query: '  retry  ', workspacePath: '/repo/alpha', includeArchived: false }
+
+  it('searches all projects in the All scope and the workspace in the Current scope', () => {
+    assert.deepEqual(sessionSearchRequest({ ...base, scope: 'all' }), { query: 'retry', includeArchived: false })
+    assert.deepEqual(sessionSearchRequest({ ...base, scope: 'current' }), {
+      query: 'retry',
+      projectPath: '/repo/alpha',
+      includeArchived: false,
+    })
+  })
+
+  it('searches nothing for a short query or a Current scope with no workspace', () => {
+    assert.equal(sessionSearchRequest({ ...base, query: 'r', scope: 'all' }), null)
+    assert.equal(sessionSearchRequest({ ...base, workspacePath: undefined, scope: 'current' }), null)
+  })
+})
+
+describe('currentSearchMatches', () => {
+  const session = makeSession({ path: '/sessions/a.jsonl', sessionId: 'a' })
+  const match: SessionSearchMatch = { session, role: 'user', snippet: 'retry', matchStart: 0, matchLength: 5, matchCount: 1 }
+  const answered: SessionContentSearch = { request: { query: 'retry', includeArchived: false }, matches: [match] }
+
+  it('gives the matches only for the request they answer', () => {
+    assert.deepEqual(currentSearchMatches(answered, { query: 'retry', includeArchived: false }), [match])
+    assert.equal(currentSearchMatches(answered, { query: 'retry b', includeArchived: false }), null)
+    assert.equal(currentSearchMatches(answered, { query: 'retry', projectPath: '/repo/alpha', includeArchived: false }), null)
+    assert.equal(currentSearchMatches(null, { query: 'retry', includeArchived: false }), null)
+  })
+
+  it('gives no matches when no search runs', () => {
+    assert.deepEqual(currentSearchMatches(answered, null), [])
   })
 })

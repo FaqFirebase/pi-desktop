@@ -4,12 +4,21 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SessionListItem } from '../shared/ipc-contracts'
+import { PI_CONTINUE_PROMPT } from '../shared/continue-turn'
+import { PLANNING_PREAMBLE_OPENING, PLANNING_PREAMBLE_SENTINEL } from '../shared/session-preview'
 import {
   buildSearchSnippet,
+  createLatestSearchSignals,
   extractConversationMessage,
   searchSessionFile,
   searchSessionsContent,
 } from './session-search'
+
+const SKILL_BODY = '<skill name="review" location="/skills/review/SKILL.md">\nCheck the wallet code.\n</skill>'
+
+function userRecord(content: unknown, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return { type: 'message', message: { role: 'user', content, ...extra } }
+}
 
 function makeSession(path: string, id: string, lastModified: number): SessionListItem {
   return {
@@ -49,6 +58,19 @@ describe('extractConversationMessage', () => {
       null
     )
     assert.equal(extractConversationMessage({ type: 'session', id: 'abc' }), null)
+  })
+
+  it('searches user text as the chat shows it, without hidden or injected text', () => {
+    assert.equal(extractConversationMessage(userRecord(PI_CONTINUE_PROMPT)), null)
+    assert.equal(extractConversationMessage(userRecord('Resume the task.', { synthetic: true })), null)
+    assert.deepEqual(
+      extractConversationMessage(userRecord(`${PLANNING_PREAMBLE_OPENING} Plan only.\n${PLANNING_PREAMBLE_SENTINEL} fix the parser`)),
+      { role: 'user', text: 'fix the parser' }
+    )
+    assert.deepEqual(
+      extractConversationMessage(userRecord([{ type: 'text', text: `${SKILL_BODY}\n\nwallet first` }])),
+      { role: 'user', text: '/skill:review wallet first' }
+    )
   })
 })
 
@@ -166,5 +188,42 @@ describe('searchSessionFile & searchSessionsContent', () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+
+  it('finds nothing once the search is aborted', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pi-session-search-abort-'))
+    try {
+      const file = join(dir, 'session.jsonl')
+      await writeFile(file, [JSON.stringify({ type: 'session', id: 's1' }), JSON.stringify(userRecord('retry backoff'))].join('\n'), 'utf8')
+      const candidates = [makeSession(file, 's1', 100)]
+      assert.equal((await searchSessionsContent(candidates, 'retry')).length, 1)
+
+      const controller = new AbortController()
+      controller.abort()
+      assert.equal(await searchSessionFile(file, 'retry', { signal: controller.signal }), null)
+      assert.deepEqual(await searchSessionsContent(candidates, 'retry', { signal: controller.signal }), [])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('createLatestSearchSignals', () => {
+  it('aborts the older search of the same key only', () => {
+    const signals = createLatestSearchSignals<number>()
+    const first = signals.begin(1)
+    const other = signals.begin(2)
+    const second = signals.begin(1)
+    assert.equal(first.aborted, true)
+    assert.equal(second.aborted, false)
+    assert.equal(other.aborted, false)
+
+    // Ending the replaced search keeps the newer one current.
+    signals.end(1, first)
+    const third = signals.begin(1)
+    assert.equal(second.aborted, true)
+    signals.end(1, third)
+    assert.equal(signals.begin(1).aborted, false)
+    assert.equal(third.aborted, false)
   })
 })
