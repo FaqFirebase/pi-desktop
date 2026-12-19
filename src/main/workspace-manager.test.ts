@@ -23,6 +23,7 @@ import { isDisposableSessionFile, MAX_LIVE_SESSION_RUNTIMES, WorkspaceManager } 
 import { configureSessionClaims, isProcessAlive, SessionClaimStore } from './session-claims'
 import { t } from '../shared/i18n'
 import { appLog } from './app-log'
+import type { TrashItem } from './session-trash'
 import { TEMP_FILE_SUFFIX } from './atomic-file-write'
 import { makeTempDir } from '../shared/temp-dir.test-helper'
 import { readRoleOverrides, roleArgs, saveRoleOverrides } from './agent-roles'
@@ -95,13 +96,28 @@ function reportsSessionFile(manager: PiRpcManager, sessionPath: string, sessionI
 const TEST_RESOURCES_DIR = join(tmpdir(), 'pi-desktop-test-resources')
 
 /** Initialize a manager and guarantee its watchers are stopped afterward. */
-async function withManager(fn: (mgr: WorkspaceManager) => Promise<void>): Promise<void> {
-  const mgr = new WorkspaceManager((fileName) => join(TEST_RESOURCES_DIR, fileName))
+async function withManager(
+  fn: (mgr: WorkspaceManager) => Promise<void>,
+  trashItem?: TrashItem,
+): Promise<void> {
+  const mgr = new WorkspaceManager((fileName) => join(TEST_RESOURCES_DIR, fileName), trashItem)
   await mgr.initialize()
   try {
     await fn(mgr)
   } finally {
     await mgr.stopAll()
+  }
+}
+
+/** A trash that removes each path it is given and records it. */
+function recordingTrash(): { trashed: string[]; trashItem: TrashItem } {
+  const trashed: string[] = []
+  return {
+    trashed,
+    trashItem: async (targetPath) => {
+      trashed.push(targetPath)
+      await rm(targetPath, { recursive: true, force: true })
+    },
   }
 }
 
@@ -2242,21 +2258,14 @@ test('an explicit open that OMP clones via continuationOf trashes the clone and 
 
   await withSessionStores(async (roots) => {
     await withOtherPiDesktop(async (otherApp) => {
-      const trashed: string[] = []
-      const mgr = new WorkspaceManager(
-        (fileName) => join(TEST_RESOURCES_DIR, fileName),
-        async (targetPath) => {
-          trashed.push(targetPath)
-          await rm(targetPath, { recursive: true, force: true })
-        },
-      )
-      await mgr.initialize()
-      try {
+      const { trashed, trashItem } = recordingTrash()
+      await withManager(async (mgr) => {
         const workspace = await mgr.createWorkspace('Alpha', await project())
-        const origPath = await storedSession(roots.omp, '2026-12-14_orig.jsonl', { type: 'session', id: 'orig-id' })
+        const turn = { type: 'message', id: 'entry-1', message: { role: 'user', content: 'hi' } }
+        const origPath = await storedSession(roots.omp, '2026-12-14_orig.jsonl', { type: 'session', id: 'orig-id' }, turn)
         const clonePath = await storedSession(roots.omp, '2026-12-14_clone.jsonl', {
           type: 'session', id: 'clone-id', parentSession: 'orig-id', continuationOf: 'orig-id',
-        })
+        }, turn)
         const cloneArtifactDir = clonePath.slice(0, -'.jsonl'.length)
         await mkdir(cloneArtifactDir, { recursive: true })
 
@@ -2269,16 +2278,67 @@ test('an explicit open that OMP clones via continuationOf trashes the clone and 
         const refused = await mgr.startSessionRuntime(runtime.runtimeId, { sessionPath: origPath })
         assert.equal(process_.stopped, true, 'the cloning OMP process is stopped')
         assert.deepEqual(trashed, [clonePath, cloneArtifactDir], 'removal goes through the OS trash')
-        assert.equal(existsSync(clonePath), false, 'the duplicate continuationOf file is removed')
+        assert.equal(existsSync(clonePath), false, 'the transcript copy is removed')
         assert.equal(existsSync(cloneArtifactDir), false, 'the clone artifact directory is removed')
         assert.equal(existsSync(origPath), true, 'the original session is untouched')
         assert.equal(refused.status, 'error')
         assert.equal(refused.error, t('errors.session.openInAnotherProcess'))
         assert.equal(otherApp.claim(origPath), true, 'the Pi Desktop claim on the original is released')
         otherApp.release(origPath)
-      } finally {
-        await mgr.stopAll()
-      }
+      }, trashItem)
+    })
+  })
+})
+
+test('an OMP clone that holds an entry the original lacks is kept', async () => {
+  await freshDataDir()
+
+  await withSessionStores(async (roots) => {
+    const { trashed, trashItem } = recordingTrash()
+    await withManager(async (mgr) => {
+      const workspace = await mgr.createWorkspace('Alpha', await project())
+      const turn = { type: 'message', id: 'entry-1', message: { role: 'user', content: 'hi' } }
+      const lateTurn = { type: 'message', id: 'entry-2', message: { role: 'user', content: 'sent to the clone' } }
+      const origPath = await storedSession(roots.omp, '2026-12-14_orig.jsonl', { type: 'session', id: 'orig-id' }, turn)
+      const clonePath = await storedSession(roots.omp, '2026-12-14_clone.jsonl', {
+        type: 'session', id: 'clone-id', parentSession: 'orig-id', continuationOf: 'orig-id',
+      }, turn, lateTurn)
+
+      const runtime = await mgr.activateSession(workspace.id, origPath)
+      const manager = mgr.getActivePiManager()
+      assert.ok(manager)
+      fakePiProcess(manager, 964, 'stopped')
+      reportsSessionFile(manager, clonePath, 'clone-id')
+
+      const refused = await mgr.startSessionRuntime(runtime.runtimeId, { sessionPath: origPath })
+      assert.deepEqual(trashed, [], 'a clone with new work is not trashed')
+      assert.equal(existsSync(clonePath), true, 'the clone with the late entry stays on disk')
+      assert.equal(refused.status, 'error')
+    }, trashItem)
+  })
+})
+
+test('an OMP clone stays on disk when the trash refuses it', async () => {
+  await freshDataDir()
+
+  await withSessionStores(async (roots) => {
+    await withManager(async (mgr) => {
+      const workspace = await mgr.createWorkspace('Alpha', await project())
+      const origPath = await storedSession(roots.omp, '2026-12-14_orig.jsonl', { type: 'session', id: 'orig-id' })
+      const clonePath = await storedSession(roots.omp, '2026-12-14_clone.jsonl', {
+        type: 'session', id: 'clone-id', parentSession: 'orig-id', continuationOf: 'orig-id',
+      })
+
+      const runtime = await mgr.activateSession(workspace.id, origPath)
+      const manager = mgr.getActivePiManager()
+      assert.ok(manager)
+      fakePiProcess(manager, 965, 'stopped')
+      reportsSessionFile(manager, clonePath, 'clone-id')
+
+      // The default trash always refuses, as on the SSH server.
+      const refused = await mgr.startSessionRuntime(runtime.runtimeId, { sessionPath: origPath })
+      assert.equal(existsSync(clonePath), true, 'a refused trash never falls back to a permanent delete')
+      assert.equal(refused.status, 'error')
     })
   })
 })
@@ -2287,16 +2347,8 @@ test('a continuationOf file is kept when the original session header cannot be r
   await freshDataDir()
 
   await withSessionStores(async (roots) => {
-    const trashed: string[] = []
-    const mgr = new WorkspaceManager(
-      (fileName) => join(TEST_RESOURCES_DIR, fileName),
-      async (targetPath) => {
-        trashed.push(targetPath)
-        await rm(targetPath, { recursive: true, force: true })
-      },
-    )
-    await mgr.initialize()
-    try {
+    const { trashed, trashItem } = recordingTrash()
+    await withManager(async (mgr) => {
       const workspace = await mgr.createWorkspace('Alpha', await project())
       const damagedPath = join(roots.omp, '--tmp-app--', '2026-12-14_damaged.jsonl')
       await mkdir(dirname(damagedPath), { recursive: true })
@@ -2317,9 +2369,7 @@ test('a continuationOf file is kept when the original session header cannot be r
       assert.equal(existsSync(recoveryPath), true, 'the recovery transcript stays intact on disk')
       assert.equal(started.status, 'running')
       assert.equal(started.sessionPath, recoveryPath)
-    } finally {
-      await mgr.stopAll()
-    }
+    }, trashItem)
   })
 })
 
@@ -2328,6 +2378,7 @@ test('auto-resume that OMP clones via continuationOf discards the clone and star
 
   await withSessionStores(async (roots) => {
     await withOtherPiDesktop(async (otherApp) => {
+      const { trashItem } = recordingTrash()
       await withManager(async (mgr) => {
         const workspace = await mgr.createWorkspace('Alpha', await project())
         const origPath = await storedSession(roots.omp, '2026-12-14_live.jsonl', { type: 'session', id: 'live-id' })
@@ -2361,7 +2412,7 @@ test('auto-resume that OMP clones via continuationOf discards the clone and star
         assert.equal(otherApp.claim(origPath), true, 'the reservation/claim on the locked session is released')
         otherApp.release(origPath)
         assert.equal(otherApp.claim(freshPath), false, 'the new session is claimed')
-      })
+      }, trashItem)
     })
   })
 })

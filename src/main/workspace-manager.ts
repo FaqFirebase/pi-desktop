@@ -1,5 +1,5 @@
 import { basename, join, resolve } from 'path'
-import { readFile, copyFile, rm, rmdir } from 'fs/promises'
+import { readFile, copyFile, rm } from 'fs/promises'
 import { existsSync } from 'fs'
 import { homedir } from 'os'
 import { PiRpcManager, getConfiguredEngineKind } from './pi-rpc-manager'
@@ -41,7 +41,8 @@ import { JSONL_EXTENSION, pathsEqual, pathGroupKey } from './session-paths'
 import { isPathWithin, resolveRealPath } from '../../resources/path-within'
 import { appLog } from './app-log'
 import { inspectSessionContent, readSessionMetadata } from './session-metadata'
-import { deleteSessionFile, moveToTrash, type TrashItem } from './session-trash'
+import { moveToTrash, type TrashItem } from './session-trash'
+import { streamJsonlRecords } from './session-jsonl'
 import { claimSession, releaseSession } from './session-claims'
 import {
   createGitWorktree,
@@ -204,16 +205,53 @@ async function isOmpContinuationClone(clonePath: string, requestedPath: string):
   return requestedMeta?.header?.id === continuationOf
 }
 
-/** Move an immediate OMP `open-elsewhere` clone (and its empty artifact folder) to trash. */
-async function discardContinuationClone(clonePath: string, trashItem: TrashItem): Promise<void> {
-  if (!isWithinSessionRoots(clonePath) || !clonePath.endsWith(JSONL_EXTENSION)) return
-  await deleteSessionFile(clonePath, trashItem)
-  const artifactDir = clonePath.slice(0, -JSONL_EXTENSION.length)
-  if (isWithinSessionRoots(artifactDir) && existsSync(artifactDir)) {
-    if (!(await moveToTrash(artifactDir, trashItem))) {
-      await rmdir(artifactDir).catch(() => undefined)
-    }
+/** Record type of the header line that opens every session file. */
+const SESSION_HEADER_TYPE = 'session'
+
+/** Ids of the entries after a session file's header; null when one entry has no id. */
+async function sessionEntryIds(sessionPath: string): Promise<Set<string> | null> {
+  const ids = new Set<string>()
+  for await (const { record } of streamJsonlRecords(sessionPath)) {
+    if (record.type === SESSION_HEADER_TYPE) continue
+    if (typeof record.id !== 'string') return null
+    ids.add(record.id)
   }
+  return ids
+}
+
+/**
+ * True when every entry of an OMP continuation clone is also in the original.
+ * OMP copies the whole transcript into the clone, so only an entry added
+ * after the copy (a prompt that reached the clone process) makes it new work.
+ */
+async function cloneAddsNoEntries(clonePath: string, originalPath: string): Promise<boolean> {
+  try {
+    const [cloneIds, originalIds] = await Promise.all([sessionEntryIds(clonePath), sessionEntryIds(originalPath)])
+    if (!cloneIds || !originalIds) return false
+    for (const id of cloneIds) if (!originalIds.has(id)) return false
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Move an OMP `open-elsewhere` clone and its artifact folder to the trash
+ * when it holds nothing the original lacks. Never deletes for good: a clone
+ * with new entries, or one the trash refuses, stays on disk.
+ */
+async function discardContinuationClone(clonePath: string, originalPath: string, trashItem: TrashItem): Promise<void> {
+  if (!isWithinSessionRoots(clonePath) || !clonePath.endsWith(JSONL_EXTENSION)) return
+  if (!(await cloneAddsNoEntries(clonePath, originalPath))) {
+    appLog.warn('workspaces', `Kept OMP clone ${clonePath}: it holds entries that ${originalPath} does not`)
+    return
+  }
+  if (!(await moveToTrash(clonePath, trashItem))) {
+    appLog.warn('workspaces', `Kept OMP clone ${clonePath}: the trash refused it`)
+    return
+  }
+  const artifactDir = clonePath.slice(0, -JSONL_EXTENSION.length)
+  if (isWithinSessionRoots(artifactDir) && existsSync(artifactDir)) await moveToTrash(artifactDir, trashItem)
 }
 
 export class WorkspaceManager {
@@ -1018,9 +1056,9 @@ export class WorkspaceManager {
     }
     const reportedPath = reportedSessionFile(response)
     // Opening `--session` on a file locked by another live OMP process (such
-    // as a terminal or Maestri session) makes OMP clone it into a brand-new
-    // `continuationOf` file (`reason: "open-elsewhere"`). Stop that agent and
-    // delete the empty clone: auto-resume falls back to a new session, while an
+    // as a terminal or Maestri session) makes OMP copy the transcript into a
+    // new `continuationOf` file (`reason: "open-elsewhere"`). Stop that agent
+    // and trash the copy: auto-resume falls back to a new session, while an
     // explicit open fails with a clear error instead of duplicating the chat.
     if (
       requestedSessionPath &&
@@ -1034,17 +1072,12 @@ export class WorkspaceManager {
         `OMP cloned locked session ${requestedSessionPath} to ${reportedPath}; discarding clone for runtime ${runtimeId}`
       )
       await entry.manager.stopAndWait()
-      await discardContinuationClone(reportedPath, this.trashSessionFile)
+      await discardContinuationClone(reportedPath, requestedSessionPath, this.trashSessionFile)
       this.releaseSessionClaim(entry)
       if (this.sessionRuntimes.get(runtimeId) !== entry) {
         return { ...entry.info, ...entry.manager.getStatus(), active: false, closed: true }
       }
-      if (fromResumeReservation) {
-        this.detachRuntimeSessionPath(entry)
-        entry.appCreated = true
-        const { sessionPath: _dropped, ...retryOptions } = options
-        return this.startSessionRuntime(runtimeId, { ...retryOptions, continueSession: false })
-      }
+      if (fromResumeReservation) return this.restartAsNewSession(entry, options, true)
       return this.refuseExternalSession(entry, requestedSessionPath)
     }
     // --continue picks "the latest session", not one the user chose. When
@@ -1059,12 +1092,21 @@ export class WorkspaceManager {
       if (this.sessionRuntimes.get(runtimeId) !== entry) {
         return { ...entry.info, ...entry.manager.getStatus(), active: false, closed: true }
       }
-      this.detachRuntimeSessionPath(entry)
-      entry.appCreated = appCreatedBefore
-      const { sessionPath: _dropped, ...retryOptions } = options
-      return this.startSessionRuntime(runtimeId, { ...retryOptions, continueSession: false })
+      return this.restartAsNewSession(entry, options, appCreatedBefore)
     }
     return this.applySessionRuntimeState(entry, response)
+  }
+
+  /** Start a stopped runtime again on a new session when the file it asked for is taken. */
+  private restartAsNewSession(
+    entry: SessionRuntimeEntry,
+    options: PiStartOptions,
+    appCreated: boolean,
+  ): Promise<SessionRuntimeInfo> {
+    this.detachRuntimeSessionPath(entry)
+    entry.appCreated = appCreated
+    const { sessionPath: _takenPath, ...newSessionOptions } = options
+    return this.startSessionRuntime(entry.info.runtimeId, { ...newSessionOptions, continueSession: false })
   }
 
   private applySessionRuntimeState(entry: SessionRuntimeEntry, response: unknown): SessionRuntimeInfo {
@@ -1112,13 +1154,9 @@ export class WorkspaceManager {
   async restartSessionRuntime(runtimeId: string, options: PiStartOptions = {}): Promise<SessionRuntimeInfo> {
     const entry = this.sessionRuntimes.get(runtimeId)
     if (!entry) throw new Error(t('errors.session.runtimeNotFound', { runtimeId }))
-    // A turn in progress ends with the old process. Its 'working' mark must not
-    // carry over, or the new idle process looks mid-turn until it ends a turn.
     // Wait for the old process to exit so OMP releases its session lease before
     // the replacement spawns on the same file.
-    entry.info = { ...entry.info, activity: null }
-    this.emitSessionRuntime(entry)
-    await entry.manager.stopAndWait()
+    await this.stopRuntimeEntry(entry)
     if (this.sessionRuntimes.get(runtimeId) !== entry) {
       return { ...entry.info, ...entry.manager.getStatus(), active: false, closed: true }
     }
@@ -1134,10 +1172,18 @@ export class WorkspaceManager {
 
   stopSessionRuntime(runtimeId: string): void {
     const entry = this.sessionRuntimes.get(runtimeId)
-    if (!entry) return
+    if (entry) void this.stopRuntimeEntry(entry)
+  }
+
+  /**
+   * Stop a runtime's process; resolves once it exited. A turn in progress ends
+   * with the process, so its 'working' mark must not carry over, or a new idle
+   * process looks mid-turn until it ends a turn.
+   */
+  private async stopRuntimeEntry(entry: SessionRuntimeEntry): Promise<void> {
     entry.info = { ...entry.info, activity: null }
     this.emitSessionRuntime(entry)
-    entry.manager.stop()
+    await entry.manager.stopAndWait()
   }
 
   /** Close a session tab without deleting a non-empty session from disk. */

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useCallback, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAppStore, type ChatSidePanel } from './store'
+import { RELOAD_COMMAND_NAME, useAppStore, type ChatSidePanel } from './store'
 import { getAppliedThemeId, subscribeAppliedTheme } from './utils/theme'
 import { DEFAULT_SETTINGS } from '../../shared/default-settings'
 import { withGuiCommands, type GuiCommand, type PiCommand } from '../../shared/pi-command'
@@ -603,7 +603,7 @@ export function useCommandCatalog(): { builtins: BuiltinCommand[]; allCommands: 
   const builtins = useMemo<BuiltinCommand[]>(
     () => [
       { name: 'compact', description: t('commands.compact.description'), run: () => { void compactContext() } },
-      { name: 'reload', description: t('commands.reload.description'), run: () => { void reloadPi() } },
+      { name: RELOAD_COMMAND_NAME, description: t('commands.reload.description'), run: () => { void reloadPi() } },
       { name: 'model', description: t('commands.model.description'), run: requestModelSelectorOpen },
       // OMP has no clone RPC command, so the action is not offered there.
       ...(piEngine === 'omp'

@@ -101,12 +101,19 @@ test('reloadPi refuses to interrupt a turn in progress', async () => {
   )
 })
 
-test('reloadPi ignores calls while starting and coalesces concurrent reloads on the same scope', async () => {
+test('reloadPi tells the user it cannot reload while the agent is starting', async () => {
   useAppStore.setState({ piStatus: 'starting' })
-  await useAppStore.getState().reloadPi()
-  assert.deepEqual(calls, [])
 
-  useAppStore.setState({ piStatus: 'running' })
+  await useAppStore.getState().reloadPi()
+
+  assert.deepEqual(calls, [])
+  assert.deepEqual(
+    useAppStore.getState().messages.map((m) => ({ role: m.role, content: m.content })),
+    [{ role: 'system', content: t('store.messages.reloadWhileStarting', { agent: 'Pi' }) }]
+  )
+})
+
+test('reloadPi coalesces concurrent reloads on the same scope', async () => {
   let release: () => void = () => undefined
   const gate = new Promise<void>((resolve) => { release = resolve })
   restartResult = async () => {
@@ -159,6 +166,16 @@ test('sending /reload runs reloadPi instead of prompting the agent', async () =>
   assert.deepEqual(calls, ['pi.restart'])
   assert.equal(useAppStore.getState().messages.some((m) => m.role === 'user'), false)
   assert.equal(useAppStore.getState().messages.at(-1)?.content, t('store.messages.reloaded', { agent: 'Pi' }))
+})
+
+test('reloadPi without a workspace still runs once and reports the start failure', async () => {
+  useAppStore.setState({ activeWorkspace: null, activeSessionRuntimeId: null, piStatus: 'stopped', piPid: null })
+  startResult = async () => ({ status: 'error', pid: null, error: 'no workspace', engine: 'pi' })
+
+  await Promise.all([useAppStore.getState().reloadPi(), useAppStore.getState().reloadPi()])
+
+  assert.deepEqual(calls, ['pi.start'])
+  assert.equal(useAppStore.getState().messages.at(-1)?.content, t('store.messages.error', { detail: 'no workspace' }))
 })
 
 test('sending /reload with an image attachment is treated as a normal prompt', async () => {
