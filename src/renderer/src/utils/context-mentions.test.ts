@@ -3,19 +3,39 @@ import assert from 'node:assert/strict'
 import {
   buildContextMentionAttachment,
   filterContextMentions,
+  listMentionCandidates,
+  MAX_CONTEXT_MENTION_BYTES,
   truncateContextText,
 } from './context-mentions'
 
 describe('filterContextMentions', () => {
-  it('returns all built-in context mentions for an empty query', () => {
-    assert.deepEqual(filterContextMentions('').map((item) => item.kind), ['diff', 'staged', 'terminal'])
+  it('offers no context mention for a bare @', () => {
+    assert.deepEqual(filterContextMentions(''), [])
+    assert.deepEqual(filterContextMentions('  '), [])
   })
 
-  it('filters case-insensitively by kind substring', () => {
+  it('matches case-insensitively by kind prefix only', () => {
     assert.deepEqual(filterContextMentions('DIF').map((item) => item.kind), ['diff'])
     assert.deepEqual(filterContextMentions('term').map((item) => item.kind), ['terminal'])
     assert.deepEqual(filterContextMentions('staged').map((item) => item.kind), ['staged'])
+    assert.deepEqual(filterContextMentions('d').map((item) => item.kind), ['diff'])
+    assert.deepEqual(filterContextMentions('ed'), [])
     assert.deepEqual(filterContextMentions('src/index.ts'), [])
+  })
+})
+
+describe('listMentionCandidates', () => {
+  it('shows no rows until the file search of the mention answers', () => {
+    assert.deepEqual(listMentionCandidates('d', null, true), [])
+  })
+
+  it('lists context mentions before file results once files arrive', () => {
+    const rows = listMentionCandidates('d', ['docs/a.md'], true)
+    assert.deepEqual(rows.map((row) => row.kind === 'context' ? row.option.token : row.file), ['@diff', 'docs/a.md'])
+  })
+
+  it('leaves context mentions out when the composer cannot read them', () => {
+    assert.deepEqual(listMentionCandidates('d', ['docs/a.md'], false), [{ kind: 'file', file: 'docs/a.md' }])
   })
 })
 
@@ -39,6 +59,13 @@ describe('truncateContextText', () => {
 })
 
 describe('buildContextMentionAttachment', () => {
+  it('caps the text at the prompt size limit with a truncation note', () => {
+    const att = buildContextMentionAttachment('diff', 'x'.repeat(MAX_CONTEXT_MENTION_BYTES * 2), 1)
+    assert.ok(att?.kind === 'text')
+    assert.ok(new TextEncoder().encode(att.content).length <= MAX_CONTEXT_MENTION_BYTES)
+    assert.ok(att.content.endsWith('prompt size limit]'))
+  })
+
   it('returns null for empty or whitespace content', () => {
     assert.equal(buildContextMentionAttachment('diff', '   \n\t  ', 1), null)
   })

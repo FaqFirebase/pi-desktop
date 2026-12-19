@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../store'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
@@ -32,10 +32,15 @@ import { GitConveyorActions, type GitCommitSelection } from './git-conveyor-acti
 import { openFilePreview } from './chat-file-link'
 import { joinWorkspacePath, workspaceRelativeGitPath } from '../utils/workspace-path'
 import {
+  addDiffReviewComment,
+  clearDiffReviewComments,
   diffLineReviewTarget,
   diffReviewAnchorKey,
+  diffReviewComments,
   formatDiffReviewPrompt,
   partitionReviewComments,
+  removeDiffReviewComment,
+  subscribeDiffReviewComments,
   type DiffReviewComment,
   type DiffReviewMode,
   type DiffReviewTarget,
@@ -85,10 +90,7 @@ export function DiffViewer({ onClose }: DiffViewerProps = {}): React.JSX.Element
   const [discarding, setDiscarding] = useState(false)
   const discardBusy = useRef(false)
   const [discardError, setDiscardError] = useState<string | null>(null)
-  const [reviewComments, setReviewComments] = useState<DiffReviewComment[]>([])
   const [reviewDraft, setReviewDraft] = useState<DiffReviewTarget | null>(null)
-  const [reviewDraftText, setReviewDraftText] = useState('')
-  const nextCommentId = useRef(1)
   const setCurrentView = useAppStore((state) => state.setCurrentView)
   const insertPrompt = useAppStore((state) => state.insertPrompt)
   const shortcutActive = useAppStore((state) =>
@@ -103,6 +105,7 @@ export function DiffViewer({ onClose }: DiffViewerProps = {}): React.JSX.Element
   }, [shortcutActive, shortcutRequest])
   const workspaceId = useAppStore((state) => state.activeWorkspace?.id)
   const workspacePath = useAppStore((state) => state.activeWorkspace?.path)
+  const reviewComments = useSyncExternalStore(subscribeDiffReviewComments, () => diffReviewComments(workspaceId))
   // The chat's diff pane stays mounted while another view hides the chat; the
   // Diff view page is mounted only while it is the current view.
   const visible = useAppStore((state) => onClose ? isChatVisible(state) : !isGlobalWorkflowOpen(state))
@@ -162,16 +165,13 @@ export function DiffViewer({ onClose }: DiffViewerProps = {}): React.JSX.Element
 
   useEffect(() => {
     setExpandedFiles(new Set())
-    setReviewComments([])
     setReviewDraft(null)
-    setReviewDraftText('')
   }, [workspaceId])
 
   const diffMode: DiffReviewMode = stagedMode ? 'staged' : 'working'
 
   useEffect(() => {
     setReviewDraft(null)
-    setReviewDraftText('')
   }, [diffMode])
 
   const { anchoredByKey: commentsByAnchor, staleInMode: staleReviewComments } = useMemo(
@@ -187,40 +187,33 @@ export function DiffViewer({ onClose }: DiffViewerProps = {}): React.JSX.Element
     }
     return counts
   }, [reviewComments, diffMode])
+  // Comments on the other diff are hidden here but still go with Send to chat.
+  const otherModeCommentCount = reviewComments.filter((comment) => comment.mode !== diffMode).length
 
-  const startReviewComment = useCallback((target: DiffReviewTarget) => {
-    setReviewDraft(target)
-    setReviewDraftText('')
-  }, [])
+  const cancelReviewComment = useCallback(() => setReviewDraft(null), [])
 
-  const cancelReviewComment = useCallback(() => {
+  const saveReviewComment = useCallback((body: string) => {
+    if (!workspaceId || !reviewDraft || !body.trim()) return
+    addDiffReviewComment(workspaceId, reviewDraft, body)
     setReviewDraft(null)
-    setReviewDraftText('')
-  }, [])
-
-  const saveReviewComment = useCallback(() => {
-    if (!reviewDraft) return
-    const trimmed = reviewDraftText.trim()
-    if (!trimmed) return
-    const id = String(nextCommentId.current++)
-    setReviewComments((prev) => [...prev, { ...reviewDraft, id, body: trimmed }])
-    setReviewDraft(null)
-    setReviewDraftText('')
-  }, [reviewDraft, reviewDraftText])
+  }, [workspaceId, reviewDraft])
 
   const removeReviewComment = useCallback((id: string) => {
-    setReviewComments((prev) => prev.filter((comment) => comment.id !== id))
-  }, [])
+    if (workspaceId) removeDiffReviewComment(workspaceId, id)
+  }, [workspaceId])
+
+  const clearReviewComments = useCallback(() => {
+    if (workspaceId) clearDiffReviewComments(workspaceId)
+    setReviewDraft(null)
+  }, [workspaceId])
 
   const sendReviewToChat = useCallback(() => {
     const formatted = formatDiffReviewPrompt(reviewComments)
     if (!formatted) return
+    // insertPrompt also shows the chat when the Diff view is the current view.
     insertPrompt(formatted)
-    setReviewComments([])
-    setReviewDraft(null)
-    setReviewDraftText('')
-    if (!onClose) setCurrentView('chat')
-  }, [reviewComments, insertPrompt, onClose, setCurrentView])
+    clearReviewComments()
+  }, [reviewComments, insertPrompt, clearReviewComments])
 
   const discard = async (selected: DiffFileBlock[]): Promise<void> => {
     if (!workspaceId || stagedMode || discardBusy.current) return
@@ -313,15 +306,18 @@ export function DiffViewer({ onClose }: DiffViewerProps = {}): React.JSX.Element
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-secondary">
                 {t('diff.review.pendingCount', { count: reviewComments.length })}
+                {otherModeCommentCount > 0 && (
+                  <span className="ml-1.5 text-dim">
+                    {stagedMode
+                      ? t('diff.review.inWorkingView', { count: otherModeCommentCount })
+                      : t('diff.review.inStagedView', { count: otherModeCommentCount })}
+                  </span>
+                )}
               </span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setReviewComments([])
-                    setReviewDraft(null)
-                    setReviewDraftText('')
-                  }}
+                  onClick={clearReviewComments}
                   className={clsx(TOOLBAR_BUTTON, 'border-border px-2 text-muted hover:bg-surface-hover hover:text-primary')}
                 >
                   {t('diff.review.clearAll')}
@@ -332,7 +328,7 @@ export function DiffViewer({ onClose }: DiffViewerProps = {}): React.JSX.Element
                   className={clsx(TOOLBAR_BUTTON, 'border-accent/50 bg-accent-bg/20 px-2 text-accent-fg hover:bg-accent-bg/30')}
                 >
                   <Send size={11} aria-hidden="true" />
-                  {t('diff.review.sendToChat')}
+                  {t('common.sendToChat')}
                 </button>
               </div>
             </div>
@@ -419,9 +415,7 @@ export function DiffViewer({ onClose }: DiffViewerProps = {}): React.JSX.Element
                 commentCount={commentCountByFile.get(file.label) ?? 0}
                 commentsByAnchor={commentsByAnchor}
                 activeDraft={reviewDraft?.mode === diffMode && reviewDraft?.filePath === file.label ? reviewDraft : null}
-                draftText={reviewDraftText}
-                onDraftTextChange={setReviewDraftText}
-                onStartComment={startReviewComment}
+                onStartComment={setReviewDraft}
                 onSaveComment={saveReviewComment}
                 onCancelComment={cancelReviewComment}
                 onRemoveComment={removeReviewComment}
@@ -501,8 +495,6 @@ function DiffFileEntry({
   commentCount,
   commentsByAnchor,
   activeDraft,
-  draftText,
-  onDraftTextChange,
   onStartComment,
   onSaveComment,
   onCancelComment,
@@ -519,10 +511,8 @@ function DiffFileEntry({
   commentCount: number
   commentsByAnchor: Map<string, DiffReviewComment[]>
   activeDraft: DiffReviewTarget | null
-  draftText: string
-  onDraftTextChange: (value: string) => void
   onStartComment: (target: DiffReviewTarget) => void
-  onSaveComment: () => void
+  onSaveComment: (body: string) => void
   onCancelComment: () => void
   onRemoveComment: (id: string) => void
   onToggle: () => void
@@ -602,11 +592,10 @@ function DiffFileEntry({
                   key={hunkIdx}
                   diffMode={diffMode}
                   filePath={file.label}
+                  oldFilePath={file.paths?.oldPath ?? file.label}
                   lines={hunk}
                   commentsByAnchor={commentsByAnchor}
                   activeDraft={activeDraft}
-                  draftText={draftText}
-                  onDraftTextChange={onDraftTextChange}
                   onStartComment={onStartComment}
                   onSaveComment={onSaveComment}
                   onCancelComment={onCancelComment}
@@ -621,14 +610,15 @@ function DiffFileEntry({
   )
 }
 
-function DiffHunk({
+// Memoized with stable callbacks, so opening or closing a draft re-renders only
+// the hunks whose props changed; the draft text itself lives in the editor.
+const DiffHunk = memo(function DiffHunk({
   diffMode,
   filePath,
+  oldFilePath,
   lines,
   commentsByAnchor,
   activeDraft,
-  draftText,
-  onDraftTextChange,
   onStartComment,
   onSaveComment,
   onCancelComment,
@@ -636,13 +626,12 @@ function DiffHunk({
 }: {
   diffMode: DiffReviewMode
   filePath: string
+  oldFilePath: string
   lines: DiffLine[]
   commentsByAnchor: Map<string, DiffReviewComment[]>
   activeDraft: DiffReviewTarget | null
-  draftText: string
-  onDraftTextChange: (value: string) => void
   onStartComment: (target: DiffReviewTarget) => void
-  onSaveComment: () => void
+  onSaveComment: (body: string) => void
   onCancelComment: () => void
   onRemoveComment: (id: string) => void
 }): React.JSX.Element {
@@ -651,7 +640,7 @@ function DiffHunk({
   return (
     <>
       {lines.map((line, i) => {
-        const target = diffLineReviewTarget(diffMode, filePath, line)
+        const target = diffLineReviewTarget(diffMode, filePath, line, oldFilePath)
         const anchorKey = target ? diffReviewAnchorKey(target.mode, target.filePath, target.side, target.lineNumber) : null
         const lineComments = anchorKey ? (commentsByAnchor.get(anchorKey) ?? []) : []
         const isDraftHere = Boolean(
@@ -722,46 +711,7 @@ function DiffHunk({
             {isDraftHere && (
               <tr className="bg-surface">
                 <td colSpan={4} className="border-y border-border px-3 py-2 font-sans text-xs">
-                  <div className="flex flex-col gap-2 rounded-md border border-accent/40 bg-card p-2">
-                    <textarea
-                      autoFocus
-                      rows={2}
-                      value={draftText}
-                      onChange={(e) => onDraftTextChange(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (isImeComposing(e.nativeEvent)) return
-                        if (claimEscape(e.nativeEvent)) {
-                          onCancelComment()
-                        } else if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault()
-                          onSaveComment()
-                        }
-                      }}
-                      placeholder={t('diff.review.placeholder')}
-                      aria-label={t('diff.review.placeholder')}
-                      className="w-full resize-y rounded border border-border bg-app px-2 py-1.5 text-xs text-primary placeholder:text-faint outline-none focus:border-accent"
-                    />
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={onCancelComment}
-                        className={clsx(TOOLBAR_BUTTON, 'border-border px-2 text-muted hover:bg-surface-hover hover:text-primary')}
-                      >
-                        {t('common.cancel')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onSaveComment}
-                        disabled={!draftText.trim()}
-                        className={clsx(
-                          TOOLBAR_BUTTON,
-                          'border-accent/50 bg-accent-bg/20 px-2 text-accent-fg hover:bg-accent-bg/30 disabled:cursor-not-allowed disabled:opacity-40'
-                        )}
-                      >
-                        {t('diff.review.addButton')}
-                      </button>
-                    </div>
-                  </div>
+                  <ReviewCommentEditor onSave={onSaveComment} onCancel={onCancelComment} />
                 </td>
               </tr>
             )}
@@ -769,6 +719,58 @@ function DiffHunk({
         )
       })}
     </>
+  )
+})
+
+// The draft text is local state, so typing re-renders only this editor.
+function ReviewCommentEditor({ onSave, onCancel }: {
+  onSave: (body: string) => void
+  onCancel: () => void
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const [text, setText] = useState('')
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-accent/40 bg-card p-2">
+      <textarea
+        autoFocus
+        rows={2}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (isImeComposing(e.nativeEvent)) return
+          if (claimEscape(e.nativeEvent)) {
+            onCancel()
+          } else if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault()
+            onSave(text)
+          }
+        }}
+        placeholder={t('diff.review.placeholder')}
+        aria-label={t('diff.review.placeholder')}
+        className="w-full resize-y rounded border border-border bg-app px-2 py-1.5 text-xs text-primary placeholder:text-faint outline-none focus:border-accent"
+      />
+      <div className="flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          onClick={onCancel}
+          className={clsx(TOOLBAR_BUTTON, 'border-border px-2 text-muted hover:bg-surface-hover hover:text-primary')}
+        >
+          {t('common.cancel')}
+        </button>
+        <button
+          type="button"
+          onClick={() => onSave(text)}
+          disabled={!text.trim()}
+          className={clsx(
+            TOOLBAR_BUTTON,
+            'border-accent/50 bg-accent-bg/20 px-2 text-accent-fg hover:bg-accent-bg/30 disabled:cursor-not-allowed disabled:opacity-40'
+          )}
+        >
+          {t('diff.review.addButton')}
+        </button>
+      </div>
+    </div>
   )
 }
 

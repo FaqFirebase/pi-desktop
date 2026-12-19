@@ -21,7 +21,7 @@ import {
   Maximize2,
   Minimize2,
   Trash2,
-  MessageSquarePlus,
+  Send,
 } from 'lucide-react'
 import { buildContextMentionAttachment } from '../utils/context-mentions'
 import {
@@ -130,25 +130,27 @@ function TerminalFrame({ workspaceId, visible }: { workspaceId: string; visible:
     setProgramLabels((labels) => ({ ...labels, [slot]: label }))
   }, [])
 
+  // The selection or recent output of the terminal on screen, else of the shell.
+  const readShownTerminal = useCallback((): string => {
+    const terminal = terminalsRef.current[shownSlotRef.current] ?? terminalsRef.current.shell
+    return terminal ? extractTerminalContext(terminal) : ''
+  }, [])
+
   useEffect(() => {
-    const reader = (): string => {
-      const current = terminalsRef.current[shownSlotRef.current] ?? terminalsRef.current.shell
-      return current ? extractTerminalContext(current) : ''
-    }
-    registerWorkspaceTerminalReader(workspaceId, reader)
-    return () => unregisterWorkspaceTerminalReader(workspaceId, reader)
-  }, [workspaceId])
+    registerWorkspaceTerminalReader(workspaceId, readShownTerminal)
+    return () => unregisterWorkspaceTerminalReader(workspaceId, readShownTerminal)
+  }, [workspaceId, readShownTerminal])
 
   const sendToChat = useCallback((rawText?: string) => {
-    const terminal = terminalsRef.current[shownSlotRef.current] ?? terminalsRef.current.shell
-    const content = rawText ?? (terminal ? extractTerminalContext(terminal) : '')
-    const attachment = buildContextMentionAttachment('terminal', content, Date.now())
+    const attachment = buildContextMentionAttachment('terminal', rawText ?? readShownTerminal(), Date.now())
     if (!attachment) return
-    const store = useAppStore.getState()
-    if (store.stagePickedAttachments(workspaceId, [attachment])) {
+    if (useAppStore.getState().stagePickedAttachments(workspaceId, [attachment])) {
+      // A maximized terminal leaves the composer no height: restore it so the
+      // attachment and the focused composer are on screen.
+      setMaximized(false)
       useAppStore.setState({ composerFocusRequested: true })
     }
-  }, [workspaceId])
+  }, [workspaceId, readShownTerminal])
 
   const sessionProps = { workspaceId, maximized, registerTerminal, setProgramLabel, onSendToChat: sendToChat }
 
@@ -204,9 +206,9 @@ function TerminalFrame({ workspaceId, visible }: { workspaceId: string; visible:
             onClick={() => sendToChat()}
             className="rounded p-1 text-faint hover:text-muted transition-colors"
             title={t('terminal.sendToChatTitle')}
-            aria-label={t('terminal.sendToChatAriaLabel')}
+            aria-label={t('common.sendToChat')}
           >
-            <MessageSquarePlus size={12} />
+            <Send size={12} />
           </button>
           <button
             onClick={() => terminalsRef.current[shownSlot]?.clear()}

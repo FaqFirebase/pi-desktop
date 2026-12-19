@@ -9,7 +9,10 @@ export type DiffReviewMode = 'working' | 'staged'
 
 export interface DiffReviewTarget {
   readonly mode: DiffReviewMode
+  /** The file as the diff lists it (its new path); anchors the comment. */
   readonly filePath: string
+  /** The path the line number counts in: the old path for a removed line of a renamed file. */
+  readonly linePath: string
   readonly side: DiffReviewSide
   readonly lineNumber: number
   readonly lineContent: string
@@ -45,14 +48,15 @@ export function diffLineReviewTarget(
   mode: DiffReviewMode,
   filePath: string,
   line: DiffLineLike,
+  oldFilePath: string = filePath,
 ): DiffReviewTarget | null {
   if (line.type === 'remove') {
     if (line.oldLine === undefined) return null
-    return { mode, filePath, side: 'old', lineNumber: line.oldLine, lineContent: line.content }
+    return { mode, filePath, linePath: oldFilePath, side: 'old', lineNumber: line.oldLine, lineContent: line.content }
   }
   if (line.type === 'add' || line.type === 'context') {
     if (line.newLine === undefined) return null
-    return { mode, filePath, side: 'new', lineNumber: line.newLine, lineContent: line.content }
+    return { mode, filePath, linePath: filePath, side: 'new', lineNumber: line.newLine, lineContent: line.content }
   }
   return null
 }
@@ -116,9 +120,28 @@ function formatCodeSnippet(lineContent: string): string {
   return `${fence} ${trimmed} ${fence}`
 }
 
+// The prompt names the diff each comment was made on: the view shows one mode
+// at a time, but one send carries the comments of both.
+const MODE_PROMPT_LABEL: Record<DiffReviewMode, string> = {
+  working: 'unstaged changes',
+  staged: 'staged changes',
+}
+
+const SIDE_ORDER: Record<DiffReviewSide, number> = { old: 0, new: 1 }
+
+function compareReviewLines(a: DiffReviewComment, b: DiffReviewComment): number {
+  return a.lineNumber - b.lineNumber || SIDE_ORDER[a.side] - SIDE_ORDER[b.side]
+}
+
+function reviewLineLocation(comment: DiffReviewComment): string {
+  if (comment.side === 'new') return `line ${comment.lineNumber}`
+  const removed = `removed line ${comment.lineNumber}`
+  return comment.linePath === comment.filePath ? removed : `${removed} of \`${comment.linePath}\``
+}
+
 /**
  * Format collected inline diff comments into a single prompt block grouped by
- * file order of appearance and sorted by line number within each file.
+ * file and diff mode in order of appearance, sorted by line within each group.
  */
 export function formatDiffReviewPrompt(comments: readonly DiffReviewComment[]): string {
   const valid = comments
@@ -126,23 +149,23 @@ export function formatDiffReviewPrompt(comments: readonly DiffReviewComment[]): 
     .filter((comment) => comment.body.length > 0)
   if (valid.length === 0) return ''
 
-  const byFile = new Map<string, DiffReviewComment[]>()
+  const groups = new Map<string, DiffReviewComment[]>()
   for (const comment of valid) {
-    const list = byFile.get(comment.filePath) ?? []
+    const key = `${comment.mode}\0${comment.filePath}`
+    const list = groups.get(key) ?? []
     list.push(comment)
-    byFile.set(comment.filePath, list)
+    groups.set(key, list)
   }
 
   const lines: string[] = ['Please address these diff review comments:']
-  for (const [filePath, fileComments] of byFile) {
-    const sorted = [...fileComments].sort((a, b) => a.lineNumber - b.lineNumber || (a.side === 'old' ? -1 : 1))
+  for (const group of groups.values()) {
+    const { filePath, mode } = group[0]
     lines.push('')
-    lines.push(`File: \`${filePath}\``)
-    for (const comment of sorted) {
-      const location = comment.side === 'old' ? `removed line ${comment.lineNumber}` : `line ${comment.lineNumber}`
+    lines.push(`File: \`${filePath}\` (${MODE_PROMPT_LABEL[mode]})`)
+    for (const comment of [...group].sort(compareReviewLines)) {
+      const location = reviewLineLocation(comment)
       const snippet = formatCodeSnippet(comment.lineContent)
-      const header = snippet ? `- ${location} (${snippet}):` : `- ${location}:`
-      lines.push(header)
+      lines.push(snippet ? `- ${location} (${snippet}):` : `- ${location}:`)
       for (const bodyLine of comment.body.split('\n')) {
         lines.push(`  ${bodyLine}`)
       }
@@ -150,4 +173,45 @@ export function formatDiffReviewPrompt(comments: readonly DiffReviewComment[]): 
   }
 
   return lines.join('\n')
+}
+
+// Review comments live here, keyed by workspace id, so they outlive the Diff
+// view: switching views or closing the chat's diff pane keeps them until they
+// are sent or cleared. Shaped for useSyncExternalStore.
+const NO_REVIEW_COMMENTS: readonly DiffReviewComment[] = []
+const reviewCommentsByWorkspace = new Map<string, readonly DiffReviewComment[]>()
+const reviewCommentListeners = new Set<() => void>()
+let nextReviewCommentId = 1
+
+export function diffReviewComments(workspaceId: string | undefined): readonly DiffReviewComment[] {
+  return (workspaceId && reviewCommentsByWorkspace.get(workspaceId)) || NO_REVIEW_COMMENTS
+}
+
+export function subscribeDiffReviewComments(listener: () => void): () => void {
+  reviewCommentListeners.add(listener)
+  return () => {
+    reviewCommentListeners.delete(listener)
+  }
+}
+
+function setDiffReviewComments(workspaceId: string, comments: readonly DiffReviewComment[]): void {
+  if (comments.length > 0) reviewCommentsByWorkspace.set(workspaceId, comments)
+  else reviewCommentsByWorkspace.delete(workspaceId)
+  for (const listener of reviewCommentListeners) listener()
+}
+
+/** Save a comment on `target`; a blank body saves nothing. */
+export function addDiffReviewComment(workspaceId: string, target: DiffReviewTarget, body: string): void {
+  const trimmed = body.trim()
+  if (!trimmed) return
+  const comment = { ...target, id: String(nextReviewCommentId++), body: trimmed }
+  setDiffReviewComments(workspaceId, [...diffReviewComments(workspaceId), comment])
+}
+
+export function removeDiffReviewComment(workspaceId: string, id: string): void {
+  setDiffReviewComments(workspaceId, diffReviewComments(workspaceId).filter((comment) => comment.id !== id))
+}
+
+export function clearDiffReviewComments(workspaceId: string): void {
+  setDiffReviewComments(workspaceId, NO_REVIEW_COMMENTS)
 }

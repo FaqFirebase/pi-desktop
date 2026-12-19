@@ -3,7 +3,6 @@
 // normal text attachments, `composePrompt` wraps them as untrusted data at send
 // time and shows them as removable chips in the composer.
 
-import { MAX_ATTACHMENT_BYTES } from '../../../shared/attachment-rules'
 import type { ComposerAttachment } from '../store'
 
 export type ContextMentionKind = 'diff' | 'staged' | 'terminal'
@@ -23,15 +22,45 @@ export const CONTEXT_MENTIONS: readonly ContextMentionOption[] = [
 
 export const CONTEXT_MENTION_PATH_PREFIX = 'context-mention://'
 
-const TRUNCATED_HEAD_NOTE = '\n\n... [truncated to fit attachment limit]'
-const TRUNCATED_TAIL_NOTE = '... [earlier output truncated to fit attachment limit]\n\n'
+const BYTES_PER_KILOBYTE = 1024
+// The text goes inline into one prompt, so the cap is prompt sized (about 64k
+// tokens), far below the 25 MB file attachment limit.
+export const MAX_CONTEXT_MENTION_BYTES = 256 * BYTES_PER_KILOBYTE
+
+const TRUNCATED_HEAD_NOTE = '\n\n... [truncated: the rest did not fit the prompt size limit]'
+const TRUNCATED_TAIL_NOTE = '... [earlier output truncated: it did not fit the prompt size limit]\n\n'
 const encoder = new TextEncoder()
 
-/** Match built-in context mentions against the text after `@`. Empty query returns all. */
+/**
+ * Match built-in context mentions whose name starts with the text after `@`.
+ * A bare `@` matches none, so it never offers to attach a whole diff.
+ */
 export function filterContextMentions(query: string): ContextMentionOption[] {
   const normalized = query.trim().toLowerCase()
-  if (!normalized) return [...CONTEXT_MENTIONS]
-  return CONTEXT_MENTIONS.filter((option) => option.kind.includes(normalized))
+  if (!normalized) return []
+  return CONTEXT_MENTIONS.filter((option) => option.kind.startsWith(normalized))
+}
+
+export type MentionCandidate<File> =
+  | { readonly kind: 'context'; readonly option: ContextMentionOption }
+  | { readonly kind: 'file'; readonly file: File }
+
+/**
+ * Rows of the `@` popup: context mentions first, then file results. `files`
+ * is null until the file search of this mention answers; until then there
+ * are no rows, so a context row never appears alone and gets picked by an
+ * Enter meant for a file that was about to show.
+ */
+export function listMentionCandidates<File>(
+  query: string,
+  files: readonly File[] | null,
+  withContext: boolean,
+): MentionCandidate<File>[] {
+  if (files === null) return []
+  const contextRows = withContext
+    ? filterContextMentions(query).map((option): MentionCandidate<File> => ({ kind: 'context', option }))
+    : []
+  return [...contextRows, ...files.map((file): MentionCandidate<File> => ({ kind: 'file', file }))]
 }
 
 function utf8Bytes(text: string): number {
@@ -85,7 +114,7 @@ export function buildContextMentionAttachment(
   kind: ContextMentionKind,
   rawContent: string,
   nonce: number,
-  maxBytes: number = MAX_ATTACHMENT_BYTES,
+  maxBytes: number = MAX_CONTEXT_MENTION_BYTES,
 ): ComposerAttachment | null {
   if (!rawContent.trim()) return null
   const option = CONTEXT_MENTIONS.find((entry) => entry.kind === kind)

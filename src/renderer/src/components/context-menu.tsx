@@ -11,7 +11,7 @@ import {
   ArchiveRestore,
   Trash2,
   MessageSquare,
-  MessageSquarePlus,
+  Send,
   StickyNote,
   Pencil,
   Pin,
@@ -566,7 +566,7 @@ export function buildTerminalContextMenu(
       {
         id: 'terminal-send-to-chat',
         label: hasSelection ? t('terminal.sendSelectionToChat') : t('terminal.sendOutputToChat'),
-        icon: <MessageSquarePlus size={14} />,
+        icon: <Send size={14} />,
         disabled: contextText.length === 0,
         action: () => {
           if (contextText.length > 0) onSendToChat(contextText)
