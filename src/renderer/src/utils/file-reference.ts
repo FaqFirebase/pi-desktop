@@ -19,7 +19,7 @@ const FILE_EXTENSIONS = new Set([
   'sh', 'bash', 'zsh', 'ps1', 'bat', 'cmd',
   'sql', 'graphql', 'gql', 'proto', 'tcl', 'gradle', 'groovy',
   'lock', 'gitignore', 'dockerignore', 'editorconfig',
-  'pdf',
+  'pdf', 'zip', 'mp4',
   ...IMAGE_EXTENSIONS,
 ])
 
@@ -45,6 +45,21 @@ const UNLISTED_EXTENSION_RE = /^(?:[a-z][a-z0-9]*|[A-Z][A-Z0-9]*)$/
 const VERSION_STEM_RE = /^v?\d+$/i
 // A first segment that reads as a web host (`github.com/foo/bar.js`).
 const HOST_SEGMENT_RE = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:com|org|net|io|dev|ai|co|edu|gov)$/i
+
+/**
+ * On explicit right-click we can verify a less obvious filename on disk.
+ * Do not make identifiers like `object.property` clickable while streaming.
+ */
+export function isFileMenuCandidate(text: string): boolean {
+  const name = text.trim()
+  if (!name || /[\r\n]/.test(name) || name.includes('://')) return false
+  const path = toForwardSlashes(name)
+  if (path.split('/').includes('..') || path.endsWith('/')) return false
+  if (!/^(?:[a-z]:\/)?[\p{L}\p{M}\p{N} _./()+@#-]+$/iu.test(path)) return false
+  if (path.includes('/')) return true
+  const dot = path.lastIndexOf('.')
+  return dot > 0 && dot < path.length - 1 && !VERSION_STEM_RE.test(path.slice(0, dot))
+}
 
 function extensionOf(name: string): string {
   const dot = name.lastIndexOf('.')

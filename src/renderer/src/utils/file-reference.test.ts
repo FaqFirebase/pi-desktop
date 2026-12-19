@@ -1,6 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isImagePath, parseFileReference, pickReferencedFile } from './file-reference'
+import { isFileMenuCandidate, isImagePath, parseFileReference, pickReferencedFile } from './file-reference'
+
+test('bare ZIP and MP4 artifacts offer file actions without a directory prefix', () => {
+  for (const name of ['build.zip', 'clip.Mp4']) assert.deepEqual(parseFileReference(name), { absolutePath: null })
+})
+
+test('right-click can check unusual filenames without making them clickable code', () => {
+  for (const name of ['car.rpf', 'out/模型.7z', 'dist/My report (1).XyZ', 'C:\\data\\vídeo final.MP4', 'build/LICENSE']) {
+    assert.equal(isFileMenuCandidate(name), true, name)
+  }
+  for (const name of ['../data.zip', 'a\\..\\b.rpf', 'https://example.org/a.ts', 'file:stream', 'src/', 'x = 5', 'foo()']) {
+    assert.equal(isFileMenuCandidate(name), false, name)
+  }
+})
 
 test('parseFileReference reads relative names and absolute paths', () => {
   assert.deepEqual(parseFileReference('src/app.ts'), { absolutePath: null })

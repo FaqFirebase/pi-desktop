@@ -1171,6 +1171,7 @@
       "systemOpenFailed": "O sistema não conseguiu abrir este arquivo ou pasta."
     },
     "refusalTitle": "Não foi possível abrir",
+    "showInExplorer": "Mostrar no Explorador de Arquivos",
     "showInFolder": "Mostrar na pasta"
   },
   "packages": {

@@ -9,6 +9,7 @@ Pi Desktop is in alpha, so expect rough edges.
 ## What it does
 
 - Streaming chat with thinking blocks and tool calls. Consecutive tool calls fold into groups, file reads show as line-numbered code, and edits show as diffs. SVG blocks and LaTeX math render inline, and file names in replies open a preview pane. Persian, Arabic, and Hebrew text runs right to left
+- Right-click a file name in inline code to choose **Show in File Explorer** on Windows (**Show in Folder** elsewhere) or **Open with System App**. Use the project-relative path for generated files such as `dist/report.zip` or `out/demo.mp4`. Unrecognized extensions get file actions when the file is found. Runnable files cannot be opened with the system app.
 - Composer with `@` file mentions, prompt recall with `Up`/`Down`, a model picker you can drive from the keyboard, and file or image attachments (pick, paste, or drop them)
 - Filter models by provider or pinned favorites. Star a model to pin it at the top, or collapse providers you rarely use. Search still finds models in collapsed groups. Pins and collapsed groups are saved on this device
 - While a turn runs, new messages wait in a queue and send when it ends. The composer shows how long the turn has run, and offers Stop when the model has sent nothing for 30 seconds. After a reply, the agent can suggest up to three next steps; click one to put it in the message box

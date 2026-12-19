@@ -1,11 +1,11 @@
 import { sidePanelHidesPreview, useAppStore, type PreviewTarget } from '../store'
-import { workspaceRelativePath } from '../utils/workspace-path'
+import { joinWorkspacePath, workspaceRelativePath } from '../utils/workspace-path'
 import { isAbsolutePath, isImagePath, parseFileReference, pickReferencedFile, toForwardSlashes } from '../utils/file-reference'
 
 /** An absolute path relative to the active workspace root; null outside it or with no workspace. */
 function activeWorkspaceRelativePath(absolutePath: string): string | null {
   const root = useAppStore.getState().activeWorkspace?.path
-  return root ? workspaceRelativePath(root, absolutePath) : null
+  return root && !absolutePath.split('/').includes('..') ? workspaceRelativePath(root, absolutePath) : null
 }
 
 /**
@@ -51,8 +51,8 @@ async function isExistingFile(absolutePath: string): Promise<boolean> {
  * active workspace and only when the file exists (the code editor reads paths
  * there; the HTML preview loads via file:// so it works regardless), with the
  * basename as relativePath so the header stays readable and language/preview
- * detection still works. A relative name resolves to the workspace search hit
- * at that path (pickReferencedFile). Null when nothing resolves.
+ * detection still works. Check the exact relative path before searching:
+ * generated files in dist, build and out are deliberately absent from search.
  */
 export async function resolveChatFileTarget(text: string): Promise<Omit<PreviewTarget, 'kind'> | null> {
   const original = text.trim()
@@ -61,12 +61,22 @@ export async function resolveChatFileTarget(text: string): Promise<Omit<PreviewT
   if (!base) return null
 
   try {
+    const workspace = useAppStore.getState().activeWorkspace
+    if (!workspace || raw.split('/').includes('..')) return null
     if (isAbsolutePath(raw)) {
       if (activeWorkspaceRelativePath(raw) === null || !(await isExistingFile(original))) return null
+      if (workspace.id !== useAppStore.getState().activeWorkspace?.id) return null
       return { name: base, path: original, relativePath: base }
     }
 
+    if (raw.includes(':')) return null
+    const path = joinWorkspacePath(workspace.path, raw)
+    const exists = await isExistingFile(path)
+    if (workspace.id !== useAppStore.getState().activeWorkspace?.id) return null
+    if (exists) return { name: base, path, relativePath: raw }
+
     const match = pickReferencedFile(await window.piDesktop.files.search(base), raw)
+    if (workspace.id !== useAppStore.getState().activeWorkspace?.id) return null
     return match ? { name: match.name, path: match.path, relativePath: match.relativePath } : null
   } catch {
     // File service unavailable or no active workspace.

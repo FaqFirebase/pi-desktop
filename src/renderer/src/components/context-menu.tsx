@@ -64,7 +64,7 @@ const MENU_ITEM_HEIGHT = 32
 const PADDING = 8
 
 export function useContextMenu(): {
-  show: (e: React.MouseEvent, items: ContextMenuItem[]) => void
+  show: (e: React.MouseEvent, items: ContextMenuItem[], more?: Promise<ContextMenuItem[]>) => void
   hide: () => void
   ContextMenuComponent: React.JSX.Element | null
 } {
@@ -78,7 +78,7 @@ export function useContextMenu(): {
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLElement | null>(null)
 
-  const show = useCallback((e: React.MouseEvent, items: ContextMenuItem[]) => {
+  const show = useCallback((e: React.MouseEvent, items: ContextMenuItem[], more?: Promise<ContextMenuItem[]>) => {
     e.preventDefault()
     e.stopPropagation()
 
@@ -101,6 +101,16 @@ export function useContextMenu(): {
     }
 
     setState({ visible: true, x, y, items })
+    // A slow file lookup must not reopen a dismissed menu or replace a newer one.
+    if (more) void more.then((extra) => {
+      if (!extra.length) return
+      setState((current) => {
+        if (!current.visible || current.items !== items) return current
+        const combined = [...items, ...extra]
+        const height = combined.filter((item) => !item.divider).length * MENU_ITEM_HEIGHT + 20
+        return { ...current, items: combined, y: Math.max(PADDING, Math.min(y, viewportHeight - height - PADDING)) }
+      })
+    })
   }, [])
 
   const hide = useCallback(() => {
@@ -635,7 +645,12 @@ export function buildOpenPathMenuItems(resolvePath: () => Promise<string | null>
   return [
     { id: 'open-in-editor', label: t('openPath.openInEditor'), icon: <SquarePen size={14} />, action: run('editor') },
     { id: 'open-with-system', label: t('openPath.openWithSystem'), icon: <ExternalLink size={14} />, action: run('system') },
-    { id: 'show-in-folder', label: t('openPath.showInFolder'), icon: <FolderOpen size={14} />, action: run('reveal') },
+    {
+      id: 'show-in-folder',
+      label: window.piDesktop.system.platform === 'win32' ? t('openPath.showInExplorer') : t('openPath.showInFolder'),
+      icon: <FolderOpen size={14} />,
+      action: run('reveal'),
+    },
   ]
 }
 

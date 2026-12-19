@@ -12,6 +12,7 @@ import {
 } from './context-menu'
 import { CopyButton } from './copy-button'
 import { copyText } from '../utils/copy-text'
+import { isFileMenuCandidate } from '../utils/file-reference'
 import { LineNumberedCode } from './line-numbered-code'
 import { splitReadTruncationNote } from '../message-grouping'
 import {
@@ -203,6 +204,19 @@ export function MarkdownRenderer({ content, fallbackDirection }: MarkdownRendere
           }}
           onContextMenu={(e) => {
             if (!inlineText || view) return
+            if (!fileScope && isFileMenuCandidate(inlineText)) {
+              const workspace = useAppStore.getState().activeWorkspace
+              const extra = resolveChatFileTarget(inlineText).then((target) => {
+                if (!target || workspace?.id !== useAppStore.getState().activeWorkspace?.id) return []
+                return [
+                  menuDivider('open-path-divider'),
+                  ...buildOpenPathMenuItems(async () => target.path),
+                  ...buildCopyPathMenuItems(async () => target.path, () => resolveChatFileRelativePath(inlineText)),
+                ]
+              })
+              show(e, buildCodeBlockContextMenu(inlineText), extra)
+              return
+            }
             show(e, fileScope === 'outside'
               ? [
                   ...buildCopyPathMenuItems(() => resolveChatFileAbsolutePath(inlineText)),
