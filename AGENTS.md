@@ -50,7 +50,7 @@ The project is in **alpha**. APIs, IPC contracts, on-disk config formats, and pa
 
 ## Project structure
 
-Modules have colocated `*.test.ts` files, and `resources/` has tests too. CI runs `npx tsx --test $(find src resources -name '*.test.ts')`.
+Modules have colocated `*.test.ts` files, and `resources/` and `scripts/` have tests too. CI runs `npx tsx --test $(find src resources scripts -name '*.test.ts')`.
 
 ```
 src/
