@@ -109,6 +109,16 @@
     },
     "loadingSession": "Завантаження сесії…",
     "mentionPopup": {
+      "context": {
+        "diff": "",
+        "staged": "",
+        "terminal": ""
+      },
+      "empty": {
+        "diff": "",
+        "staged": "",
+        "terminal": ""
+      },
       "insertHint": "↑↓ навігація · Enter/Tab вставити шлях · Esc закрити"
     },
     "message": {
@@ -2319,6 +2329,10 @@
     "maximizeLabel": "Розгорнути термінал",
     "restartHint": "Натисніть будь-яку клавішу, щоб запустити нову оболонку",
     "restoreLabel": "Відновити розмір термінала",
+    "sendOutputToChat": "",
+    "sendSelectionToChat": "",
+    "sendToChatAriaLabel": "",
+    "sendToChatTitle": "",
     "tabs": {
       "editor": "Редактор",
       "shell": "Термінал"

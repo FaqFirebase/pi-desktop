@@ -8,6 +8,8 @@ import { t } from '../../shared/i18n'
 import { attachmentDialogOptions } from '../../shared/attachment-dialog'
 import { composePrompt } from './utils/compose-prompt'
 import { readAttachmentBatch, type AttachmentBatch } from './utils/attachment-batch'
+import type { ContextMentionKind } from './utils/context-mentions'
+import { readWorkspaceTerminalContext } from './utils/terminal-context'
 import { TurnActivityLine } from './components/turn-activity-line'
 import { SubagentProgress } from './components/subagent-progress'
 
@@ -103,6 +105,11 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
         history: state.history, historyBlocked: state.historyBlocked, recordPrompt: actions.recordPrompt,
         stop: actions.abort, escape: 'abort',
         searchFiles: (query) => window.piDesktop.files.search(query),
+        readContextMention: async (kind: ContextMentionKind): Promise<string> => {
+          if (kind === 'diff') return window.piDesktop.files.getDiff()
+          if (kind === 'staged') return window.piDesktop.files.getStagedDiff()
+          return readWorkspaceTerminalContext(state.workspaceId)
+        },
         getPathForFile: (file) => window.piDesktop.system.getPathForFile(file),
         commands: allCommands, guiCommands: builtins,
         queue: chatId === null ? undefined : {

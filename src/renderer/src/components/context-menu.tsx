@@ -11,6 +11,7 @@ import {
   ArchiveRestore,
   Trash2,
   MessageSquare,
+  MessageSquarePlus,
   StickyNote,
   Pencil,
   Pin,
@@ -31,6 +32,7 @@ import type { OpenPathAction } from '../../../shared/editors'
 import { runOpenPath } from '../utils/open-path-action'
 import { claimEscape, useEscapeSurface } from '../utils/escape-key'
 import { isolateText } from '../utils/text-direction'
+import { extractTerminalContext } from '../utils/terminal-context'
 
 /**
  * Events that close the menu because the user scrolls. A plain `scroll` event
@@ -530,11 +532,14 @@ export function buildSessionContextMenu(
  * reads input from a hidden textarea, so the default menu (DOM selection,
  * textarea value edits) cannot copy from or paste into it.
  */
-export function buildTerminalContextMenu(terminal: XTerm, showShortcuts: boolean): ContextMenuItem[] {
+export function buildTerminalContextMenu(
+  terminal: XTerm,
+  showShortcuts: boolean,
+  onSendToChat?: (text: string) => void,
+): ContextMenuItem[] {
   const selectedText = terminal.getSelection()
   const hasSelection = selectedText.length > 0
-
-  return [
+  const items: ContextMenuItem[] = [
     {
       id: 'terminal-copy',
       label: t('common.copy'),
@@ -560,6 +565,30 @@ export function buildTerminalContextMenu(terminal: XTerm, showShortcuts: boolean
         }
       },
     },
+  ]
+
+  if (onSendToChat) {
+    const contextText = extractTerminalContext(terminal)
+    items.push(
+      {
+        id: 'divider-terminal-chat',
+        label: '',
+        divider: true,
+        action: () => {},
+      },
+      {
+        id: 'terminal-send-to-chat',
+        label: hasSelection ? t('terminal.sendSelectionToChat') : t('terminal.sendOutputToChat'),
+        icon: <MessageSquarePlus size={14} />,
+        disabled: contextText.length === 0,
+        action: () => {
+          if (contextText.length > 0) onSendToChat(contextText)
+        },
+      },
+    )
+  }
+
+  items.push(
     {
       id: 'divider-terminal-1',
       label: '',
@@ -578,7 +607,9 @@ export function buildTerminalContextMenu(terminal: XTerm, showShortcuts: boolean
       icon: <Trash2 size={14} />,
       action: () => terminal.clear(),
     },
-  ]
+  )
+
+  return items
 }
 
 export function buildLinkContextMenu(url: string): ContextMenuItem[] {

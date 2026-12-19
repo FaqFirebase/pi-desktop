@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react'
 import type { AgentEngineKind, AppSettings, FileSearchResult, ModelInfo, PermissionMode, PiExtensionUiRequest, PiStatus, VoiceStatus } from '../../shared/ipc-contracts'
 import type { GuiCommand, PiCommand } from '../../shared/pi-command'
 import type { ComposerAttachment, ComposerDraft } from './store'
+import type { ContextMentionKind } from './utils/context-mentions'
 import type { QueuedPrompt, SendQueueHold } from './send-queue'
 import type { AttachmentBatch } from './utils/attachment-batch'
 
@@ -63,6 +64,7 @@ export interface ChatComposerBindings {
   escape: 'abort' | 'hide'
   hide?(): Promise<void> | void
   searchFiles(query: string): Promise<FileSearchResult[]>
+  readContextMention?(kind: ContextMentionKind): Promise<string>
   pickAttachments(): Promise<AttachmentBatch>
   getPathForFile?(file: File): string
   commands: PiCommand[]

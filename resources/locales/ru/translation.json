@@ -109,6 +109,16 @@
     },
     "loadingSession": "Загрузка сессии…",
     "mentionPopup": {
+      "context": {
+        "diff": "",
+        "staged": "",
+        "terminal": ""
+      },
+      "empty": {
+        "diff": "",
+        "staged": "",
+        "terminal": ""
+      },
       "insertHint": "↑↓ навигация · Enter/Tab вставить путь · Esc закрыть"
     },
     "message": {
@@ -2319,6 +2329,10 @@
     "maximizeLabel": "Развернуть терминал",
     "restartHint": "Нажмите любую клавишу, чтобы запустить новую оболочку",
     "restoreLabel": "Восстановить размер терминала",
+    "sendOutputToChat": "",
+    "sendSelectionToChat": "",
+    "sendToChatAriaLabel": "",
+    "sendToChatTitle": "",
     "tabs": {
       "editor": "Редактор",
       "shell": "Терминал"

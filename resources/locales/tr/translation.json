@@ -109,6 +109,16 @@
     },
     "loadingSession": "Oturum yükleniyor…",
     "mentionPopup": {
+      "context": {
+        "diff": "",
+        "staged": "",
+        "terminal": ""
+      },
+      "empty": {
+        "diff": "",
+        "staged": "",
+        "terminal": ""
+      },
       "insertHint": "↑↓ gezin · Enter/Tab yolu ekle · Esc kapat"
     },
     "message": {
@@ -2227,6 +2237,10 @@
     "maximizeLabel": "Terminali büyüt",
     "restartHint": "Yeni bir kabuk başlatmak için herhangi bir tuşa basın",
     "restoreLabel": "Terminali geri yükle",
+    "sendOutputToChat": "",
+    "sendSelectionToChat": "",
+    "sendToChatAriaLabel": "",
+    "sendToChatTitle": "",
     "tabs": {
       "editor": "Düzenleyici",
       "shell": "Terminal"
