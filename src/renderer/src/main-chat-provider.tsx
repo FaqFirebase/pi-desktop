@@ -158,8 +158,8 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
         },
         stageDroppedAttachment: (name, dataBase64) => window.piDesktop.files.stageDroppedAttachment(name, dataBase64),
         settleAttachment: window.piDesktop.files.settleAttachment,
-        attachmentStorage: window.piDesktop.files.attachmentStorage,
-        cleanAttachmentStorage: window.piDesktop.files.cleanAttachmentStorage,
+        // dropped-file copies only pile up where the drop has no host path
+        ...(host ? { attachmentStorage: window.piDesktop.files.attachmentStorage, cleanAttachmentStorage: window.piDesktop.files.cleanAttachmentStorage } : {}),
         getPathForFile: (file) => window.piDesktop.system.getPathForFile(file),
         commands: allCommands, guiCommands: builtins,
         queue: chatId === null ? undefined : {

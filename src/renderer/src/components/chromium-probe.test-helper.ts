@@ -44,12 +44,11 @@ const emptyWorkerBuild: Plugin = {
  * under the global `globalName`, run it in a hidden sandboxed Electron window
  * with all network requests blocked, and return its scenario results.
  */
-export async function runChromiumProbe(fixture: URL, globalName: string, { benchmark = false } = {}): Promise<ChromiumProbeRun> {
+export async function runChromiumProbe(fixture: URL, globalName: string): Promise<ChromiumProbeRun> {
   const dir = mkdtempSync(join(tmpdir(), PROBE_TEMP_PREFIX))
   try {
     await build({
       configFile: false,
-      plugins: benchmark ? [(await import('@tailwindcss/vite')).default()] : [],
       logLevel: 'silent',
       esbuild: { jsx: 'automatic' },
       define: { 'process.env.NODE_ENV': JSON.stringify('production') },
@@ -60,25 +59,21 @@ export async function runChromiumProbe(fixture: URL, globalName: string, { bench
         emptyOutDir: false,
         lib: {
           entry: fileURLToPath(fixture),
-          formats: ['iife'], name: globalName, fileName: () => PROBE_SCRIPT, cssFileName: 'probe',
+          formats: ['iife'], name: globalName, fileName: () => PROBE_SCRIPT,
         },
       },
     })
     const resultsPath = join(dir, RESULTS_FILE)
     // The bundle keeps non-ASCII source text (Unicode regex ranges), so the page must read it as UTF-8.
-    const benchmarkHead = `<meta http-equiv="Content-Security-Policy" content="connect-src 'none'"><link rel="stylesheet" href="probe.css">`
-    writeFileSync(join(dir, 'index.html'), `<!doctype html><meta charset="utf-8">${benchmark ? benchmarkHead : ''}<div id="root"></div><script src="${PROBE_SCRIPT}"></script>`)
+    writeFileSync(join(dir, 'index.html'), `<!doctype html><meta charset="utf-8"><div id="root"></div><script src="${PROBE_SCRIPT}"></script>`)
     writeFileSync(join(dir, 'main.cjs'), `
       const { app, BrowserWindow, session } = require('electron');
       app.setPath('userData', ${JSON.stringify(join(dir, 'profile'))});
-      ${benchmark ? "app.commandLine.appendSwitch('force-device-scale-factor', '1');" : ''}
       app.whenReady().then(async () => {
         session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] },
           (_details, callback) => callback({ cancel: true }));
-        // A hidden Windows window may stop delivering animation frames entirely.
-        const window = new BrowserWindow({ show: ${benchmark}, ${benchmark ? 'width: 1600, height: 900, useContentSize: true, autoHideMenuBar: true, enableLargerThanScreen: true,' : ''}
-          webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: ${!benchmark} } });
-        ${benchmark ? "window.webContents.on('console-message', ({ level, message }) => { if (level === 'error') console.error(message) });" : ''}
+        const window = new BrowserWindow({ show: false,
+          webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
         try {
           await window.loadFile(${JSON.stringify(join(dir, 'index.html'))});
           const results = await window.webContents.executeJavaScript(${JSON.stringify(`${globalName}.run()`)});

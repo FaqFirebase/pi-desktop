@@ -120,9 +120,8 @@ export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickCh
       : undefined,
     getPathForFile: api.getPathForFile,
     settleAttachment: api.settleAttachment,
-    attachmentStorage: api.attachmentStorage,
-    cleanAttachmentStorage: api.cleanAttachmentStorage,
-  }), [api, controller, scopeKey])
+    ...(sshHost ? { attachmentStorage: api.attachmentStorage, cleanAttachmentStorage: api.cleanAttachmentStorage } : {}),
+  }), [api, controller, scopeKey, sshHost])
   const bindings: ChatSessionBindings = {
     engine: runtime?.engine ?? (settings.piEngine === 'omp' ? 'omp' : 'pi'),
     settings,
