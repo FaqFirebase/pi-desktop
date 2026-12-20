@@ -83,7 +83,9 @@ export function useContextMenu(): {
     e.stopPropagation()
 
     // Remember the element to restore focus to when the menu closes.
-    triggerRef.current = document.activeElement as HTMLElement | null
+    triggerRef.current = e.target instanceof HTMLTextAreaElement && e.target.hasAttribute('data-chat-composer')
+      ? e.target
+      : document.activeElement as HTMLElement | null
 
     // Calculate position, keeping menu within viewport
     let x = e.clientX
@@ -166,7 +168,8 @@ export function useContextMenu(): {
   // Move focus into the menu when it opens; restore it to the trigger on close.
   useEffect(() => {
     if (state.visible) {
-      menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
+      const selector = triggerRef.current?.hasAttribute('data-chat-composer') ? 'button:enabled' : 'button'
+      menuRef.current?.querySelector<HTMLButtonElement>(selector)?.focus()
     } else if (triggerRef.current) {
       triggerRef.current.focus()
       triggerRef.current = null
@@ -230,8 +233,24 @@ function getSelectedText(): string {
   return selection?.toString() ?? ''
 }
 
-export function buildDefaultContextMenu(): ContextMenuItem[] {
-  const selectedText = getSelectedText()
+export function buildDefaultContextMenu(target?: HTMLElement): ContextMenuItem[] {
+  const isInput = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable
+  const scope = target?.tagName === 'TEXTAREA' ? target.dataset.chatComposer : undefined
+  const composer = scope !== undefined ? target as HTMLTextAreaElement : null
+  const draft = composer?.value
+  const start = composer?.selectionStart ?? 0
+  const end = composer?.selectionEnd ?? 0
+  const selectedText = composer ? composer.value.slice(start, end) : getSelectedText()
+  if (isInput && !composer && !selectedText) return []
+
+  const restoreComposer = () => {
+    if (!composer || composer.disabled || composer.readOnly) return false
+    if (composer.dataset.chatComposer !== scope || composer.value !== draft) return false
+    composer.focus()
+    composer.setSelectionRange(start, end)
+    return document.activeElement === composer
+  }
+
   const hasSelection = selectedText.length > 0
 
   return [
@@ -248,11 +267,11 @@ export function buildDefaultContextMenu(): ContextMenuItem[] {
       label: t('common.cut'),
       icon: <Scissors size={14} />,
       shortcut: t('contextMenu.shortcuts.cut'),
-      disabled: !hasSelection,
+      disabled: !hasSelection || composer?.readOnly || composer?.disabled,
       action: async () => {
-        if (hasSelection && await copyText(selectedText) && getSelectedText() === selectedText) {
-          document.execCommand('delete')
-        }
+        if (!hasSelection || !await copyText(selectedText)) return
+        if (composer ? !restoreComposer() : getSelectedText() !== selectedText) return
+        document.execCommand('delete')
       },
     },
     {
@@ -260,9 +279,14 @@ export function buildDefaultContextMenu(): ContextMenuItem[] {
       label: t('common.paste'),
       icon: <ClipboardPaste size={14} />,
       shortcut: t('contextMenu.shortcuts.paste'),
+      disabled: composer?.readOnly || composer?.disabled,
       action: async () => {
         try {
           const text = await navigator.clipboard.readText()
+          if (composer) {
+            if (text && restoreComposer()) document.execCommand('insertText', false, text)
+            return
+          }
           // Try to paste into focused element
           const active = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null
           if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
@@ -293,7 +317,8 @@ export function buildDefaultContextMenu(): ContextMenuItem[] {
       icon: <TextSelect size={14} />,
       shortcut: t('contextMenu.shortcuts.selectAll'),
       action: () => {
-        document.execCommand('selectAll')
+        if (composer) composer.select()
+        else document.execCommand('selectAll')
       },
     },
     {

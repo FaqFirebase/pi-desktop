@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { useChatKeyboard, useEscapeToClose } from '../hooks'
 import { ESCAPE_KEY } from '../utils/escape-key'
 import type { ChromiumProbeResult } from './chromium-probe.test-helper'
-import { useContextMenu } from './context-menu'
+import { buildDefaultContextMenu, useContextMenu } from './context-menu'
 
 const ABORT = 'abort'
 const PANE_ABORT = 'pane-abort'
@@ -52,7 +52,10 @@ function MenuOwner({ calls, onReady }: { calls: string[]; onReady: (open: () => 
       preventDefault: () => {}, stopPropagation: () => {}, clientX: MENU_POSITION, clientY: MENU_POSITION,
     } as unknown as React.MouseEvent, [{ id: MENU_ITEM_ID, label: MENU_ITEM_ID, action: () => { calls.push(MENU_ITEM_ID) } }]))
   }, [calls, onReady, show])
-  return <>{ContextMenuComponent}</>
+  return <>
+    <textarea data-chat-composer="session" onContextMenu={e => show(e, buildDefaultContextMenu(e.currentTarget))} />
+    {ContextMenuComponent}
+  </>
 }
 
 /** A modal added after the chat's handler, as a dialog that opens mid-turn is; Escape closes it. */
@@ -128,11 +131,15 @@ export async function run(): Promise<ChromiumProbeResult[]> {
     check(p.calls.join() === ABORT, `Escape must stop the turn, calls: ${p.calls.join()}`)
   })
   await scenario('Escape closes an open context menu and leaves the running turn alone', async (p) => {
-    p.openMenu()
+    const composer = p.host.querySelector<HTMLTextAreaElement>('[data-chat-composer]')!
+    composer.focus()
+    composer.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
     await until(() => p.menu() !== null, 'the context menu')
+    check(document.activeElement === p.menu()?.querySelector('button:enabled'), 'Focus must leave the composer for Paste')
     await delay(CONTEXT_MENU_LISTENER_DELAY_MS)
     p.escape()
     await until(() => p.menu() === null, 'the context menu to close')
+    await until(() => document.activeElement === composer, 'focus to return to the composer')
     check(p.calls.length === 0, `Escape must only close the menu, calls: ${p.calls.join()}`)
   })
   await scenario('Escape closes a modal opened after the chat handler and leaves the running turn alone', async (p) => {

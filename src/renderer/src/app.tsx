@@ -67,18 +67,8 @@ export function App(): React.JSX.Element {
   // Override default right-click globally
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {
-      // Allow native context menu in input fields when no text is selected
-      const target = e.target as HTMLElement
-      const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
-
-      if (isInput && !window.getSelection()?.toString()) {
-        return // Let native context menu handle it
-      }
-
-      e.preventDefault()
-
-      // Build context-specific items
-      const items = buildDefaultContextMenu()
+      const items = buildDefaultContextMenu(e.target as HTMLElement)
+      if (!items.length) return
       show(e as unknown as React.MouseEvent, items)
     }
 

@@ -902,6 +902,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
 
         <textarea
           ref={textareaRef}
+          data-chat-composer={scopeKey}
           dir="auto"
           placeholder={
             isDisabled
