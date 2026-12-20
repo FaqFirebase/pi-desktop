@@ -9,8 +9,8 @@ Pi Desktop is in alpha, so expect rough edges.
 ## What it does
 
 - Streaming chat with thinking blocks and tool calls. Consecutive tool calls fold into groups, file reads show as line-numbered code, and edits show as diffs. SVG blocks and LaTeX math render inline, and file names in replies open a preview pane. Persian, Arabic, and Hebrew text runs right to left
-- Right-click a file name in inline code to choose **Show in File Explorer** on Windows (**Show in Folder** elsewhere) or **Open with System App**. Use the project-relative path for generated files such as `dist/report.zip` or `out/demo.mp4`. Unrecognized extensions get file actions when the file is found. Runnable files cannot be opened with the system app.
-- Composer with `@` file mentions, prompt recall with `Up`/`Down`, a model picker you can drive from the keyboard, and file or image attachments (pick, paste, or drop them). Unsent drafts survive a restart, kept apart per conversation (and per pane for a new task); a refused send keeps its draft, a sent or deleted one clears it
+- Right-click a file name in a reply to show it in its folder or open it with the system app, including build output such as `dist/report.zip`
+- Composer with `@` file mentions, prompt recall with `Up`/`Down`, a model picker you can drive from the keyboard, and file or image attachments (pick, paste, or drop them). Unsent drafts survive a restart, one per conversation
 - Filter models by provider or pinned favorites. Star a model to pin it at the top, or collapse providers you rarely use. Search still finds models in collapsed groups. Pins and collapsed groups are saved on this device
 - While a turn runs, new messages wait in a queue and send when it ends. The composer shows how long the turn has run, and offers Stop when the model has sent nothing for 30 seconds. After a reply, the agent can suggest up to three next steps; click one to put it in the message box
 - Find in the conversation (`Ctrl/Cmd+F`) and a quick switcher (`Ctrl/Cmd+K`) for commands, skills, prompt templates, workspaces, sessions, and files
@@ -31,7 +31,7 @@ Pi Desktop is in alpha, so expect rough edges.
 - [Permission modes and custom allow/deny rules](#permissions), global or per workspace
 - Workflow runs viewer for the pi-dynamic-workflows extension, with Abort and Resume
 - Skills browser with search and your own skill groups, session fork/branch tree, session tags, inline session rename, and one-click context compaction
-- Sessions view search also matches inside conversations: clicking a content match opens that session at its first hit, with the in-chat find bar ready for next/previous
+- Sessions search matches inside conversations; a click opens the chat at the first hit
 - Home dashboard with usage stats: messages, tokens, active-day streaks, peak hour, and a per-model breakdown
 - Diagnostics view: Pi/OMP install and PATH resolution, provider configuration, permissions, and recent errors
 - Extension statuses (`ctx.ui.setStatus`), such as a usage meter, show in the status bar for the session on screen, ordered by key like Pi's footer
@@ -250,15 +250,7 @@ Voice dictation needs macOS Microphone permission. The app asks the first time y
 
 ### Windows
 
-Download the **installer** (`…-win-x64-setup.exe`, recommended) or the **portable** `…-win-x64.exe` from [Releases](https://github.com/FaqFirebase/pi-desktop/releases). Windows builds are unsigned, so [SmartScreen may warn](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
-
-Before running the file, expand **Assets** on the official release page and find the `sha256:` digest for that exact version and file. Open a terminal in the download folder and run the following command, replacing the example name with the file you downloaded:
-
-```powershell
-certutil -hashfile "Pi-Desktop-0.2.4-alpha-win-x64-setup.exe" SHA256
-```
-
-Compare all 64 hexadecimal digits with the value after `sha256:`. If they differ, **do not run the file**. The installer and portable executable have different hashes. A match confirms the file matches the release asset; it does not verify the publisher or remove the SmartScreen warning.
+Download the **installer** (`…-win-x64-setup.exe`, recommended) or the **portable** `…-win-x64.exe` from [Releases](https://github.com/FaqFirebase/pi-desktop/releases). Builds are unsigned, so SmartScreen may warn; choose **More info > Run anyway**. To check the download first, compare the output of `certutil -hashfile <file> SHA256` with the `sha256:` value shown next to that file under **Assets** on the release page. If they differ, do not run the file.
 
 If file edits or saves fail, see the [Controlled Folder Access](#controlled-folder-access-ransomware-protection) note below. Windows is community-tested, so please [open a bug report](https://github.com/FaqFirebase/pi-desktop/issues) if you hit a problem.
 
@@ -294,13 +286,11 @@ Open more server folders from that window using absolute paths. Each server keep
 
 Home and the sidebar list servers under **Connect via SSH**: the ones you pin with the pin button in the dialog, or, until you pin any, the ones you connected to before. A click connects and reopens the server's projects from last time; the dialog opens only when the helper needs installing or updating. A server with no saved projects opens an empty window: choose **+ Open project** there to pick a folder.
 
-The helper talks over the SSH connection itself and opens no port. Only one window at a time can use a server account's `~/.config/pi-desktop-ssh`. Closing the connection stops the terminals and agents the app started; jobs you detached yourself keep running. Quick Chat, native file dialogs, system apps, the browser, and HTML/PDF previews do not work in remote windows.
-
-If the link drops, copy any work that has not been saved, then choose **Reconnect** in the banner. This reloads the same window with a fresh connection to the same server and its last active project. You can cancel the reload if the editor has unsaved changes. If the server is busy, wait for the previous helper to release its lock and try again. Nothing runs on your PC instead, and prompts and commands are never replayed. Check the conversation before resending a prompt whose delivery was uncertain.
+The helper talks over the SSH connection itself and opens no port. Only one window at a time can use a server account's `~/.config/pi-desktop-ssh`. Closing the connection stops the terminals and agents the app started; jobs you detached yourself keep running. Quick Chat, native file dialogs, system apps, the browser, and HTML/PDF previews do not work in remote windows. If the link drops, choose **Reconnect** in the banner to reload the window on a fresh connection. Nothing falls back to your PC, and commands are not replayed.
 
 **Copy** in an SSH window puts plain text on **your computer's clipboard**, including text already displayed when the connection drops. The server cannot read or write your clipboard.
 
-Reopen the same conversation to recover an unsent draft. Recovery is local to this desktop profile, server and project, and separate for every conversation — and every pane, for a new task that has no saved session yet. Text and file references survive a restart; reattach pasted images or inline file contents. A draft clears when it is sent or its conversation is deleted, and stays put when a send is refused. In the file tree, open a recovered edit to compare it with the current remote file. Using the recovered text only fills the editor; **Save** is a separate action. If recovery reports a storage error, copy your work before closing the window.
+Reopen the same conversation to recover an unsent draft. Recovery is local to this desktop profile, server and project. Text and file references survive; reattach pasted images or inline file contents. In the file tree, open a recovered edit to compare it with the current remote file. Using the recovered text only fills the editor; **Save** is a separate action. If recovery reports a storage error, copy your work before closing the window.
 
 The drive icon in the composer shows how much space dropped-file copies occupy **on this host**. **Reclaim space** asks for confirmation and removes only copies explicitly discarded before sending. It leaves the originals, active drafts and files already used in a conversation alone.
 
