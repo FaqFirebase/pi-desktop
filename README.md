@@ -250,7 +250,17 @@ Voice dictation needs macOS Microphone permission. The app asks the first time y
 
 ### Windows
 
-Download the **installer** (`…-win-x64-setup.exe`, recommended) or the **portable** `…-win-x64.exe` from [Releases](https://github.com/FaqFirebase/pi-desktop/releases). Builds are unsigned, so SmartScreen may warn; choose **More info > Run anyway**. If file edits or saves fail, see the [Controlled Folder Access](#controlled-folder-access-ransomware-protection) note below. Windows is community-tested, so please [open a bug report](https://github.com/FaqFirebase/pi-desktop/issues) if you hit a problem.
+Download the **installer** (`…-win-x64-setup.exe`, recommended) or the **portable** `…-win-x64.exe` from [Releases](https://github.com/FaqFirebase/pi-desktop/releases). Windows builds are unsigned, so [SmartScreen may warn](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
+
+Before running the file, expand **Assets** on the official release page and find the `sha256:` digest for that exact version and file. Open a terminal in the download folder and run the following command, replacing the example name with the file you downloaded:
+
+```powershell
+certutil -hashfile "Pi-Desktop-0.2.4-alpha-win-x64-setup.exe" SHA256
+```
+
+Compare all 64 hexadecimal digits with the value after `sha256:`. If they differ, **do not run the file**. The installer and portable executable have different hashes. A match confirms the file matches the release asset; it does not verify the publisher or remove the SmartScreen warning.
+
+If file edits or saves fail, see the [Controlled Folder Access](#controlled-folder-access-ransomware-protection) note below. Windows is community-tested, so please [open a bug report](https://github.com/FaqFirebase/pi-desktop/issues) if you hit a problem.
 
 ## Quick Chat
 
