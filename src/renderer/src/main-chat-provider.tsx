@@ -18,11 +18,20 @@ interface DraftSession {
   activeSessionRuntimeId: string | null
   activeWorkspace: { id: string; path: string } | null
   sessionRuntimes: Record<string, { workspaceId: string; sessionPath: string | null }>
+  messages: readonly unknown[]
+  sessionLoading: boolean
 }
 
+/**
+ * The session file the main composer's draft is saved under. Pi names a new
+ * session's file before it writes it, so an empty chat keeps the unsaved key
+ * (and its draft survives a restart) until its first message; a chat still
+ * loading keeps its file key so a switch never lands on the unsaved draft.
+ */
 function mainSessionPath(s: DraftSession): string | null {
   const runtime = s.activeSessionRuntimeId && s.sessionRuntimes[s.activeSessionRuntimeId]
-  return runtime && runtime.workspaceId === s.activeWorkspace?.id ? runtime.sessionPath : null
+  if (!runtime || runtime.workspaceId !== s.activeWorkspace?.id) return null
+  return s.messages.length > 0 || s.sessionLoading ? runtime.sessionPath : null
 }
 
 function mainDraftKey(s: DraftSession, host: string | undefined): string {
@@ -61,6 +70,7 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
   const workspaceId = state.workspace?.id ?? ''
   const runtimeId = state.runtimeId
   const sessionPath = state.sessionPath
+  const sessionLoading = state.loading
   const [sendCheck, setSendCheck] = useState<{ key: string | null; unconfirmed: boolean }>({ key: null, unconfirmed: false })
   if (sendCheck.key !== recoveryKey) setSendCheck({ key: recoveryKey, unconfirmed: isSendUnconfirmed(recoveryKey) })
   const owner = useMemo(() => {
@@ -68,8 +78,9 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
     const readDraft = (): ComposerDraft => {
       const prev = prevDraftKey.current
       // The same runtime just acquired its session path: its unsaved draft moves with it.
+      // A load in flight is a switch to a saved session, which keeps its own draft.
       const draft = prev.key && prev.key !== recoveryKey && prev.runtimeId && prev.runtimeId === runtimeId
-        && prev.workspaceId === workspaceId && !prev.sessionPath && sessionPath
+        && prev.workspaceId === workspaceId && !prev.sessionPath && sessionPath && !sessionLoading
         ? drafts.migrate(prev.key, recoveryKey, onError) : drafts.load(recoveryKey, onError)
       prevDraftKey.current = { key: recoveryKey, runtimeId, sessionPath, workspaceId }
       return draft ?? EMPTY_COMPOSER_DRAFT
@@ -137,7 +148,7 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
         return batch ?? { attachments: [], errors: [] }
       },
     }
-  }, [host, scopeKey, recoveryKey, workspaceId, runtimeId, sessionPath, drafts])
+  }, [host, scopeKey, recoveryKey, workspaceId, runtimeId, sessionPath, sessionLoading, drafts])
   const bindings = useMemo<ChatSessionBindings>(() => {
     const settings = { ...DEFAULT_SETTINGS, ...state.settings, ...state.settingsDraft }
     const actions = useAppStore.getState()

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { I18nextProvider } from 'react-i18next'
 import type { SessionRuntimeInfo, Workspace } from '../../shared/ipc-contracts'
+import type { DisplayMessage } from './store'
 import { i18n } from '../../shared/i18n'
 import type { ChromiumProbeResult } from './components/chromium-probe.test-helper'
 import { MainChatProvider } from './main-chat-provider'
@@ -62,9 +63,17 @@ function stubPiDesktop(): void {
 let sends = 0
 let accepted = true
 
-function seed(workspaces: Workspace[], active: Workspace, runtimes: Record<string, SessionRuntimeInfo>, activeRuntimeId: string | null): void {
+// A saved session has history on screen; a new one, even one Pi already named, has none.
+const SAVED_HISTORY: DisplayMessage[] = [{ id: 'm1', role: 'user', content: 'earlier prompt', timestamp: 0 }]
+const NO_HISTORY: DisplayMessage[] = []
+
+function seed(
+  workspaces: Workspace[], active: Workspace, runtimes: Record<string, SessionRuntimeInfo>, activeRuntimeId: string | null,
+  messages: DisplayMessage[] = SAVED_HISTORY,
+): void {
   sends = 0
   useAppStore.setState({
+    messages,
     workspaces,
     activeWorkspace: active,
     currentView: 'chat',
@@ -159,12 +168,13 @@ export async function run(): Promise<ChromiumProbeResult[]> {
     const newKey = chatDraftKey(undefined, workspaceA, null, 'main')
     const savedKey = chatDraftKey(undefined, workspaceA, '/s/migrated.jsonl')
     localStorage.setItem(newKey, JSON.stringify({ text: 'typed while starting', attachments: [] }))
-    seed([workspaceA], workspaceA, { 'rt-a': runtime('rt-a', workspaceA.id, null) }, 'rt-a')
+    seed([workspaceA], workspaceA, { 'rt-a': runtime('rt-a', workspaceA.id, null) }, 'rt-a', NO_HISTORY)
     const probe = mount()
     try {
       await until(() => probe.textarea().value === 'typed while starting', 'the unsaved draft')
       flushSync(() => useAppStore.setState({
         sessionRuntimes: { 'rt-a': runtime('rt-a', workspaceA.id, '/s/migrated.jsonl') },
+        messages: SAVED_HISTORY,
       }))
       await until(() => localStorage.getItem(savedKey) !== null, 'the migrated draft')
       check(probe.textarea().value === 'typed while starting', 'the text survives the key change')
@@ -177,7 +187,7 @@ export async function run(): Promise<ChromiumProbeResult[]> {
   await scenario('a first send acknowledged after the path appears leaves no duplicate draft', async () => {
     const path = '/s/first-send.jsonl'
     const saved = chatDraftKey(undefined, workspaceA, path)
-    seed([workspaceA], workspaceA, { 'rt-a': runtime('rt-a', workspaceA.id, null) }, 'rt-a')
+    seed([workspaceA], workspaceA, { 'rt-a': runtime('rt-a', workspaceA.id, null) }, 'rt-a', NO_HISTORY)
     const gate = Promise.withResolvers<boolean>()
     useAppStore.setState({ sendPrompt: () => { sends++; return gate.promise } })
     const probe = mount()
@@ -185,7 +195,7 @@ export async function run(): Promise<ChromiumProbeResult[]> {
       probe.type('first send')
       probe.send()
       await until(() => sends === 1, 'the first send')
-      flushSync(() => useAppStore.setState({ sessionRuntimes: { 'rt-a': runtime('rt-a', workspaceA.id, path) } }))
+      flushSync(() => useAppStore.setState({ sessionRuntimes: { 'rt-a': runtime('rt-a', workspaceA.id, path) }, messages: SAVED_HISTORY }))
       await until(() => storedDraft(saved) === 'first send', 'the pending draft to move')
       gate.resolve(true)
       await until(() => probe.textarea().value === '', 'the accepted draft to clear')
@@ -230,6 +240,46 @@ export async function run(): Promise<ChromiumProbeResult[]> {
       flushSync(() => useAppStore.setState({ activeWorkspace: workspaceB, activeSessionRuntimeId: 'rt-b' }))
       await until(() => probe.textarea().value === 'draft in B', 'project B draft')
       check(storedDraft(keyA) === 'draft in A', 'switching away keeps A draft stored')
+    } finally { probe.unmount() }
+  })
+
+  await scenario('a new session Pi named but never wrote keeps its draft across a restart', async () => {
+    const newKey = chatDraftKey(undefined, workspaceA, null, 'main')
+    seed([workspaceA], workspaceA, { 'rt-a': runtime('rt-a', workspaceA.id, '/s/never-written-1.jsonl') }, 'rt-a', NO_HISTORY)
+    const first = mount()
+    try {
+      first.type('typed in a new session')
+      await until(() => storedDraft(newKey) === 'typed in a new session', 'the unsaved draft to persist')
+      check(localStorage.getItem(chatDraftKey(undefined, workspaceA, '/s/never-written-1.jsonl')) === null,
+        'a file that was never written must not own the draft')
+    } finally { first.unmount() }
+    // After a restart Pi names a different file for the next new session.
+    seed([workspaceA], workspaceA, { 'rt-b': runtime('rt-b', workspaceA.id, '/s/never-written-2.jsonl') }, 'rt-b', NO_HISTORY)
+    const second = mount()
+    try {
+      await until(() => second.textarea().value === 'typed in a new session', 'the restored new-session draft')
+      check(sends === 0, 'recovery must never send')
+    } finally { second.unmount() }
+  })
+
+  await scenario('loading a saved session in the same runtime never takes the new-session draft', async () => {
+    const newKey = chatDraftKey(undefined, workspaceA, null, 'main')
+    const savedKey = chatDraftKey(undefined, workspaceA, '/s/saved.jsonl')
+    localStorage.setItem(newKey, JSON.stringify({ text: 'new-session draft', attachments: [] }))
+    localStorage.setItem(savedKey, JSON.stringify({ text: 'saved-session draft', attachments: [] }))
+    seed([workspaceA], workspaceA, { 'rt-a': runtime('rt-a', workspaceA.id, '/s/fresh.jsonl') }, 'rt-a', NO_HISTORY)
+    const probe = mount()
+    try {
+      await until(() => probe.textarea().value === 'new-session draft', 'the new-session draft')
+      flushSync(() => useAppStore.setState({
+        sessionRuntimes: { 'rt-a': runtime('rt-a', workspaceA.id, '/s/saved.jsonl') },
+        sessionLoading: true,
+      }))
+      await until(() => probe.textarea().value === 'saved-session draft', 'the saved session draft')
+      flushSync(() => useAppStore.setState({ sessionLoading: false, messages: SAVED_HISTORY }))
+      await tick()
+      check(probe.textarea().value === 'saved-session draft', 'the loaded session keeps its own draft')
+      check(storedDraft(newKey) === 'new-session draft', 'the new-session draft stays for the next new session')
     } finally { probe.unmount() }
   })
 
