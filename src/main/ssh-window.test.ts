@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
-import { SSH_ALIASES, SSH_CONNECT, SSH_INSPECT, SSH_INSTALL } from '../shared/ssh'
+import { SSH_ALIASES, SSH_CONNECT, SSH_INSPECT, SSH_INSTALL, SSH_RECONNECT } from '../shared/ssh'
 import { RENDERER_INDEX_URL } from './renderer-origin'
 import { UNAUTHORIZED_IPC_SENDER_MESSAGE } from './ipc-sender-guard'
 import { SSH_BUSY_ERROR } from './ssh-client'
@@ -61,6 +61,12 @@ test('only the main window frame may list, check, install or connect servers', a
   try {
     await assert.rejects(async () => handlers.get(SSH_INSPECT)!(trusted, INVALID_HOST), /Invalid SSH connection request/)
   } finally { mainWindow = { webContents: mainContents } }
+})
+
+test('reconnect is never an ipcMain channel the local window could invoke', () => {
+  // It exists only as a handler scoped to the dropped SSH window's own contents,
+  // pinned to the host that window opened with; the local window has no route to it.
+  assert.equal(handlers.has(SSH_RECONNECT), false)
 })
 
 test('a held session lock reads as busy and a directory error as a folder problem', () => {

@@ -30,6 +30,8 @@ export function isSshHost(host: unknown): host is string {
     /^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(host)
 }
 export const SSH_DISCONNECTED = 'ssh:disconnected'
+/** Handled only by the SSH window whose link dropped, for the host it pinned when it opened. */
+export const SSH_RECONNECT = 'ssh:reconnect'
 /**
  * 2: `init` takes the folder or null; null keeps the server's own projects as they were.
  * 3: the client sends heartbeat frames, and the server stops when they do not arrive.

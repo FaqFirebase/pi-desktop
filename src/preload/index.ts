@@ -112,7 +112,7 @@ import type { AgentMonitor, AgentChange } from '../shared/agent-monitor'
 import type { RoleSelectors } from '../shared/agent-roles'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
 import {
-  SSH_ALIASES, SSH_ARGUMENT, SSH_CONNECT, SSH_COPY_TEXT, SSH_DISCONNECTED, SSH_INSPECT, SSH_INSTALL, isSshCopyText,
+  SSH_ALIASES, SSH_ARGUMENT, SSH_CONNECT, SSH_COPY_TEXT, SSH_DISCONNECTED, SSH_INSPECT, SSH_INSTALL, SSH_RECONNECT, isSshCopyText,
   type SshTarget, type SshProblem, type SshInspection,
 } from '../shared/ssh'
 import type { QuickChatApi, QuickChatShortcutStatus } from '../shared/quick-chat'
@@ -136,6 +136,7 @@ interface PiDesktopAPI {
     inspect(host: string): Promise<SshInspection>
     install(host: string): Promise<SshProblem | 'cancelled' | null>
     connect(target: SshTarget): Promise<SshProblem | null>
+    reconnect(): Promise<SshProblem | 'cancelled' | null>
     copyText(text: string): Promise<void>
     onDisconnect(callback: () => void): () => void
     setPathPicker(picker: (title: string | undefined, directory: boolean) => Promise<string | null>): void
@@ -628,6 +629,10 @@ const api: PiDesktopAPI = {
     inspect: host => ipcRenderer.invoke(SSH_INSPECT, host),
     install: host => ipcRenderer.invoke(SSH_INSTALL, host),
     connect: target => ipcRenderer.invoke(SSH_CONNECT, target),
+    async reconnect() {
+      if (!sshHost || !disconnected || !navigator.userActivation.isActive) throw new Error('Invalid SSH reconnect request')
+      return ipcRenderer.invoke(SSH_RECONNECT)
+    },
     async copyText(text) {
       if (!sshHost || !navigator.userActivation.isActive || !isSshCopyText(text)) throw new Error('Invalid SSH copy request')
       await ipcRenderer.invoke(SSH_COPY_TEXT, text)

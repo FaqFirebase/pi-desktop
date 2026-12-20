@@ -13,6 +13,7 @@ import { SSH_BUSY_ERROR, SshClient } from './ssh-client'
 import { remoteCalls, SSH_FOCUS } from './ssh-wire'
 import { watchWindowZoomKeys } from './window-zoom'
 import { registerSshClipboard } from './ssh-clipboard'
+import { registerSshReconnect, SshReconnectSession } from './ssh-reconnect'
 
 export function registerSshWindows(getMain: () => BrowserWindow | null, preload: string, renderer: string): void {
   function localWindow(event: IpcMainInvokeEvent): BrowserWindow {
@@ -106,13 +107,15 @@ async function openRemoteWindow(target: SshTarget, preload: string, renderer: st
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   hardenSession(contents.session)
   const guard = createEditorGuard()
-  win.on('close', event => {
-    if (!guard.needsPrompt()) return
-    const answer = dialog.showMessageBoxSync(win, {
+  function discardPrompt(): Electron.MessageBoxOptions {
+    return {
       type: 'warning', title: t('editorGuard.title'), message: guard.promptMessage(),
       buttons: [t('editorGuard.discardButton'), t('editorGuard.keepEditing')], defaultId: 1, cancelId: 1,
-    })
-    if (answer !== 0) event.preventDefault()
+    }
+  }
+  win.on('close', event => {
+    if (!guard.needsPrompt()) return
+    if (dialog.showMessageBoxSync(win, discardPrompt()) !== 0) event.preventDefault()
     else guard.confirmDiscard()
   })
   contents.ipc.on(IPC_CHANNELS.UI_EDITOR_DIRTY_SET, (event, dirty, file) => {
@@ -122,40 +125,68 @@ async function openRemoteWindow(target: SshTarget, preload: string, renderer: st
 
   // WebContents-scoped handlers win over ipcMain. The local sender guard deliberately
   // excludes this window: a missing remote method can never execute on the desktop.
-  let disconnected = false
-  const client = new SshClient(target, (channel, data) => {
-    if (!contents.isDestroyed()) contents.send(channel, data)
-  }, () => {
-    disconnected = true
-    if (!contents.isDestroyed()) {
+  // Reconnect swaps in a fresh client for this same pinned target and reloads the
+  // renderer onto it, in this window and its partition. Requests the dead client
+  // rejected are dropped, never resent to the new one.
+  const spawnClient = (): SshClient => {
+    const client = new SshClient(target, (channel, data) => {
+      if (!contents.isDestroyed() && session.client === client && !session.disconnected) contents.send(channel, data)
+    }, () => session.linkLost(client))
+    return client
+  }
+  const session: SshReconnectSession<SshClient> = new SshReconnectSession(spawnClient(), {
+    makeClient: spawnClient,
+    problem: sshConnectProblem,
+    allowReload: async () => {
+      if (win.isDestroyed()) return false
+      if (!guard.needsPrompt()) return true
+      // Keep sending heartbeats while the user decides whether to reload.
+      const answer = await dialog.showMessageBox(win, discardPrompt())
+      return answer.response === 0 && !win.isDestroyed()
+    },
+    activate: async () => {
+      guard.reset()
+      await win.loadURL(renderer)
+      await session.client.call(SSH_FOCUS, [win.isFocused()])
+    },
+    ready: () => { if (!win.isDestroyed()) win.setTitle(title) },
+    lost: () => {
+      if (win.isDestroyed() || contents.isDestroyed()) return
       win.setTitle(`${title} — ${t('ssh.disconnected')}`)
       contents.send(SSH_DISCONNECTED)
-    }
+    },
   })
-  win.once('closed', () => client.close())
+  win.once('closed', () => session.close())
+  win.on('focus', () => {
+    const link = session.client
+    void link.call(SSH_FOCUS, [true]).catch(() => link.close())
+  })
+  win.on('blur', () => {
+    const link = session.client
+    void link.call(SSH_FOCUS, [false]).catch(() => link.close())
+  })
   contents.ipc.handle(SSH_INSPECT, (event, host: unknown) => {
     assertTrustedSender(event)
-    if (event.senderFrame !== contents.mainFrame || disconnected || host !== target.host) {
+    if (event.senderFrame !== contents.mainFrame || session.disconnected || host !== target.host) {
       throw new Error('Invalid SSH inspection request')
     }
     return inspectSsh(target.host, app.getAppPath())
   })
+  registerSshReconnect(contents, session)
   for (const channel of remoteCalls) {
     contents.ipc.handle(channel, (event, ...args) => {
       assertTrustedSender(event)
       if (event.senderFrame !== contents.mainFrame) throw new Error('Unauthorized SSH sender')
-      return client.call(channel, args)
+      return session.client.call(channel, args)
     })
   }
   try {
-    await client.start(target.folder)
-    win.on('focus', () => { void client.call(SSH_FOCUS, [true]).catch(() => client.close()) })
-    win.on('blur', () => { void client.call(SSH_FOCUS, [false]).catch(() => client.close()) })
+    await session.client.start(target.folder)
     await win.loadURL(renderer)
-    if (disconnected) throw new Error('SSH disconnected during startup')
+    if (session.disconnected) throw new Error('SSH disconnected during startup')
     win.show()
   } catch (error) {
-    client.close()
+    session.client.close()
     if (!win.isDestroyed()) win.destroy()
     throw error
   }

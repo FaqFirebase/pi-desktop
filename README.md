@@ -284,7 +284,9 @@ Open more server folders from that window using absolute paths. Each server keep
 
 Home and the sidebar list servers under **Connect via SSH**: the ones you pin with the pin button in the dialog, or, until you pin any, the ones you connected to before. A click connects and reopens the server's projects from last time; the dialog opens only when the helper needs installing or updating. A server with no saved projects opens an empty window: choose **+ Open project** there to pick a folder.
 
-The helper talks over the SSH connection itself and opens no port. Only one window at a time can use a server account's `~/.config/pi-desktop-ssh`. Closing the connection stops the terminals and agents the app started; jobs you detached yourself keep running. Reopen the server from Home. Nothing falls back to your PC, and commands are not replayed after a disconnect. Quick Chat, native file dialogs, system apps, the browser, and HTML/PDF previews do not work in remote windows.
+The helper talks over the SSH connection itself and opens no port. Only one window at a time can use a server account's `~/.config/pi-desktop-ssh`. Closing the connection stops the terminals and agents the app started; jobs you detached yourself keep running. Quick Chat, native file dialogs, system apps, the browser, and HTML/PDF previews do not work in remote windows.
+
+If the link drops, copy any work that has not been saved, then choose **Reconnect** in the banner. This reloads the same window with a fresh connection to the same server and its last active project. You can cancel the reload if the editor has unsaved changes. If the server is busy, wait for the previous helper to release its lock and try again. Nothing runs on your PC instead, and prompts and commands are never replayed. Check the conversation before resending a prompt whose delivery was uncertain.
 
 **Copy** in an SSH window puts plain text on **your computer's clipboard**, including text already displayed when the connection drops. The server cannot read or write your clipboard.
 
