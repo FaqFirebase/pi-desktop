@@ -31,6 +31,7 @@ Pi Desktop is in alpha, so expect rough edges.
 - [Permission modes and custom allow/deny rules](#permissions), global or per workspace
 - Workflow runs viewer for the pi-dynamic-workflows extension, with Abort and Resume
 - Skills browser with search and your own skill groups, session fork/branch tree, session tags, inline session rename, and one-click context compaction
+- Sessions view search also matches inside conversations: clicking a content match opens that session at its first hit, with the in-chat find bar ready for next/previous
 - Home dashboard with usage stats: messages, tokens, active-day streaks, peak hour, and a per-model breakdown
 - Diagnostics view: Pi/OMP install and PATH resolution, provider configuration, permissions, and recent errors
 - Extension statuses (`ctx.ui.setStatus`), such as a usage meter, show in the status bar for the session on screen, ordered by key like Pi's footer

@@ -48,6 +48,12 @@ import { clsx } from 'clsx'
 import piLogo from '../assets/pi-logo.svg'
 import { X, ChevronDown, Loader2 } from 'lucide-react'
 import { latestPromptDirection } from '../utils/text-direction'
+import { pathsEqual } from '../../../shared/path-compare'
+import {
+  activeChatSessionPath,
+  chatSearchJumpDecision,
+  type ChatSearchJumpRequest,
+} from '../utils/chat-search-jump'
 
 // Fallback padding when the composer has not measured yet (~idle pill + gradient).
 const DEFAULT_COMPOSER_PAD_PX = 144
@@ -114,6 +120,33 @@ export function ChatPanel(): React.JSX.Element {
   // press so re-triggering refocuses/selects the already-open input.
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchNonce, setSearchNonce] = useState(0)
+  // Keep the initial query stable after consuming the one-shot store request.
+  const [searchJump, setSearchJump] = useState<ChatSearchJumpRequest | null>(null)
+  const pendingChatSearchJump = useAppStore((state) => state.pendingChatSearchJump)
+  const consumeChatSearchJump = useAppStore((state) => state.consumeChatSearchJump)
+  const chatSessionPath = useAppStore(activeChatSessionPath)
+
+  useEffect(() => {
+    if (!pendingChatSearchJump) {
+      if (searchJump && !sessionLoading && (!chatSessionPath || !pathsEqual(searchJump.sessionPath, chatSessionPath))) {
+        setSearchJump(null)
+        setSearchOpen(false)
+      }
+      return
+    }
+    const decision = chatSearchJumpDecision({
+      request: pendingChatSearchJump,
+      currentSessionPath: chatSessionPath,
+      chatVisible,
+      sessionLoading,
+    })
+    if (decision === 'wait') return
+    consumeChatSearchJump(pendingChatSearchJump.nonce)
+    if (decision === 'drop') return
+    setSearchJump(pendingChatSearchJump)
+    setSearchOpen(true)
+    setSearchNonce((n) => n + 1)
+  }, [pendingChatSearchJump, chatSessionPath, chatVisible, sessionLoading, consumeChatSearchJump, searchJump])
   useEffect(() => {
     // Same visibility test as the scroll hook: a hidden panel must not capture
     // the shortcut and open its find bar off screen.
@@ -323,7 +356,12 @@ export function ChatPanel(): React.JSX.Element {
               <ChatSearch
                 containerRef={scrollRef}
                 focusNonce={searchNonce}
-                onClose={() => setSearchOpen(false)}
+                key={searchJump?.nonce}
+                initialQuery={searchJump?.query}
+                onClose={() => {
+                  setSearchOpen(false)
+                  setSearchJump(null)
+                }}
               />
             )}
             {(() => {

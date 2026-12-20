@@ -389,16 +389,21 @@ export function SessionPanel(): React.JSX.Element {
                   {isExpanded && (
                     <div className="border-t border-border/50">
                       {/* Pins order the rows only; the header keeps the newest session (sessions[0]). */}
-                      {orderSessionsPinnedFirst(sessions, pinnedSessions).map((session) => (
-                        <SessionEntry
-                          key={session.path}
-                          session={session}
-                          isActive={sessionState?.sessionFile === session.path || sessionRuntimes[activeSessionRuntimeId ?? '']?.sessionPath === session.path}
-                          showEngineTag={showEngineTags}
-                          searchMatch={searchMatchByPath.get(pathGroupKey(session.path))}
-                          onSelect={() => handleSwitchSession(session)}
-                        />
-                      ))}
+                      {orderSessionsPinnedFirst(sessions, pinnedSessions).map((session) => {
+                        const rowMatch = searchMatchByPath.get(pathGroupKey(session.path))
+                        const jumpQuery = rowMatch && pathsEqual(rowMatch.session.path, session.path)
+                          ? searchRequest?.query : undefined
+                        return (
+                          <SessionEntry
+                            key={session.path}
+                            session={session}
+                            isActive={sessionState?.sessionFile === session.path || sessionRuntimes[activeSessionRuntimeId ?? '']?.sessionPath === session.path}
+                            showEngineTag={showEngineTags}
+                            searchMatch={rowMatch}
+                            onSelect={() => void handleSwitchSession(session, jumpQuery ? { searchQuery: jumpQuery } : undefined)}
+                          />
+                        )
+                      })}
                     </div>
                   )}
                 </div>

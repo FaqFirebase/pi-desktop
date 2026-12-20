@@ -50,18 +50,21 @@ function highlightsSupported(): boolean {
  * so it works over rendered markdown) and lets the user step through matches.
  *
  * `containerRef` is the scrollable messages element to search within.
+ * A Sessions result mounts a fresh bar with `initialQuery`, even on a repeat click.
  */
 export function ChatSearch({
   containerRef,
   focusNonce,
+  initialQuery = '',
   onClose,
 }: {
   containerRef: React.RefObject<HTMLDivElement | null>
   focusNonce: number
+  initialQuery?: string
   onClose: () => void
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
   const [count, setCount] = useState(0)
   const [current, setCurrent] = useState(0) // 0-based; displayed as current + 1
 
@@ -69,6 +72,8 @@ export function ChatSearch({
   const rangesRef = useRef<Range[]>([])
   const currentRef = useRef(0)
   const prevQuery = useRef('')
+  // History may arrive after mount. Scroll on the first hit, not on later updates.
+  const jumpScrollPendingRef = useRef(Boolean(initialQuery))
 
   // Recompute when the transcript changes while the bar is open.
   const messages = useAppStore((state) => state.messages)
@@ -139,21 +144,26 @@ export function ChatSearch({
   )
 
   // Recompute matches when the query or the transcript changes. Scroll to the
-  // first match only when the query itself changed — a transcript update (e.g. a
-  // new streamed message) refreshes highlights without yanking the view.
+  // first match only when the query itself changed (or a jump is still owed
+  // its first scroll) — a transcript update (e.g. a new streamed message)
+  // refreshes highlights without yanking the view.
   useEffect(() => {
     const queryChanged = prevQuery.current !== query
     prevQuery.current = query
+    const toFirst = queryChanged || jumpScrollPendingRef.current
 
     const ranges = computeRanges(query)
     rangesRef.current = ranges
     const idx =
-      ranges.length === 0 ? 0 : queryChanged ? 0 : Math.min(currentRef.current, ranges.length - 1)
+      ranges.length === 0 ? 0 : toFirst ? 0 : Math.min(currentRef.current, ranges.length - 1)
     currentRef.current = idx
     setCount(ranges.length)
     setCurrent(idx)
     applyHighlights(ranges, idx)
-    if (queryChanged && ranges.length > 0) scrollIntoView(ranges, idx)
+    if (toFirst && ranges.length > 0) {
+      scrollIntoView(ranges, idx)
+      jumpScrollPendingRef.current = false
+    }
   }, [query, messages, computeRanges, applyHighlights, scrollIntoView])
 
   // Inject the ::highlight() rules once (see note by HIGHLIGHT_CSS).
@@ -199,7 +209,10 @@ export function ChatSearch({
       <input
         ref={inputRef}
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => {
+          jumpScrollPendingRef.current = false
+          setQuery(e.target.value)
+        }}
         onKeyDown={handleKeyDown}
         placeholder={t('chat.search.placeholder')}
         className="w-48 bg-transparent px-1 py-0.5 text-base text-primary outline-none placeholder:text-faint"
