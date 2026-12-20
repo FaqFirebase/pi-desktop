@@ -8,6 +8,7 @@ import { agentEngineLabel, DEFAULT_AGENT_ENGINE_LABEL } from '../../shared/agent
 import { buildPlanningPrompt } from '../../shared/planning-prompt'
 import { isContinueShortcut } from '../../shared/continue-turn'
 import { composePrompt, resendPrompt } from './utils/compose-prompt'
+import { clearChatDraftsForSession, clearChatDraftsForWorkspace } from './utils/ssh-chat-draft'
 import { firstQueued, withQueued, withoutQueued, withoutChats, type SendQueueHold, type SendQueueHolds, type SendQueues } from './send-queue'
 import { withEditorTerminal, withoutEditorTerminal } from './editor-terminal-state'
 import type { TerminalSlot } from '../../shared/terminal-slot'
@@ -565,11 +566,6 @@ interface AppState extends WorkspaceLayout {
   taskLauncherOpen: boolean
   /** The linked task dialog on screen, or null when it is closed. */
   linkedTaskDialog: LinkedTaskDialogView | null
-  // Unsent composer text and attachments per workspace id ('' when no
-  // workspace is open), so switching projects never carries one project's
-  // draft into another.
-  composerDrafts: Record<string, ComposerDraft>
-  saveComposerDraft: (workspaceId: string, draft: ComposerDraft) => void
   /**
    * Messages sent while the agent was busy, per chat (session runtime id, see
    * send-queue.ts). A chat's queue shows and goes out only in that chat.
@@ -642,7 +638,12 @@ interface AppActions {
   recordPrompt: (text: string) => void
 
   // Prompts
-  sendPrompt: (message: string, options?: { images?: PromptImage[]; attachments?: DisplayAttachment[] }, onRefused?: () => void) => Promise<boolean>
+  sendPrompt: (
+    message: string,
+    options?: { images?: PromptImage[]; attachments?: DisplayAttachment[] },
+    onRefused?: () => void,
+    onDeliveryUnknown?: () => void,
+  ) => Promise<boolean>
   sendSteer: (message: string) => Promise<void>
   sendFollowUp: (message: string) => Promise<void>
   /** Continue the previous turn without a new user message. */
@@ -1746,17 +1747,6 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   commandPaletteOpen: false,
   taskLauncherOpen: false,
   linkedTaskDialog: null,
-  composerDrafts: {},
-  saveComposerDraft: (workspaceId, draft) => set((state) => {
-    // The composer saves on unmount and on workspace change, which also fires
-    // after its workspace was removed; a removed workspace keeps no draft.
-    const isRemovedWorkspace = workspaceId !== '' && !state.workspaces.some((w) => w.id === workspaceId)
-    const composerDrafts = { ...state.composerDrafts }
-    const hasContent = draft.text !== '' || draft.attachments.length > 0
-    if (hasContent && !isRemovedWorkspace) composerDrafts[workspaceId] = draft
-    else delete composerDrafts[workspaceId]
-    return { composerDrafts }
-  }),
   sendQueues: {},
   heldSendQueues: {},
   queuePrompt: (chatId, text, attachments) =>
@@ -1950,7 +1940,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
 
   // ─── Prompts ──────────────────────────────────────────────────────────
 
-  sendPrompt: async (message, options, onRefused) => {
+  sendPrompt: async (message, options, onRefused, onDeliveryUnknown) => {
     const trimmed = message.trim().toLowerCase()
     if (trimmed === '/workflow' || trimmed === '/workflows') {
       // Route through the action so a session-scoped filter can never leak
@@ -2011,6 +2001,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         return await sendTurnCommand(set, get, () => window.piDesktop.commands.prompt(prompt, options), reportsPromptOutcome(get().piEngine), onRefused)
       }
     } catch (err) {
+      onDeliveryUnknown?.()
       get().addMessage({
         id: generateId(),
         role: 'system',
@@ -4316,6 +4307,8 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     try {
       const result = await window.piDesktop.session.delete(session.path)
       if (result.ok) {
+        // The deleted session's unsent draft goes with it, in every surface's storage.
+        clearChatDraftsForSession(session.path)
         // Refresh list and prune the archive and pin entries locally
         set((state) => ({
           archivedSessions: withoutSession(state.archivedSessions, session.sessionId),
@@ -4607,7 +4600,8 @@ async function removeConfirmedWorkspace(get: StoreGet, set: ZustandSet, workspac
   try {
     const result = await window.piDesktop.workspace.remove(workspaceId)
     await get().loadWorkspaces()
-    get().saveComposerDraft(workspaceId, EMPTY_COMPOSER_DRAFT)
+    // Every unsent draft scoped to the removed workspace — new tasks included — goes with it.
+    clearChatDraftsForWorkspace(workspaceId)
     // Main stops the workspace's chats without a closed marker for each.
     forgetChats(set, get, Object.values(get().sessionRuntimes)
       .filter((runtime) => runtime.workspaceId === workspaceId)

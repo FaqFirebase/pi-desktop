@@ -15,6 +15,23 @@ import type {
 import type { PreviewTarget } from './store'
 import { projectTabs } from './utils/tab-navigation'
 import { t } from '../../shared/i18n'
+import { chatDraftKey } from './utils/ssh-chat-draft'
+
+/** Put a Map-backed localStorage on the window stub for one test. */
+function draftStorageRows(ctx: TestContext, seed: Iterable<[string, string]>): Map<string, string> {
+  const rows = new Map(seed)
+  const storage = {
+    getItem: (k: string) => rows.get(k) ?? null,
+    setItem: (k: string, v: string) => rows.set(k, v),
+    removeItem: (k: string) => rows.delete(k),
+    key: (index: number) => [...rows.keys()][index] ?? null,
+    get length() { return rows.size },
+  }
+  const win = (globalThis as unknown as { window: Record<string, unknown> }).window
+  win.localStorage = storage
+  ctx.after(() => { delete win.localStorage })
+  return rows
+}
 
 // Each recorded call is appended to `calls`, so tests can assert both that a
 // session change reached Pi and that nothing reached Pi when it was declined.
@@ -2086,39 +2103,44 @@ test('the tab close dialog names the engine and labels the destructive choice Re
   assert.equal(calls.some((c) => c.startsWith('removeWorkspace:')), false)
 })
 
-const DRAFT_ONE = { text: 'draft one', attachments: [] }
-const DRAFT_TWO = {
-  text: 'draft two',
-  attachments: [{ kind: 'text' as const, name: 'notes.md', path: '/tmp/notes.md', content: '# Notes' }],
-}
-
-test('removing a workspace drops its composer draft and keeps the others', async () => {
+test('removing a workspace drops its composer drafts and keeps the others', async (ctx) => {
+  const rows = draftStorageRows(ctx, [
+    [chatDraftKey(undefined, WORKSPACE_ONE, '/s/one.jsonl'), '{}'],
+    [chatDraftKey(undefined, WORKSPACE_ONE, null, 'main'), '{}'],
+    [chatDraftKey(undefined, WORKSPACE_TWO, '/s/two.jsonl'), '{}'],
+    [`${chatDraftKey(undefined, WORKSPACE_TWO, '/s/two.jsonl')}:send-unconfirmed`, '1'],
+    [chatDraftKey(undefined, WORKSPACE_TWO, null, 'split:1'), '{}'],
+  ])
   activeWorkspaceResult = WORKSPACE_ONE
   workspaceListResult = [WORKSPACE_ONE]
   useAppStore.setState({
     activeWorkspace: WORKSPACE_ONE,
     workspaces: [WORKSPACE_ONE, WORKSPACE_TWO],
-    composerDrafts: { [WORKSPACE_ONE.id]: DRAFT_ONE, [WORKSPACE_TWO.id]: DRAFT_TWO },
   })
   answerConfirm(true)
 
   await useAppStore.getState().removeWorkspace(WORKSPACE_TWO.id)
 
-  assert.deepEqual(useAppStore.getState().composerDrafts, { [WORKSPACE_ONE.id]: DRAFT_ONE })
+  assert.deepEqual([...rows.keys()].sort(), [
+    chatDraftKey(undefined, WORKSPACE_ONE, '/s/one.jsonl'),
+    chatDraftKey(undefined, WORKSPACE_ONE, null, 'main'),
+  ].sort())
 })
 
-test('a declined removal keeps the workspace draft', async () => {
+test('a declined removal keeps the workspace drafts', async (ctx) => {
+  const rows = draftStorageRows(ctx, [
+    [chatDraftKey(undefined, WORKSPACE_TWO, '/s/two.jsonl'), '{}'],
+  ])
   activeWorkspaceResult = WORKSPACE_ONE
   useAppStore.setState({
     activeWorkspace: WORKSPACE_ONE,
     workspaces: [WORKSPACE_ONE, WORKSPACE_TWO],
-    composerDrafts: { [WORKSPACE_TWO.id]: DRAFT_TWO },
   })
   answerConfirm(false)
 
   await useAppStore.getState().removeWorkspace(WORKSPACE_TWO.id)
 
-  assert.deepEqual(useAppStore.getState().composerDrafts, { [WORKSPACE_TWO.id]: DRAFT_TWO })
+  assert.deepEqual([...rows.keys()], [chatDraftKey(undefined, WORKSPACE_TWO, '/s/two.jsonl')])
 })
 
 test('creating a duplicate-path workspace asks before activating over a dirty editor', async () => {
@@ -3161,13 +3183,20 @@ function activeWorkspaceShowing(sessionFile: string): void {
   })
 }
 
-test('deleting the session on screen opens the runtime main promoted', async () => {
+test('deleting the session on screen opens the runtime main promoted', async (ctx) => {
+  const rows = draftStorageRows(ctx, [
+    [chatDraftKey(undefined, WORKSPACE_ONE, SESSION_PATH), '{}'],
+    [`${chatDraftKey(undefined, WORKSPACE_ONE, SESSION_PATH)}:send-unconfirmed`, '1'],
+    [chatDraftKey(undefined, WORKSPACE_ONE, REPLACEMENT_SESSION_PATH), '{}'],
+  ])
   activeWorkspaceShowing(SESSION_PATH)
   sessionDeleteResult = { ok: true, method: 'trash', replacementSessionPath: REPLACEMENT_SESSION_PATH }
 
   const result = await useAppStore.getState().deleteSession(sessionItemFor(WORKSPACE_ONE))
 
   assert.equal(result.ok, true)
+  assert.deepEqual([...rows.keys()], [chatDraftKey(undefined, WORKSPACE_ONE, REPLACEMENT_SESSION_PATH)],
+    'the deleted session\'s draft is cleared with it; the sibling\'s stays')
   assert.equal(
     calls.includes(`switch:${REPLACEMENT_SESSION_PATH}`),
     true,

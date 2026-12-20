@@ -35,6 +35,8 @@ const FOLLOW_TAIL_THRESHOLD_PX = 60
 
 /** A split pane of the main window instead of the popup window. */
 export interface QuickChatPane {
+  /** The pane's slot: names its unsaved-draft scope apart from the other panes. */
+  slot: number
   /** The session to bind on mount; null opens a new task. */
   target: QuickChatTarget | null
   focus: boolean
@@ -48,7 +50,8 @@ export interface QuickChatPane {
 export function QuickChatApp({ api = window.piQuickChat, pane }: { api?: QuickChatApi; pane?: QuickChatPane }): React.JSX.Element {
   const { t } = useTranslation()
   const sshHost = pane ? window.piDesktop.ssh?.host ?? undefined : undefined
-  const controller = useMemo(() => new QuickChatController(api, undefined, sshHost), [api, sshHost])
+  const surface = pane ? `split:${pane.slot}` : 'quick'
+  const controller = useMemo(() => new QuickChatController(api, undefined, sshHost, surface), [api, sshHost, surface])
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
   const context = state.context
   const settings = context?.settings ?? DEFAULT_SETTINGS

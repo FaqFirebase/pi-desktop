@@ -11,7 +11,7 @@ import { markUnansweredToolCallsRunning, settleRunningToolCall } from '../reatta
 import { placeStreamedDelta } from '../streamed-delta'
 import { animationFrames, createFrameBatch, type FrameBatch, type FrameScheduler } from '../frame-batch'
 import { thinkingLevels } from '../utils/thinking-levels'
-import { createSessionDraftWriter, isSendUnconfirmed, markSendUnconfirmed, sshChatDraftKey } from '../utils/ssh-chat-draft'
+import { chatDraftKey, createSessionDraftWriter, isSendUnconfirmed, markSendUnconfirmed, type SessionDraftWriter } from '../utils/ssh-chat-draft'
 
 export interface QuickChatState {
   visible: boolean
@@ -129,8 +129,18 @@ export class QuickChatController {
   private workspaceDefaulted = false
 
   private recoveryKeys = new Map<string, string>()
-  private readonly sessionDrafts = createSessionDraftWriter()
-  constructor(private readonly api: QuickChatApi, private readonly frames: FrameScheduler = animationFrames, private readonly sshHost?: string) {}
+  // Durable keys of scopes whose in-memory draft moved to a new scope (a created
+  // session, a project switch). Retired once the new scope's key is established,
+  // so the moved text never resurfaces under the old scope.
+  private staleDraftKeys: string[] = []
+  private readonly sessionDrafts: SessionDraftWriter = createSessionDraftWriter()
+  /**
+   * @param sshHost the SSH server this window belongs to, when it runs in one
+   * (split panes); the standalone popup has no host of its own.
+   * @param surface the composer's own name for unsaved scopes: `quick` for the
+   * popup, `split:<slot>` for a pane. Saved sessions key by their file instead.
+   */
+  constructor(private readonly api: QuickChatApi, private readonly frames: FrameScheduler = animationFrames, private readonly sshHost?: string, private readonly surface = 'quick') {}
   getState = (): QuickChatState => this.state
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -152,33 +162,68 @@ export class QuickChatController {
   }
   private patch(patch: Partial<QuickChatState>): void {
     if (this.disposed) return
-    const previous = this.state
     this.state = { ...this.state, ...patch }
-    if (this.sshHost && ('binding' in patch || 'context' in patch)) this.adoptRecoveryDraft(this.sshHost, previous)
+    if ('binding' in patch || 'context' in patch || 'workspaceId' in patch) this.adoptRecoveryDraft()
     for (const listener of this.listeners) listener()
   }
-  /** Part of `patch`: binds the composer to the bound session's durable SSH draft. */
-  private adoptRecoveryDraft(host: string, previous: QuickChatState): void {
-    const binding = this.state.binding
+  /** The durable draft key of the scope on screen, or null until its workspace is known. */
+  private durableKeyForCurrent(): string | null {
+    const { binding, mode, workspaceId, context } = this.state
+    if (mode === 'session' && binding) {
+      const ws = context?.workspaces.find((item) => item.id === binding.runtime.workspaceId)
+      return ws ? chatDraftKey(this.sshHost, ws, binding.runtime.sessionPath, this.surface) : null
+    }
+    if (!workspaceId) return chatDraftKey(this.sshHost, null, null, this.surface)
+    const ws = context?.workspaces.find((item) => item.id === workspaceId)
+    return ws ? chatDraftKey(this.sshHost, ws, null, this.surface) : null
+  }
+  /** Retire a scope whose in-memory draft just moved elsewhere; see `staleDraftKeys`. */
+  private retireScopeDraft(scopeKey: string): void {
+    const durable = this.recoveryKeys.get(scopeKey)
+    if (!durable) return
+    this.recoveryKeys.delete(scopeKey)
+    this.staleDraftKeys.push(durable)
+  }
+  private clearStaleDrafts(current: string, onError: () => void): void {
+    if (!this.staleDraftKeys.length) return
+    const stale = this.staleDraftKeys.filter((key) => key !== current)
+    this.staleDraftKeys = []
+    for (const key of stale) this.sessionDrafts.clear(key, onError)
+  }
+  /**
+   * Part of `patch`: binds the composer to the current scope's durable draft — a
+   * saved session's by its file, a new task's by this surface and project. A scope
+   * that only just acquired its key adopts what was typed before; a scope whose key
+   * changed (the runtime got its session path) migrates the draft it held under the
+   * unsaved key. Recovery only ever fills the composer — nothing is sent.
+   */
+  private adoptRecoveryDraft(): void {
     const key = this.getScopeKey()
-    const ws = this.state.context?.workspaces.find((item) => item.id === binding?.runtime.workspaceId)
-    const durable = sshChatDraftKey(host, ws, binding?.runtime.sessionPath)
-    if (!durable) {
-      this.state = { ...this.state, recoveryFailed: false, sendUnconfirmed: false }
+    const durable = this.durableKeyForCurrent()
+    if (!durable) return
+    const previousKey = this.recoveryKeys.get(key)
+    if (previousKey === durable) {
+      this.clearStaleDrafts(durable, this.reportRecoveryFailure)
       return
     }
-    if (previous.binding?.runtime.runtimeId === binding?.runtime.runtimeId && this.recoveryKeys.get(key) === durable) return
-    const previousKey = this.recoveryKeys.get(key)
     this.recoveryKeys.set(key, durable)
     let failed = false
-    // A runtime can acquire its first session path after typing or creating a task.
-    const pending = previousKey ? undefined : this.drafts.get(key)
-    const draft = this.sessionDrafts.adopt(durable, pending ? { text: pending.text, attachments: pending.attachments ?? [] } : null, () => { failed = true })
-      ?? { text: '', attachments: [] }
-    this.drafts.set(key, { ...this.drafts.get(key), ...draft, revision: pending?.revision ?? 0 })
-    this.state = {
-      ...this.state, draft: draft.text, attachments: draft.attachments, recoveryFailed: failed,
-      sendUnconfirmed: isSendUnconfirmed(durable), draftVersion: this.state.draftVersion + 1,
+    const onError = (): void => { failed = true }
+    const existing = this.drafts.get(key)
+    const draft = previousKey
+      ? this.sessionDrafts.migrate(previousKey, durable, onError)
+      : this.sessionDrafts.adopt(durable, existing ? { text: existing.text, attachments: existing.attachments ?? [] } : null, onError)
+    this.clearStaleDrafts(durable, () => { failed = true })
+    if (draft) {
+      this.drafts.set(key, { ...(existing ?? { revision: 0 }), ...draft, revision: existing?.revision ?? 0 })
+      this.state = {
+        ...this.state, draft: draft.text, attachments: draft.attachments, recoveryFailed: failed,
+        sendUnconfirmed: isSendUnconfirmed(durable), draftVersion: this.state.draftVersion + 1,
+      }
+    } else {
+      // Nothing to show: keep the composer's in-memory text, but the recovery
+      // flags are this scope's own — never carry the previous scope's over.
+      this.state = { ...this.state, recoveryFailed: failed, sendUnconfirmed: isSendUnconfirmed(durable) }
     }
   }
   getScopeKey = (): string => this.state.mode === 'session' && this.state.binding
@@ -245,7 +290,10 @@ export class QuickChatController {
       if (this.state.workspaceId && !context.workspaces.some((workspace) => workspace.id === this.state.workspaceId)) {
         if (this.state.mode === 'new') {
           const draft = this.drafts.get(this.getScopeKey())
-          if (draft) this.drafts.set(newDraftKey(null), draft)
+          if (draft) {
+            this.drafts.set(newDraftKey(null), draft)
+            this.retireScopeDraft(newDraftKey(this.state.workspaceId))
+          }
         }
         this.patch({ workspaceId: null })
       }
@@ -268,6 +316,7 @@ export class QuickChatController {
     if (binding && this.creatingSession?.workspaceId === binding.runtime.workspaceId) {
       this.creatingSession.runtimeId = binding.runtime.runtimeId
       this.draftAliases.set(this.creatingSession.key, bindingDraftKey(binding))
+      this.retireScopeDraft(this.creatingSession.key)
       const draft = this.drafts.get(this.creatingSession.key)
       if (draft) {
         this.drafts.set(bindingDraftKey(binding), draft)
@@ -294,7 +343,7 @@ export class QuickChatController {
     this.reloadRequested = false
     const draftKey = binding ? bindingDraftKey(binding) : newDraftKey(this.state.workspaceId)
     const draftEntry = this.drafts.get(draftKey)
-    const draft = binding || this.enteringNewDraft || this.sshHost ? draftEntry?.text ?? '' : this.state.draft
+    const draft = binding || this.enteringNewDraft ? draftEntry?.text ?? '' : this.state.draft
     const error = this.enteringNewDraft ? null
       : binding ? binding.runtime.error ?? this.sessionErrors.get(draftKey) ?? null
         : previous ? t('quickChat.targetUnavailable') : null
@@ -350,6 +399,7 @@ export class QuickChatController {
     if (crossesNoProject && !this.drafts.has(nextKey) && this.drafts.has(oldKey)) {
       this.drafts.set(nextKey, this.drafts.get(oldKey)!)
       this.drafts.delete(oldKey)
+      this.retireScopeDraft(oldKey)
     }
     const nextDraft = this.drafts.get(nextKey)
     this.patch({

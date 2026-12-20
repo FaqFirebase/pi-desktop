@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { beforeEach, test, type TestContext } from 'node:test'
 import { setImmediate as flush } from 'node:timers/promises'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
 import { t } from '../../../shared/i18n'
@@ -9,7 +9,27 @@ import { THEME_SCHEMA_V1 } from '../../../shared/theme/theme-file'
 import { QuickChatController } from './controller'
 import type { FrameScheduler } from '../frame-batch'
 import { targetOptions } from './presentation'
-import { readSshChatDraft, sshChatDraftKey } from '../utils/ssh-chat-draft'
+import { chatDraftKey, clearChatDraftsWhere, readSshChatDraft } from '../utils/ssh-chat-draft'
+
+// Every harness reuses the same session paths, so a previous test's in-window
+// draft copy must not leak into the next test's composer.
+beforeEach(() => { clearChatDraftsWhere(() => true) })
+
+/** A fake `window.localStorage` backed by a Map the test can inspect and prefill. */
+function draftStorage(ctx: TestContext): { rows: Map<string, string>; storage: Storage } {
+  const rows = new Map<string, string>()
+  const storage = {
+    getItem: (k: string) => rows.get(k) ?? null,
+    setItem: (k: string, v: string) => rows.set(k, v),
+    removeItem: (k: string) => rows.delete(k),
+    key: (index: number) => [...rows.keys()][index] ?? null,
+    get length() { return rows.size },
+  } as unknown as Storage
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: storage } })
+  ctx.after(() => { if (original) Object.defineProperty(globalThis, 'window', original); else Reflect.deleteProperty(globalThis, 'window') })
+  return { rows, storage }
+}
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (error: Error) => void } {
   // The renderer's ES2022 library target does not expose Promise.withResolvers.
@@ -50,7 +70,7 @@ function manualFrames(): ManualFrames {
   }
 }
 /** `emit` and `event` paint a frame after each update; `deliver` leaves the painting to the test. */
-function harness(initial: QuickChatBinding | null = binding('A'), sshHost?: string): {
+function harness(initial: QuickChatBinding | null = binding('A'), sshHost?: string, surface?: string): {
   api: QuickChatApi; controller: QuickChatController; context: QuickChatContext
   emit: (update: QuickChatUpdate) => void; event: (event: PiRpcEvent, target?: QuickChatBinding) => void
   deliver: (event: PiRpcEvent) => void; frames: ManualFrames
@@ -119,7 +139,7 @@ function harness(initial: QuickChatBinding | null = binding('A'), sshHost?: stri
   const deliver = (event: PiRpcEvent, target = current!): void => {
     listener?.({ type: 'event', event, version: target.version, runtimeId: target.runtime.runtimeId })
   }
-  return { api, controller: new QuickChatController(api, frames, sshHost), context, submissions, answers, creations, stops, hides: () => hides, modelCalls, thinkingCalls, fastModeCalls, picks: () => picks,
+  return { api, controller: new QuickChatController(api, frames, sshHost, surface), context, submissions, answers, creations, stops, hides: () => hides, modelCalls, thinkingCalls, fastModeCalls, picks: () => picks,
     emit: (update) => { listener?.(update); frames.paint() },
     event: (event, target) => { deliver(event, target); frames.paint() },
     deliver, frames,
@@ -134,7 +154,7 @@ test('SSH pane restores by session path, not runtime; refusal retains the local 
   ctx.after(() => { if (original) Object.defineProperty(globalThis, 'window', original); else Reflect.deleteProperty(globalThis, 'window') })
   const target = binding('A')
   const first = harness(target, 'user@host')
-  const key = sshChatDraftKey('user@host', first.context.workspaces[0], target.runtime.sessionPath)!
+  const key = chatDraftKey('user@host', first.context.workspaces[0], target.runtime.sessionPath)
   const draft = { text: '/command not sent', attachments: [{ kind: 'file' as const, name: 'archive', path: '/remote/file', stageId: 'stage' }] }
   rows.set(key, JSON.stringify(draft))
   first.controller.start()
@@ -146,7 +166,11 @@ test('SSH pane restores by session path, not runtime; refusal retains the local 
   assert.deepEqual(readSshChatDraft(key), draft)
   await first.controller.newTask()
   typeDraft(first.controller, 'only in this new task')
-  assert.equal(rows.size, 1)
+  // The new task's draft is durable under its own key; the saved session's is untouched.
+  const newKey = chatDraftKey('user@host', first.context.workspaces[0], null, 'quick')
+  assert.deepEqual(readSshChatDraft(key), draft)
+  assert.deepEqual(readSshChatDraft(newKey), { text: 'only in this new task', attachments: [] })
+  assert.equal(rows.size, 2)
   first.controller.dispose()
   const second = harness({ ...target, runtime: { ...target.runtime, runtimeId: 'replacement' } }, 'user@host')
   second.controller.start()
@@ -155,6 +179,7 @@ test('SSH pane restores by session path, not runtime; refusal retains the local 
   assert.equal(second.submissions.length, 0)
   assert.equal(await second.controller.submit(), true)
   assert.equal(rows.has(key), false)
+  assert.deepEqual(readSshChatDraft(newKey), { text: 'only in this new task', attachments: [] })
   second.controller.dispose()
 })
 
@@ -182,6 +207,98 @@ test('SSH pane marks a draft whose send failed without an answer as possibly sen
   assert.equal(reopened.controller.getState().sendUnconfirmed, false)
   assert.equal(rows.size, 0)
   reopened.controller.dispose()
+})
+
+test('local pane restores a saved session draft across a reopen without sending it; refusal keeps it, acceptance clears it', async (ctx) => {
+  const { rows } = draftStorage(ctx)
+  const target = binding('A')
+  const first = harness(target)
+  const key = chatDraftKey(undefined, first.context.workspaces[0], target.runtime.sessionPath)
+  first.controller.start()
+  await flush()
+  typeDraft(first.controller, 'local unsent draft')
+  first.api.submitText = async () => ({ type: 'response', command: 'prompt', success: false, error: 'denied' })
+  assert.equal(await first.controller.submit(), false)
+  assert.equal(first.controller.readDraft().text, 'local unsent draft')
+  assert.deepEqual(readSshChatDraft(key), { text: 'local unsent draft', attachments: [] })
+  first.controller.dispose()
+
+  const reopened = harness(target)
+  reopened.controller.start()
+  await flush()
+  assert.equal(reopened.controller.readDraft().text, 'local unsent draft')
+  assert.equal(reopened.submissions.length, 0, 'recovery fills the composer, it never replays the draft')
+  assert.equal(await reopened.controller.submit(), true)
+  assert.equal(rows.has(key), false)
+  assert.equal(reopened.controller.readDraft().text, '')
+  reopened.controller.dispose()
+})
+
+test('a local new-task draft survives a reopen and is cleared, not migrated, when its first send lands', async (ctx) => {
+  const { rows } = draftStorage(ctx)
+  const first = harness(null)
+  const newKey = chatDraftKey(undefined, first.context.workspaces[0], null, 'quick')
+  first.controller.start()
+  await flush()
+  typeDraft(first.controller, 'draft for a fresh task')
+  assert.deepEqual(readSshChatDraft(newKey), { text: 'draft for a fresh task', attachments: [] })
+  first.controller.dispose()
+
+  const reopened = harness(null)
+  reopened.controller.start()
+  await flush()
+  assert.equal(reopened.controller.readDraft().text, 'draft for a fresh task')
+  assert.equal(reopened.submissions.length, 0)
+  assert.equal(await reopened.controller.submit(), true)
+  assert.equal(reopened.submissions.at(-1)?.text, 'draft for a fresh task')
+  const createdKey = chatDraftKey(undefined, reopened.context.workspaces[0], reopened.controller.getState().binding?.runtime.sessionPath)
+  assert.equal(rows.has(newKey), false, 'the sent text is not left behind as a new-task draft')
+  assert.equal(rows.has(createdKey), false, 'nor parked under the created session')
+  reopened.controller.dispose()
+})
+
+test('an unsaved runtime keeps its draft under its surface key and migrates it when the session path appears', async (ctx) => {
+  const { rows } = draftStorage(ctx)
+  const unsaved = binding('A')
+  unsaved.runtime.sessionPath = null
+  const surface = 'split:1'
+  const h = harness(unsaved, undefined, surface)
+  const newKey = chatDraftKey(undefined, h.context.workspaces[0], null, surface)
+  const savedKey = chatDraftKey(undefined, h.context.workspaces[0], '/sessions/A.jsonl', surface)
+  h.controller.start()
+  await flush()
+  typeDraft(h.controller, 'typed before the path existed')
+  assert.deepEqual(readSshChatDraft(newKey), { text: 'typed before the path existed', attachments: [] })
+  h.emit({ type: 'binding', binding: { ...unsaved, version: 2, runtime: { ...unsaved.runtime, sessionPath: '/sessions/A.jsonl' } } })
+  await flush()
+  assert.equal(h.controller.readDraft().text, 'typed before the path existed')
+  assert.equal(rows.has(newKey), false, 'the unsaved copy retires on migration')
+  assert.deepEqual(readSshChatDraft(savedKey), { text: 'typed before the path existed', attachments: [] })
+  assert.equal(h.submissions.length, 0)
+  h.controller.dispose()
+})
+
+test('two panes drafting new tasks in one project keep separate drafts across a reopen', async (ctx) => {
+  draftStorage(ctx)
+  const first = harness(null, undefined, 'split:1')
+  const second = harness(null, undefined, 'split:2')
+  first.controller.start()
+  second.controller.start()
+  await flush()
+  typeDraft(first.controller, 'pane one only')
+  typeDraft(second.controller, 'pane two only')
+  first.controller.dispose()
+  second.controller.dispose()
+
+  const reopenedFirst = harness(null, undefined, 'split:1')
+  const reopenedSecond = harness(null, undefined, 'split:2')
+  reopenedFirst.controller.start()
+  reopenedSecond.controller.start()
+  await flush()
+  assert.equal(reopenedFirst.controller.readDraft().text, 'pane one only')
+  assert.equal(reopenedSecond.controller.readDraft().text, 'pane two only')
+  reopenedFirst.controller.dispose()
+  reopenedSecond.controller.dispose()
 })
 
 test('popup stays bound while main changes active session, filters events, and isolates drafts', async () => {

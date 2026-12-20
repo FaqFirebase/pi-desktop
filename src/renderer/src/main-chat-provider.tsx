@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore, EMPTY_COMPOSER_DRAFT, type ComposerAttachment, type ComposerDraft } from './store'
 import { ChatSessionContext, type ChatSessionBindings } from './chat-session-context'
@@ -12,11 +12,21 @@ import type { ContextMentionKind } from './utils/context-mentions'
 import { readWorkspaceTerminalContext } from './utils/terminal-context'
 import { TurnActivityLine } from './components/turn-activity-line'
 import { SubagentProgress } from './components/subagent-progress'
-import { createSessionDraftWriter, isSendUnconfirmed, markSendUnconfirmed, sshChatDraftKey } from './utils/ssh-chat-draft'
+import { chatDraftKey, createSessionDraftWriter, isSendUnconfirmed, markSendUnconfirmed } from './utils/ssh-chat-draft'
 
-function mainDraftKey(s: ReturnType<typeof useAppStore.getState>, host: string | undefined): string | null {
+interface DraftSession {
+  activeSessionRuntimeId: string | null
+  activeWorkspace: { id: string; path: string } | null
+  sessionRuntimes: Record<string, { workspaceId: string; sessionPath: string | null }>
+}
+
+function mainSessionPath(s: DraftSession): string | null {
   const runtime = s.activeSessionRuntimeId && s.sessionRuntimes[s.activeSessionRuntimeId]
-  return sshChatDraftKey(host, s.activeWorkspace, runtime && runtime.workspaceId === s.activeWorkspace?.id ? runtime.sessionPath : null)
+  return runtime && runtime.workspaceId === s.activeWorkspace?.id ? runtime.sessionPath : null
+}
+
+function mainDraftKey(s: DraftSession, host: string | undefined): string {
+  return chatDraftKey(host, s.activeWorkspace, mainSessionPath(s))
 }
 
 const mainVoice: ChatSessionBindings['voice'] = {
@@ -31,9 +41,12 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const [draftVersion, refreshDraft] = useState(0)
   const [drafts] = useState(createSessionDraftWriter)
+  // The key the composer last read or saved under, so a runtime that acquires its
+  // session path migrates its unsaved draft instead of stranding or swapping it.
+  const prevDraftKey = useRef<{ key: string | null; runtimeId: string | null; sessionPath: string | null; workspaceId: string }>({ key: null, runtimeId: null, sessionPath: null, workspaceId: '' })
   const state = useAppStore(useShallow((s) => ({
-    recoveryKey: mainDraftKey(s, host),
-    workspaceId: s.activeWorkspace?.id ?? '', runtimeId: s.activeSessionRuntimeId,
+    workspace: s.activeWorkspace, runtimeId: s.activeSessionRuntimeId,
+    sessionPath: mainSessionPath(s),
     visible: isChatVisible(s), settings: s.settings, settingsDraft: s.settingsDraft,
     engine: s.piEngine, status: s.piStatus, session: s.sessionState,
     loading: s.sessionLoading, streaming: s.isStreaming,
@@ -43,35 +56,35 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
     queues: s.sendQueues, heldQueues: s.heldSendQueues,
   })))
   const { builtins, allCommands } = useCommandCatalog()
-  const recoveryKey = state.recoveryKey
-  const scopeKey = host ? recoveryKey ?? JSON.stringify([host, state.workspaceId, state.runtimeId]) : state.workspaceId
-  const workspaceId = state.workspaceId
+  const recoveryKey = chatDraftKey(host, state.workspace, state.sessionPath)
+  const scopeKey = recoveryKey
+  const workspaceId = state.workspace?.id ?? ''
+  const runtimeId = state.runtimeId
+  const sessionPath = state.sessionPath
   const [sendCheck, setSendCheck] = useState<{ key: string | null; unconfirmed: boolean }>({ key: null, unconfirmed: false })
-  if (sendCheck.key !== recoveryKey) setSendCheck({ key: recoveryKey, unconfirmed: !!recoveryKey && isSendUnconfirmed(recoveryKey) })
-  const transientKey = host ? JSON.stringify([host, workspaceId, state.runtimeId]) : workspaceId
-  const temporary = useMemo(() => ({ key: transientKey, draft: EMPTY_COMPOSER_DRAFT }), [transientKey])
+  if (sendCheck.key !== recoveryKey) setSendCheck({ key: recoveryKey, unconfirmed: isSendUnconfirmed(recoveryKey) })
   const owner = useMemo(() => {
     const onError = (): void => setFailedKey(scopeKey)
     const readDraft = (): ComposerDraft => {
-      if (!host) return useAppStore.getState().composerDrafts[workspaceId] ?? EMPTY_COMPOSER_DRAFT
-      if (!recoveryKey) return temporary.draft
-      const pending = temporary.draft
-      temporary.draft = EMPTY_COMPOSER_DRAFT
-      return drafts.adopt(recoveryKey, pending, onError) ?? EMPTY_COMPOSER_DRAFT
+      const prev = prevDraftKey.current
+      // The same runtime just acquired its session path: its unsaved draft moves with it.
+      const draft = prev.key && prev.key !== recoveryKey && prev.runtimeId && prev.runtimeId === runtimeId
+        && prev.workspaceId === workspaceId && !prev.sessionPath && sessionPath
+        ? drafts.migrate(prev.key, recoveryKey, onError) : drafts.load(recoveryKey, onError)
+      prevDraftKey.current = { key: recoveryKey, runtimeId, sessionPath, workspaceId }
+      return draft ?? EMPTY_COMPOSER_DRAFT
     }
     const saveDraft = (draft: ComposerDraft): void => {
-      if (!host) useAppStore.getState().saveComposerDraft(workspaceId, draft)
-      else if (recoveryKey) {
-        drafts.save(recoveryKey, draft, onError)
-        // An emptied draft drops its unconfirmed-send mark with it.
-        if (!draft.text && !draft.attachments.length) setSendCheck((check) => check.unconfirmed ? { key: recoveryKey, unconfirmed: false } : check)
-      } else temporary.draft = draft
+      drafts.save(recoveryKey, draft, onError)
+      prevDraftKey.current = { key: recoveryKey, runtimeId, sessionPath, workspaceId }
+      // An emptied draft drops its unconfirmed-send mark with it.
+      if (!draft.text && !draft.attachments.length) setSendCheck((check) => check.unconfirmed ? { key: recoveryKey, unconfirmed: false } : check)
     }
     return {
       readDraft, saveDraft,
       submit: async (text: string, attachments: ComposerAttachment[], intent: 'send' | 'send-now'): Promise<boolean> => {
         const current = useAppStore.getState()
-        if ((current.activeWorkspace?.id ?? '') !== workspaceId || (host && mainDraftKey(current, host) !== recoveryKey)) return false
+        if ((current.activeWorkspace?.id ?? '') !== workspaceId || mainDraftKey(current, host) !== recoveryKey) return false
         // A queued message belongs to the chat it was typed in. Without a
         // chat bound yet there is nothing to queue on, so it goes out now.
         const chatId = current.activeSessionRuntimeId
@@ -87,14 +100,32 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
             }
           }
           // Marked before the send: the link can drop after the agent got it but before the answer.
-          if (recoveryKey) markSendUnconfirmed(recoveryKey, true, onError)
-          const accepted = await current.sendPrompt(prompt.message, prompt.options, host ? onRefused : undefined)
-          if (recoveryKey) {
-            // A failed send may still have reached the agent: only an accepted one clears the mark.
-            if (accepted) markSendUnconfirmed(recoveryKey, false, onError)
-            setSendCheck({ key: recoveryKey, unconfirmed: !accepted })
+          markSendUnconfirmed(recoveryKey, true, onError)
+          let uncertain = false
+          const accepted = await current.sendPrompt(prompt.message, prompt.options, onRefused, () => { uncertain = true })
+          // An explicit refusal keeps the draft but settles the delivery question.
+          const latest = useAppStore.getState()
+          const migrated = !sessionPath && runtimeId && runtimeId === latest.activeSessionRuntimeId
+            && workspaceId === latest.activeWorkspace?.id && mainSessionPath(latest)
+          const sentKey = migrated ? mainDraftKey(latest, host) : recoveryKey
+          if (!uncertain) {
+            markSendUnconfirmed(recoveryKey, false, onError)
+            if (sentKey !== recoveryKey) {
+              // The first send can bind a session file before its acknowledgement.
+              // ChatInput no longer owns the old scope and cannot consume its draft.
+              markSendUnconfirmed(sentKey, false, onError)
+              const pending = drafts.load(sentKey, onError)
+              if (accepted && pending && pending.text.trim() === text.trim()
+                && pending.attachments.length === attachments.length
+                && pending.attachments.every((item, index) => item === attachments[index])) {
+                drafts.clear(sentKey, onError)
+                refreshDraft((v) => v + 1)
+              }
+            }
           }
-          if (host && !accepted) return false
+          setSendCheck({ key: sentKey, unconfirmed: uncertain })
+          // A refusal keeps the draft: the composer keeps its text and storage keeps the copy.
+          if (!accepted) return false
         }
         return true
       },
@@ -106,7 +137,7 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
         return batch ?? { attachments: [], errors: [] }
       },
     }
-  }, [host, scopeKey, recoveryKey, workspaceId, temporary, drafts])
+  }, [host, scopeKey, recoveryKey, workspaceId, runtimeId, sessionPath, drafts])
   const bindings = useMemo<ChatSessionBindings>(() => {
     const settings = { ...DEFAULT_SETTINGS, ...state.settings, ...state.settingsDraft }
     const actions = useAppStore.getState()
@@ -115,7 +146,7 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
       engine: state.engine ?? 'pi', settings, permissionMode: settings.permissionMode,
       setPermissionMode: actions.setPermissionMode,
       models: {
-        scopeKey: state.runtimeId ?? state.workspaceId, status: state.status,
+        scopeKey: state.runtimeId ?? workspaceId, status: state.status,
         model: state.session?.model ?? null, thinkingLevel: state.session?.thinkingLevel ?? null,
         fastModeEnabled: state.session?.fastModeEnabled ?? null,
         fastModeActive: state.session?.fastModeActive ?? null,
@@ -154,7 +185,7 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
         readContextMention: async (kind: ContextMentionKind): Promise<string> => {
           if (kind === 'diff') return window.piDesktop.files.getDiff()
           if (kind === 'staged') return window.piDesktop.files.getStagedDiff()
-          return readWorkspaceTerminalContext(state.workspaceId)
+          return readWorkspaceTerminalContext(workspaceId)
         },
         stageDroppedAttachment: (name, dataBase64) => window.piDesktop.files.stageDroppedAttachment(name, dataBase64),
         settleAttachment: window.piDesktop.files.settleAttachment,
@@ -179,6 +210,6 @@ export function MainChatProvider({ children }: { children: ReactNode }): React.J
       },
       voice: mainVoice,
     }
-  }, [state, owner, builtins, allCommands, failedKey, scopeKey, draftVersion, sendCheck.unconfirmed])
+  }, [state, owner, builtins, allCommands, failedKey, scopeKey, draftVersion, sendCheck.unconfirmed, host, workspaceId])
   return <ChatSessionContext.Provider value={bindings}>{children}</ChatSessionContext.Provider>
 }
