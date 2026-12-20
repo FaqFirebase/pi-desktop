@@ -1151,6 +1151,7 @@
       "systemOpenFailed": "Sistem bu dosyayı veya klasörü açamadı."
     },
     "refusalTitle": "Açılamadı",
+    "showInExplorer": "Dosya Gezgini’nde göster",
     "showInFolder": "Klasörde göster"
   },
   "packages": {

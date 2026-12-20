@@ -1151,6 +1151,7 @@
       "systemOpenFailed": "The system could not open this file or folder."
     },
     "refusalTitle": "Could not open",
+    "showInExplorer": "Show in File Explorer",
     "showInFolder": "Show in Folder"
   },
   "packages": {

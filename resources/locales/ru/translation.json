@@ -1191,6 +1191,7 @@
       "systemOpenFailed": "Системе не удалось открыть этот файл или папку."
     },
     "refusalTitle": "Не удалось открыть",
+    "showInExplorer": "Показать в Проводнике",
     "showInFolder": "Показать в папке"
   },
   "packages": {
