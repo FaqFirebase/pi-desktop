@@ -69,3 +69,47 @@ test('an archived session offers no pin item', () => {
   const ids = menuIds(true, { ...NO_OP_ACTIONS, pin: pinActions(false) })
   assert.equal(PIN_ITEM_IDS.some((id) => ids.includes(id)), false)
 })
+
+test('an unselected composer has a paste menu while ordinary inputs keep native handling', (t) => {
+  Object.assign(window, { getSelection: () => null })
+  t.after(() => { Reflect.deleteProperty(window, 'getSelection') })
+  const target = { tagName: 'TEXTAREA', dataset: {}, value: '', selectionStart: 0, selectionEnd: 0 }
+  assert.deepEqual(contextMenu.buildDefaultContextMenu(target as HTMLTextAreaElement), [])
+  const composer = { ...target, dataset: { chatComposer: '' } } as unknown as HTMLTextAreaElement
+  for (const value of ['', 'draft']) {
+    composer.value = value
+    const items = contextMenu.buildDefaultContextMenu(composer)
+    assert.equal(items.find(item => item.id === 'copy')?.disabled, true)
+    assert.equal(items.find(item => item.id === 'cut')?.disabled, true)
+    assert.ok(items.some(item => item.id === 'paste' && !item.disabled))
+  }
+})
+
+test('composer paste restores the original selection after the menu takes focus', async (t) => {
+  const composer = {
+    tagName: 'TEXTAREA', dataset: { chatComposer: '' }, value: 'abc', selectionStart: 1, selectionEnd: 2,
+    focus: t.mock.fn(() => { document.activeElement = composer }), setSelectionRange: t.mock.fn(),
+  }
+  const execCommand = t.mock.fn()
+  const document = { execCommand, activeElement: null as unknown }
+  Object.assign(globalThis, { document })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+  Object.assign(navigator, { clipboard: { readText: async () => 'x' } })
+  t.after(() => { Reflect.deleteProperty(navigator, 'clipboard') })
+  const items = contextMenu.buildDefaultContextMenu(composer as unknown as HTMLTextAreaElement)
+  composer.selectionStart = 0
+  const paste = items.find(item => item.id === 'paste')!
+  await paste.action()
+  assert.equal(composer.focus.mock.callCount(), 1)
+  assert.deepEqual(composer.setSelectionRange.mock.calls[0].arguments, [1, 2])
+  assert.deepEqual(execCommand.mock.calls[0].arguments, ['insertText', false, 'x'])
+
+  const pending = paste.action()
+  composer.value = 'edited'
+  await pending
+  composer.value = 'abc'
+  composer.dataset.chatComposer = 'another-session'
+  await paste.action()
+  assert.equal(execCommand.mock.callCount(), 1)
+  assert.equal(composer.focus.mock.callCount(), 1)
+})
