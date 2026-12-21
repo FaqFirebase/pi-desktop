@@ -70,19 +70,50 @@ test('an archived session offers no pin item', () => {
   assert.equal(PIN_ITEM_IDS.some((id) => ids.includes(id)), false)
 })
 
-test('an unselected composer has a paste menu while ordinary inputs keep native handling', (t) => {
+function menuItem(target: object, id: string) {
+  return contextMenu.buildDefaultContextMenu(target as HTMLElement).find(item => item.id === id)
+}
+
+test('every text field has a paste menu with or without a selection', (t) => {
   Object.assign(window, { getSelection: () => null })
   t.after(() => { Reflect.deleteProperty(window, 'getSelection') })
-  const target = { tagName: 'TEXTAREA', dataset: {}, value: '', selectionStart: 0, selectionEnd: 0 }
-  assert.deepEqual(contextMenu.buildDefaultContextMenu(target as HTMLTextAreaElement), [])
-  const composer = { ...target, dataset: { chatComposer: '' } } as unknown as HTMLTextAreaElement
-  for (const value of ['', 'draft']) {
-    composer.value = value
-    const items = contextMenu.buildDefaultContextMenu(composer)
-    assert.equal(items.find(item => item.id === 'copy')?.disabled, true)
-    assert.equal(items.find(item => item.id === 'cut')?.disabled, true)
-    assert.ok(items.some(item => item.id === 'paste' && !item.disabled))
+  const fields = [
+    { tagName: 'TEXTAREA', dataset: { chatComposer: '' } },
+    { tagName: 'TEXTAREA', dataset: {} },
+    { tagName: 'INPUT', type: 'text', dataset: {} },
+    { tagName: 'INPUT', type: 'search', dataset: {} },
+  ]
+  for (const field of fields) {
+    for (const value of ['', 'draft']) {
+      const target = { ...field, value, selectionStart: value.length, selectionEnd: value.length }
+      assert.equal(menuItem(target, 'copy')?.disabled, true)
+      assert.equal(menuItem(target, 'cut')?.disabled, true)
+      assert.equal(menuItem(target, 'paste')?.disabled, false)
+    }
   }
+})
+
+test('a selected field enables Copy and Cut, a locked one blocks Cut and Paste, a password never copies', () => {
+  const selected = { tagName: 'INPUT', type: 'text', dataset: {}, value: 'abc', selectionStart: 0, selectionEnd: 2 }
+  assert.equal(menuItem(selected, 'copy')?.disabled, false)
+  assert.equal(menuItem(selected, 'cut')?.disabled, false)
+  const readOnly = { ...selected, readOnly: true }
+  assert.equal(menuItem(readOnly, 'copy')?.disabled, false)
+  assert.equal(menuItem(readOnly, 'cut')?.disabled, true)
+  assert.equal(menuItem(readOnly, 'paste')?.disabled, true)
+  const password = { ...selected, type: 'password' }
+  assert.equal(menuItem(password, 'copy')?.disabled, true)
+  assert.equal(menuItem(password, 'cut')?.disabled, true)
+  assert.equal(menuItem(password, 'paste')?.disabled, false)
+})
+
+test('only text inputs, textareas and editable regions count as text fields', () => {
+  const editableRoot = { tagName: 'DIV', isContentEditable: true }
+  const editableLine = { tagName: 'DIV', isContentEditable: true, closest: () => editableRoot }
+  assert.equal(contextMenu.findEditableField(editableLine as unknown as HTMLElement), editableRoot)
+  assert.equal(contextMenu.findEditableField({ tagName: 'INPUT', type: 'checkbox' } as unknown as HTMLElement), null)
+  assert.equal(contextMenu.findEditableField({ tagName: 'DIV', isContentEditable: false } as unknown as HTMLElement), null)
+  assert.equal(contextMenu.findEditableField(null), null)
 })
 
 test('composer paste restores the original selection after the menu takes focus', async (t) => {
@@ -112,4 +143,17 @@ test('composer paste restores the original selection after the menu takes focus'
   await paste.action()
   assert.equal(execCommand.mock.callCount(), 1)
   assert.equal(composer.focus.mock.callCount(), 1)
+})
+
+test('a blur into an open context menu is told apart from any other blur', (t) => {
+  class FakeElement {
+    constructor(private readonly inMenu: boolean) {}
+    closest(selector: string) { return selector === '[role="menu"]' && this.inMenu ? this : null }
+  }
+  Object.assign(globalThis, { Element: FakeElement })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'Element') })
+  const blurTo = (relatedTarget: unknown) => ({ relatedTarget }) as unknown as React.FocusEvent
+  assert.equal(contextMenu.isFocusMovingIntoMenu(blurTo(new FakeElement(true))), true)
+  assert.equal(contextMenu.isFocusMovingIntoMenu(blurTo(new FakeElement(false))), false)
+  assert.equal(contextMenu.isFocusMovingIntoMenu(blurTo(null)), false)
 })

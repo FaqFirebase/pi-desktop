@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
 import type { SessionListItem, SessionSearchMatch } from '../../../shared/ipc-contracts'
 import { pathGroupKey, pathsEqual } from '../../../shared/path-compare'
-import { useContextMenu, buildSessionContextMenu, useSessionOpenBeside, useSessionPinActions } from './context-menu'
+import { useContextMenu, buildSessionContextMenu, findEditableField, useSessionOpenBeside, useSessionPinActions } from './context-menu'
 import { SessionRowIcon, SessionUnreadDot } from './session-row-markers'
 import { orderSessionsPinnedFirst } from '../utils/session-pin-order'
 import {
@@ -557,6 +557,8 @@ function SessionEntry({
 
   const { show: showCtx, ContextMenuComponent: RowMenu } = useContextMenu()
   const handleRightClick = (e: React.MouseEvent): void => {
+    // The tag field gets the app's edit menu, not the session menu.
+    if (findEditableField(e.target)) return
     // Stop the document-level default menu from also firing
     e.nativeEvent.stopPropagation()
     showCtx(

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { useAppStore } from '../store'
 import { MarkdownRenderer } from './markdown-renderer'
-import { useContextMenu } from './context-menu'
+import { isFocusMovingIntoMenu, useContextMenu } from './context-menu'
 import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape } from '../utils/escape-key'
 import { isRpcSkillPath } from '../../../shared/ipc-contracts'
@@ -87,7 +87,7 @@ function SkillGroupNameInput({
         if (e.key === 'Enter') submit()
         if (claimEscape(e.nativeEvent)) finish(onCancel)
       }}
-      onBlur={submit}
+      onBlur={(e) => { if (!isFocusMovingIntoMenu(e)) submit() }}
       placeholder={t('skills.groups.namePlaceholder')}
       aria-label={t('skills.groups.namePlaceholder')}
       className="mx-4 my-1 w-[calc(100%-2rem)] rounded border border-border-strong bg-card px-2 py-1 text-xs text-primary placeholder:text-faint focus:border-focus focus:outline-none"

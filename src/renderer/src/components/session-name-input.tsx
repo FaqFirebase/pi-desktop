@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
 import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape } from '../utils/escape-key'
+import { isFocusMovingIntoMenu } from './context-menu'
 
 /**
  * Inline editor for the active session's name (sidebar row, session tab).
@@ -33,12 +34,11 @@ export function SessionNameInput({
       value={value}
       onChange={(e) => setValue(e.target.value)}
       onFocus={(e) => e.target.select()}
-      // The field keeps its clicks: the row or tab around it opens, closes, or
-      // shows its own menu on them.
+      // The field keeps its clicks: the row or tab around it opens or closes
+      // on them. A right-click goes on to the app's edit menu.
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onAuxClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         if (isImeComposing(e.nativeEvent)) return
         if (e.key === 'Enter') {
@@ -50,7 +50,8 @@ export function SessionNameInput({
         }
       }}
       // Single commit path: Enter and Escape both blur the field.
-      onBlur={() => {
+      onBlur={(e) => {
+        if (isFocusMovingIntoMenu(e)) return
         const name = value.trim()
         onDone(!cancelledRef.current && name && name !== initialName.trim() ? name : null)
       }}

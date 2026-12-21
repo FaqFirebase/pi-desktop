@@ -67,9 +67,7 @@ export function App(): React.JSX.Element {
   // Override default right-click globally
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {
-      const items = buildDefaultContextMenu(e.target as HTMLElement)
-      if (!items.length) return
-      show(e as unknown as React.MouseEvent, items)
+      show(e as unknown as React.MouseEvent, buildDefaultContextMenu(e.target as HTMLElement))
     }
 
     document.addEventListener('contextmenu', handleContextMenu)

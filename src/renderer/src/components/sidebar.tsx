@@ -28,7 +28,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState, useRef } from 'react'
 import { StatusPopover } from './status-popover'
-import { useContextMenu, buildOpenPathMenuItems, buildSessionContextMenu, useSessionOpenBeside, useSessionPinActions } from './context-menu'
+import { useContextMenu, isFocusMovingIntoMenu, buildOpenPathMenuItems, buildSessionContextMenu, useSessionOpenBeside, useSessionPinActions } from './context-menu'
 import { SessionRowIcon, SessionUnreadDot } from './session-row-markers'
 import { SessionNameInput } from './session-name-input'
 import { orderSessionsPinnedFirst } from '../utils/session-pin-order'
@@ -831,7 +831,7 @@ function WorkspaceSwitcher(): React.JSX.Element {
                       e.currentTarget.blur()
                     }
                   }}
-                  onBlur={finishRenaming}
+                  onBlur={(e) => { if (!isFocusMovingIntoMenu(e)) finishRenaming() }}
                   placeholder={t('sidebar.workspaceSwitcher.namePlaceholder')}
                   className="min-w-0 flex-1 rounded border border-border-strong bg-card px-2 py-1 text-sm text-primary placeholder:text-faint focus:border-focus focus:outline-none"
                   autoFocus

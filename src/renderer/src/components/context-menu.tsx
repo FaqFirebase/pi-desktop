@@ -83,9 +83,7 @@ export function useContextMenu(): {
     e.stopPropagation()
 
     // Remember the element to restore focus to when the menu closes.
-    triggerRef.current = e.target instanceof HTMLTextAreaElement && e.target.hasAttribute('data-chat-composer')
-      ? e.target
-      : document.activeElement as HTMLElement | null
+    triggerRef.current = findEditableField(e.target) ?? document.activeElement as HTMLElement | null
 
     // Calculate position, keeping menu within viewport
     let x = e.clientX
@@ -168,8 +166,7 @@ export function useContextMenu(): {
   // Move focus into the menu when it opens; restore it to the trigger on close.
   useEffect(() => {
     if (state.visible) {
-      const selector = triggerRef.current?.hasAttribute('data-chat-composer') ? 'button:enabled' : 'button'
-      menuRef.current?.querySelector<HTMLButtonElement>(selector)?.focus()
+      menuRef.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus()
     } else if (triggerRef.current) {
       triggerRef.current.focus()
       triggerRef.current = null
@@ -233,25 +230,58 @@ function getSelectedText(): string {
   return selection?.toString() ?? ''
 }
 
-export function buildDefaultContextMenu(target?: HTMLElement): ContextMenuItem[] {
-  const isInput = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable
-  const scope = target?.tagName === 'TEXTAREA' ? target.dataset.chatComposer : undefined
-  const composer = scope !== undefined ? target as HTMLTextAreaElement : null
-  const draft = composer?.value
-  const start = composer?.selectionStart ?? 0
-  const end = composer?.selectionEnd ?? 0
-  const selectedText = composer ? composer.value.slice(start, end) : getSelectedText()
-  if (isInput && !composer && !selectedText) return []
+/** Input types that hold no editable text, so they get no edit menu. */
+const NON_TEXT_INPUT_TYPES = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'])
+const PASSWORD_INPUT_TYPE = 'password'
 
-  const restoreComposer = () => {
-    if (!composer || composer.disabled || composer.readOnly) return false
-    if (composer.dataset.chatComposer !== scope || composer.value !== draft) return false
-    composer.focus()
-    composer.setSelectionRange(start, end)
-    return document.activeElement === composer
+type TextControl = HTMLInputElement | HTMLTextAreaElement
+
+function isTextControl(element: HTMLElement): element is TextControl {
+  return element.tagName === 'TEXTAREA'
+    || (element.tagName === 'INPUT' && !NON_TEXT_INPUT_TYPES.has((element as HTMLInputElement).type))
+}
+
+/**
+ * True when a field loses focus to an open context menu. A field that saves
+ * or closes on blur ignores this blur: the menu gives focus back when it closes.
+ */
+export function isFocusMovingIntoMenu(event: React.FocusEvent): boolean {
+  const next = event.relatedTarget
+  return next instanceof Element && next.closest('[role="menu"]') !== null
+}
+
+/** The text field a right-click landed in (an input, a textarea or an editable region), if any. */
+export function findEditableField(target: EventTarget | null | undefined): HTMLElement | null {
+  const element = target as HTMLElement | null | undefined
+  if (!element?.tagName) return null
+  if (isTextControl(element)) return element
+  return element.isContentEditable ? element.closest<HTMLElement>('[contenteditable]') : null
+}
+
+export function buildDefaultContextMenu(target?: HTMLElement): ContextMenuItem[] {
+  const field = findEditableField(target)
+  const control = field && isTextControl(field) ? field : null
+  // The chat composer is shared by sessions: its scope tells a switched session apart.
+  const scope = field?.dataset.chatComposer
+  const draft = control?.value
+  const start = control?.selectionStart ?? null
+  const end = control?.selectionEnd ?? null
+  const selectedText = control && start !== null && end !== null
+    ? control.value.slice(start, end)
+    : getSelectedText()
+  const locked = Boolean(control?.readOnly || control?.disabled)
+
+  // The menu takes focus; give it back with the selection the right-click saw,
+  // unless the field changed in the meantime.
+  const refocusField = () => {
+    if (!field || locked) return false
+    if (field.dataset.chatComposer !== scope || control?.value !== draft) return false
+    field.focus()
+    if (control && start !== null && end !== null) control.setSelectionRange(start, end)
+    return document.activeElement === field
   }
 
-  const hasSelection = selectedText.length > 0
+  const hasSelection = selectedText.length > 0 && control?.type !== PASSWORD_INPUT_TYPE
 
   return [
     {
@@ -267,10 +297,10 @@ export function buildDefaultContextMenu(target?: HTMLElement): ContextMenuItem[]
       label: t('common.cut'),
       icon: <Scissors size={14} />,
       shortcut: t('contextMenu.shortcuts.cut'),
-      disabled: !hasSelection || composer?.readOnly || composer?.disabled,
+      disabled: !hasSelection || locked,
       action: async () => {
         if (!hasSelection || !await copyText(selectedText)) return
-        if (composer ? !restoreComposer() : getSelectedText() !== selectedText) return
+        if (field ? !refocusField() : getSelectedText() !== selectedText) return
         document.execCommand('delete')
       },
     },
@@ -279,27 +309,13 @@ export function buildDefaultContextMenu(target?: HTMLElement): ContextMenuItem[]
       label: t('common.paste'),
       icon: <ClipboardPaste size={14} />,
       shortcut: t('contextMenu.shortcuts.paste'),
-      disabled: composer?.readOnly || composer?.disabled,
+      disabled: locked,
       action: async () => {
         try {
           const text = await navigator.clipboard.readText()
-          if (composer) {
-            if (text && restoreComposer()) document.execCommand('insertText', false, text)
-            return
-          }
-          // Try to paste into focused element
-          const active = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null
-          if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
-            const start = active.selectionStart ?? 0
-            const end = active.selectionEnd ?? 0
-            const before = active.value.slice(0, start)
-            const after = active.value.slice(end)
-            active.value = before + text + after
-            active.selectionStart = active.selectionEnd = start + text.length
-            active.dispatchEvent(new Event('input', { bubbles: true }))
-          } else {
-            document.execCommand('insertText', false, text)
-          }
+          if (!text || (field && !refocusField())) return
+          // insertText keeps the undo history and fires the input events React listens to.
+          document.execCommand('insertText', false, text)
         } catch {
           // Clipboard API may be blocked
         }
@@ -317,7 +333,8 @@ export function buildDefaultContextMenu(target?: HTMLElement): ContextMenuItem[]
       icon: <TextSelect size={14} />,
       shortcut: t('contextMenu.shortcuts.selectAll'),
       action: () => {
-        if (composer) composer.select()
+        field?.focus()
+        if (control) control.select()
         else document.execCommand('selectAll')
       },
     },
