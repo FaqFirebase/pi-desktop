@@ -47,6 +47,14 @@ Pi Desktop is in alpha, so expect rough edges.
 
 The Review panel shows the permission mode, pending approvals, changed files, and session status while you chat with Pi. It is hidden by default. Open it from the right-edge tool rail or with `Ctrl/Cmd+Shift+U`.
 
+### Turn checkpoints
+
+Turn on **Capture turn checkpoints** in Review for the current project. Starting with the next turn, Pi Desktop saves the first and last versions of text files named by `edit`, `write` and `ast_edit` in the project folder. No Git repository is required. In an SSH window the copies stay on the server. Checkpoints are off by default and do not apply to a home-directory or filesystem-root workspace.
+
+Choose **Compare** to review changes. Restore one file or all listed files after confirmation. This can remove files created by the turn or recreate deleted ones. It does not reset Git, change staged content, or rewind the chat. To continue from the earlier prompt, fork the session separately when the engine provides a fork point. Save or close dirty editors and let running turns finish first. A changed file blocks the batch; unaffected files can still be restored individually.
+
+This is not a full project backup. Shell commands, indirect writes, files outside the project, links, binary files, common credential paths and files over 512 KiB are excluded. A partial checkpoint covers only the files shown. Avoid simultaneous edits while a tool writes a file. Capture is limited to 32 files and 4 MiB per turn. Snapshots can contain private source text and are stored unencrypted under the app data folder. Up to 20 checkpoints or 32 MiB per project are retained; entries older than 30 days are pruned on access. Disabling capture keeps existing copies. Deleting a session or removing its project clears the corresponding history.
+
 Changed files use these status badges:
 
 | Badge | Meaning |

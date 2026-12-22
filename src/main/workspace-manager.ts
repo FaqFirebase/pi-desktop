@@ -35,6 +35,8 @@ import {
   type SessionRuntimeCloseResult,
 } from '../shared/ipc-contracts'
 import { getGuiDataPath } from './app-data-paths'
+import { checkpointRootAllowed, workspaceCheckpoints } from './turn-checkpoints'
+import { CHECKPOINT_DIR_ENV, CHECKPOINT_ROOT_ENV, CHECKPOINT_RUNTIME_ENV } from '../../resources/checkpoint-store'
 import { removeRoleFiles, roleArgs } from './agent-roles'
 import { engineForBoundSession, isWithinSessionRoots } from './pi-paths'
 import { JSONL_EXTENSION, pathsEqual, pathGroupKey } from './session-paths'
@@ -1014,6 +1016,20 @@ export class WorkspaceManager {
       startOptions.args = [...(startOptions.args ?? []), '-e', this.resolveAgentResource(REPO_SET_EXTENSION_FILE)]
       startOptions.env = { ...startOptions.env, [REPO_MAP_ENV]: await this.writeRepoMap(workspace) }
     }
+    // Load after permissions so the before image is read only after approval.
+    // The agent checks the per-project opt-in at the start of each turn.
+    if (checkpointRootAllowed(workspace.path)) {
+      const extension = this.resolveAgentResource('pi-desktop-checkpoints.ts')
+      if (existsSync(extension)) {
+        startOptions.args = [...(startOptions.args ?? []), '-e', extension]
+        startOptions.env = {
+          ...startOptions.env,
+          [CHECKPOINT_DIR_ENV]: workspaceCheckpoints(workspace),
+          [CHECKPOINT_ROOT_ENV]: workspace.path,
+          [CHECKPOINT_RUNTIME_ENV]: runtimeId,
+        }
+      }
+    }
     const requestedSessionPath = startOptions.sessionPath && !startOptions.forkSessionPath
       ? startOptions.sessionPath
       : null
@@ -1510,6 +1526,9 @@ export class WorkspaceManager {
       await rm(this.repoMapPath(workspaceId), { force: true })
     }
     await removeRoleFiles(workspaceId)
+    await rm(workspaceCheckpoints(workspace), { recursive: true, force: true }).catch(() => {
+      appLog.warn('workspaces', 'Could not remove workspace checkpoints')
+    })
 
     const result: WorkspaceRemoveResult = {
       worktreeRemoved,
