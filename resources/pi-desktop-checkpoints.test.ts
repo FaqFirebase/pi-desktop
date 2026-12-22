@@ -1,22 +1,24 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import register from './pi-desktop-checkpoints'
 import { CHECKPOINT_DIR_ENV, CHECKPOINT_ROOT_ENV, CHECKPOINT_RUNTIME_ENV, checkpointRecords, checkpointSession, loadCheckpoint, setCheckpointsEnabled } from './checkpoint-store'
 import { MAX_CHECKPOINT_FILE_BYTES, checkpointPathAllowed } from './checkpoint-path'
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, linkedRoot = false) {
   const dir = await mkdtemp(join(tmpdir(), 'turn-checkpoint-'))
   const root = join(dir, 'work')
   const store = join(dir, 'history')
   const sessionFile = join(dir, 'chat.jsonl')
+  const link = join(dir, 'link')
   await mkdir(root)
+  if (linkedRoot) await symlink(root, link, 'junction')
   t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }))
   const handlers = new Map<string, (event: unknown, context: unknown) => Promise<void>>()
   const api = { on(name: string, handler: (event: unknown, context: unknown) => Promise<void>) { handlers.set(name, handler) } }
-  const env = { [CHECKPOINT_DIR_ENV]: store, [CHECKPOINT_ROOT_ENV]: root, [CHECKPOINT_RUNTIME_ENV]: 'rt-1' }
+  const env = { [CHECKPOINT_DIR_ENV]: store, [CHECKPOINT_ROOT_ENV]: linkedRoot ? link : root, [CHECKPOINT_RUNTIME_ENV]: 'rt-1' }
   const previous = Object.keys(env).map(key => [key, process.env[key]] as const)
   try {
     Object.assign(process.env, env)
@@ -40,7 +42,12 @@ async function fixture(t: TestContext) {
     const [id] = await checkpointRecords(store)
     return id ? loadCheckpoint(store, checkpointSession(sessionFile, 'rt-1'), id) : null
   }
-  return { store, root, call, tool, result, start, finish }
+  const edit = async (name: string, text: string) => {
+    await tool(name + text.length, { path: join(root, name) })
+    await writeFile(join(root, name), text)
+    await result(name + text.length)
+  }
+  return { store, root, call, tool, result, start, finish, edit }
 }
 
 test('capture is off by default and disabling it while a turn runs prevents persistence', async t => {
@@ -113,11 +120,14 @@ test('interleaved external edits, concurrent writes and failed tools are not att
   await Promise.all([h.tool('3', { path: other }), h.tool('4', { path: other })])
   await writeFile(other, 'ambiguous')
   await h.result('3'); await h.result('4')
-  await h.tool('5', { path: join(h.root, 'c.txt') })
+  const broken = join(h.root, 'c.txt')
+  await h.tool('5', { path: broken })
+  await writeFile(broken, 'half written')
   await h.result('5', true)
+  await h.edit('d.txt', 'good')
   const turn = await h.finish()
   assert.equal(turn?.partial, true)
-  assert.deepEqual(turn?.files, [])
+  assert.deepEqual(turn?.files.map(file => file.path), ['d.txt'])
 })
 
 test('private, oversized, binary, glob, shell and outside edits are marked partial, never snapshotted', async t => {
@@ -133,7 +143,82 @@ test('private, oversized, binary, glob, shell and outside edits are marked parti
     await h.result(name)
   }
   await h.tool('shell', { command: 'echo hello' }, 'bash')
+  await h.edit('good.txt', 'good')
   const turn = await h.finish()
   assert.equal(turn?.partial, true)
-  assert.deepEqual(turn?.files, [])
+  assert.deepEqual(turn?.files.map(file => file.path), ['good.txt'])
+})
+
+test('a turn with nothing to restore takes no place in the history', async t => {
+  const h = await fixture(t)
+  await h.start()
+  await h.tool('shell', { command: 'ls' }, 'bash')
+  await h.result('shell')
+  await h.call('agent_end')
+  assert.deepEqual(await checkpointRecords(h.store), [])
+})
+
+test('a failed edit that wrote nothing keeps the file in the turn', async t => {
+  const h = await fixture(t)
+  const path = join(h.root, 'a.txt')
+  await writeFile(path, 'original')
+  await h.start()
+  await h.tool('miss', { path })
+  await h.result('miss', true)
+  await h.edit('a.txt', 'one')
+  await h.tool('miss again', { path })
+  await h.result('miss again', true)
+  const turn = await h.finish()
+  assert.deepEqual(turn?.files.map(file => [file.before, file.after]), [['original', 'one']])
+  assert.equal(turn?.partial, false)
+})
+
+test('edits after an automatic retry are captured without a new prompt', async t => {
+  const h = await fixture(t)
+  await h.start()
+  await h.call('agent_start')
+  await h.call('agent_end')
+  await h.call('agent_start')
+  await h.edit('a.txt', 'retried')
+  assert.deepEqual((await h.finish())?.files.map(file => file.after), ['retried'])
+})
+
+test('a new prompt saves a run whose end has not arrived yet', async t => {
+  const h = await fixture(t)
+  await h.start()
+  await h.edit('a.txt', 'first run')
+  await h.call('before_agent_start')
+  assert.equal((await checkpointRecords(h.store)).length, 1)
+})
+
+test('OMP ast_edit is captured when the resolve command applies its preview', async t => {
+  const h = await fixture(t)
+  const path = join(h.root, 'a.ts')
+  await writeFile(path, 'old()')
+  await h.start()
+  await h.tool('preview', { paths: [path] }, 'ast_edit')
+  await h.result('preview')
+  await h.tool('apply', { command: 'resolve "looks right"' }, 'bash')
+  await writeFile(path, 'new()')
+  await h.result('apply')
+  const turn = await h.finish()
+  assert.deepEqual(turn?.files.map(file => [file.before, file.after]), [['old()', 'new()']])
+  assert.equal(turn?.partial, false)
+})
+
+test('many edits of one file count once against the turn budget', async t => {
+  const h = await fixture(t)
+  await h.start()
+  const large = 'x'.repeat(MAX_CHECKPOINT_FILE_BYTES - 100)
+  for (let i = 0; i < 12; i++) await h.edit('a.txt', large + 'y'.repeat(i))
+  const turn = await h.finish()
+  assert.equal(turn?.files.length, 1)
+  assert.equal(turn?.partial, false)
+})
+
+test('a workspace opened through a symlink captures the real paths the agent uses', async t => {
+  const h = await fixture(t, true)
+  await h.start()
+  await h.edit('a.txt', 'text')
+  assert.deepEqual((await h.finish())?.files.map(file => file.path), ['a.txt'])
 })

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { chmod, link, lstat, mkdir, open, realpath, rename, stat, unlink } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { chmod, copyFile, link, lstat, mkdir, open, realpath, rename, stat, unlink } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import { checkpointPathAllowed, MAX_CHECKPOINT_FILE_BYTES, readCheckpointFile, type CheckpointImage } from '../../resources/checkpoint-path'
 import { MAX_TURN_BYTES, MAX_TURN_FILES, type StoredFile } from '../../resources/checkpoint-store'
@@ -78,6 +79,15 @@ async function removeOwned(path: string): Promise<void> {
   }
 }
 
+/** Give `source` the name `target`, never over an existing file. Some drives (exFAT, network shares) have no hard links. */
+async function linkOrCopy(source: string, target: string): Promise<void> {
+  try { await link(source, target) }
+  catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') throw error
+    await copyFile(source, target, constants.COPYFILE_EXCL)
+  }
+}
+
 /** Publish without overwriting a file that appeared since preflight. */
 async function publish(base: string, record: Applied): Promise<void> {
   const { file } = record
@@ -90,7 +100,7 @@ async function publish(base: string, record: Applied): Promise<void> {
     await handle.writeFile(file.before)
     await handle.sync()
     if (process.platform !== 'win32') await handle.chmod(file.beforeMode ?? 0o644)
-    await link(temp, target)
+    await linkOrCopy(temp, target)
     linked = true
     record.published = true
     await unlink(temp)
@@ -115,7 +125,7 @@ async function undo(base: string, applied: Applied[]): Promise<boolean> {
         // A write racing our rename belongs back at the original name, not in a hidden temp file.
         const info = await lstat(join(base, backup))
         if (!info.isFile() || info.nlink !== 1 || !(await matches(base, file.path, null, null))) { complete = false; continue }
-        await link(join(base, backup), target)
+        await linkOrCopy(join(base, backup), target)
         await unlink(join(base, backup))
       }
     } catch { complete = false }

@@ -131,7 +131,11 @@ export function diffCheckpointText(before: string | null, after: string | null):
 }
 
 export function formatCheckpointTime(timestamp: number, language: string): string {
-  return new Intl.DateTimeFormat(language, { hour: 'numeric', minute: '2-digit' }).format(new Date(timestamp))
+  const date = new Date(timestamp)
+  const today = date.toDateString() === new Date().toDateString()
+  return new Intl.DateTimeFormat(language, {
+    ...(today ? {} : { month: 'short', day: 'numeric' }), hour: 'numeric', minute: '2-digit',
+  }).format(date)
 }
 
 interface CheckpointStatus {
@@ -199,6 +203,7 @@ export function TurnCheckpointsPanel({ onRestored }: { onRestored?: () => void }
   const { t, i18n } = useTranslation()
   const workspaceId = useAppStore((state) => state.activeWorkspace?.id ?? null)
   const runtimeId = useAppStore((state) => state.activeSessionRuntimeId)
+  const sessionFile = useAppStore((state) => state.sessionState?.sessionFile ?? null)
   const isStreaming = useAppStore((state) => state.isStreaming)
   const editorDirty = useAppStore((state) => state.editorDirty)
   const requestConfirm = useAppStore((state) => state.requestConfirm)
@@ -253,10 +258,13 @@ export function TurnCheckpointsPanel({ onRestored }: { onRestored?: () => void }
     if (workspaceId === null || runtimeId === null) {
       loadGuard.current.begin()
       setLoading(false)
-      return
     }
-    void load({ workspaceId, runtimeId })
-  }, [workspaceId, runtimeId, load])
+  }, [workspaceId, runtimeId])
+
+  // A fork or a new chat gives the same runtime another session file.
+  useEffect(() => {
+    if (workspaceId !== null && runtimeId !== null) void load({ workspaceId, runtimeId })
+  }, [workspaceId, runtimeId, sessionFile, load])
 
   // Refresh only when a turn finishes in this session; no polling.
   const wasStreaming = useRef(isStreaming)

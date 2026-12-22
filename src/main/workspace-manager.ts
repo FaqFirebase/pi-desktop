@@ -103,6 +103,7 @@ export const MAX_LIVE_SESSION_RUNTIMES = 6
 const REPO_MAPS_DIR = 'repo-maps'
 /** The agent extension that tells Pi and OMP which repositories a linked task spans. */
 const REPO_SET_EXTENSION_FILE = 'pi-desktop-repo-set.ts'
+const CHECKPOINT_EXTENSION_FILE = 'pi-desktop-checkpoints.ts'
 
 interface WorkspaceState {
   workspaces: Workspace[]
@@ -1019,7 +1020,7 @@ export class WorkspaceManager {
     // Load after permissions so the before image is read only after approval.
     // The agent checks the per-project opt-in at the start of each turn.
     if (checkpointRootAllowed(workspace.path)) {
-      const extension = this.resolveAgentResource('pi-desktop-checkpoints.ts')
+      const extension = this.resolveAgentResource(CHECKPOINT_EXTENSION_FILE)
       if (existsSync(extension)) {
         startOptions.args = [...(startOptions.args ?? []), '-e', extension]
         startOptions.env = {

@@ -296,6 +296,23 @@ async function turnCompletionRefreshesWithoutPolling(): Promise<void> {
   }
 }
 
+async function newSessionFileReloadsTheList(): Promise<void> {
+  const session = (sessionFile: string) => ({ sessionState: { sessionFile } as ReturnType<typeof useAppStore.getState>['sessionState'] })
+  useAppStore.setState(session('/tmp/first.jsonl'))
+  const mock = freshMock({ enabled: true, turns: [oldTurn()] })
+  const fixture = mount(mock)
+  try {
+    await until(() => fixture.text().includes('src/b.ts'), 'Checkpoint turns never listed')
+    mock.turns = []
+    flushSync(() => useAppStore.setState(session('/tmp/forked.jsonl')))
+    await until(() => !fixture.text().includes('src/b.ts'), 'Turns of the previous chat stayed listed after its file changed')
+    check(mock.listCalls.length === 2, 'A new session file must reload checkpoints once')
+  } finally {
+    fixture.unmount()
+    useAppStore.setState({ sessionState: null })
+  }
+}
+
 async function forkIsSeparateFromRestore(): Promise<void> {
   const mock = freshMock({ enabled: true, turns: [newTurn()], confirmAnswer: false })
   const fixture = mount(mock)
@@ -351,6 +368,7 @@ export async function run(): Promise<ChromiumProbeResult[]> {
     ['individual restore confirms, closes a stale open editor, and refreshes', individualRestoreClosesStaleEditor],
     ['streaming and a dirty editor block restore and fork', streamingAndDirtyEditorBlockRestoreAndFork],
     ['a finished turn refreshes checkpoints once, with no other reload', turnCompletionRefreshesWithoutPolling],
+    ['a new session file in the same runtime reloads the list', newSessionFileReloadsTheList],
     ['fork from a checkpoint never restores files', forkIsSeparateFromRestore],
     ['a late result for a previous session is ignored', staleScopeResultsAreIgnored],
   ]

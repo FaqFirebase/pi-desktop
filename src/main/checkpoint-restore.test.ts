@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
-import { chmod, link, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises'
+import fsPromises, { chmod, link, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -385,4 +386,27 @@ test('refuses batches over the file-count bound', async (t) => {
   assert.equal((await checkpointConflicts(root, files)).size, files.length)
   assert.equal(await restoreCheckpoint(root, files, () => true), 'unavailable')
   assert.deepEqual(await listing(root), [])
+})
+
+test('restores and rolls back on a drive without hard links', async (t) => {
+  const root = await makeRoot(t)
+  await writeText(root, 'a.txt', 'after a\n')
+  await writeText(root, 'b.txt', 'after b\n')
+  const files = [await modifiedImage(root, 'a.txt', 'before a\n'), await modifiedImage(root, 'b.txt', 'before b\n')]
+  const noLinks = t.mock.method(fsPromises, 'link', async () => {
+    throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+  })
+  syncBuiltinESMExports()
+  t.after(() => { noLinks.mock.restore(); syncBuiltinESMExports() })
+
+  let calls = 0
+  assert.equal(await restoreCheckpoint(root, files, () => ++calls < 2), 'busy')
+  assert.equal(await readText(root, 'a.txt'), 'after a\n')
+  assert.deepEqual(await listing(root), ['a.txt', 'b.txt'])
+
+  assert.equal(await restoreCheckpoint(root, files, () => true), 'restored')
+  assert.ok(noLinks.mock.callCount() > 0)
+  assert.equal(await readText(root, 'a.txt'), 'before a\n')
+  assert.equal(await readText(root, 'b.txt'), 'before b\n')
+  assert.deepEqual(await listing(root), ['a.txt', 'b.txt'])
 })
