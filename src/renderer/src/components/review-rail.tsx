@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../store'
 import { DEFAULT_AGENT_ENGINE_LABEL, agentEngineLabel } from '../../../shared/agent-engine-label'
 import { PermissionSelector } from './permission-selector'
+import { TurnCheckpointsPanel } from './turn-checkpoints'
 import { formatIpcError } from '../utils/ipc-error'
 import type { GitFileStatus } from '../../../shared/ipc-contracts'
 import { PANE_GRID_AREA, REVIEW_PANEL_WIDTH, type PanePlacement } from './chat-panel-widths'
@@ -32,6 +33,8 @@ export function ReviewRail({ placement }: { placement: PanePlacement }): React.J
   const messages = useAppStore((state) => state.messages)
   const [gitStatus, setGitStatus] = useState<Record<string, GitFileStatus>>({})
   const [gitError, setGitError] = useState<string | null>(null)
+  // Bumped after a checkpoint restore so the changed-files list reloads at once.
+  const [gitReloadNonce, setGitReloadNonce] = useState(0)
 
   const pendingCount = pendingSteering.length + pendingFollowUp.length
   const changedFiles = useMemo<ChangedFile[]>(
@@ -67,7 +70,7 @@ export function ReviewRail({ placement }: { placement: PanePlacement }): React.J
       cancelled = true
       window.clearInterval(interval)
     }
-  }, [activeWorkspace?.id, messages.length, isStreaming])
+  }, [activeWorkspace?.id, messages.length, isStreaming, gitReloadNonce])
 
   return (
     <aside
@@ -174,6 +177,8 @@ export function ReviewRail({ placement }: { placement: PanePlacement }): React.J
             </span>
           </button>
         </section>
+
+        <TurnCheckpointsPanel onRestored={() => setGitReloadNonce((nonce) => nonce + 1)} />
 
         <section className="mt-6">
           <div className="mb-2 text-xs font-medium uppercase tracking-wide text-dim">

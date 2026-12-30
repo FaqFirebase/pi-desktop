@@ -220,3 +220,18 @@ test('a synchronous shutdown failure is logged and does not hang the quit', { ti
     'destroy-quick-chat', 'close-renderer', 'cancel-council', 'warn', 'destroy-tray', 'release-shortcuts', 'flush-stats', 'flush-log', 'stop-terminals', 'cleanup-temp',
   ])
 })
+
+// A merge once dropped these calls; the app still built but the SSH dialog had no handlers.
+const STARTUP_REGISTRATIONS = ['registerSshWindows', 'setRoleDefaults']
+
+test('startup wires the SSH handlers and the OMP role defaults', () => {
+  const ready = source.statements.find((node) => ts.isExpressionStatement(node) && node.getText(source).startsWith('app.whenReady()'))
+  assert.ok(ready, 'app.whenReady() block')
+  const called = new Set<string>()
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) called.add(node.expression.text)
+    ts.forEachChild(node, visit)
+  }
+  visit(ready)
+  for (const name of STARTUP_REGISTRATIONS) assert.ok(called.has(name), `${name} is called at startup`)
+})

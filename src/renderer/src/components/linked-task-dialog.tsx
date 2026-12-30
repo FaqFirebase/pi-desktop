@@ -14,6 +14,7 @@ import {
 } from '../../../shared/repo-set-draft'
 import { pathsEqual } from '../../../shared/path-compare'
 import { formatIpcError } from '../utils/ipc-error'
+import { isolateText } from '../utils/text-direction'
 
 const FIELD = 'w-full rounded-md border border-border bg-app px-3 py-2 text-sm text-primary outline-none placeholder:text-faint focus:border-focus'
 const SECONDARY_BUTTON = 'rounded-md px-3 py-1.5 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-primary disabled:opacity-50'
@@ -334,7 +335,7 @@ function EditView({ titleId, set, loading, onDone, onClose }: {
     if (!set || busy) return
     const confirmed = await requestConfirm({
       title: t('repoSets.edit.deleteConfirmTitle'),
-      message: t('repoSets.edit.deleteConfirmMessage', { name: set.name }),
+      message: t('repoSets.edit.deleteConfirmMessage', { name: isolateText(set.name) }),
       confirmLabel: t('common.delete'),
       cancelLabel: t('common.cancel'),
       danger: true,

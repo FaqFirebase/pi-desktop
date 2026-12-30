@@ -3,6 +3,7 @@ import { agentEngineLabel } from '../../../shared/agent-engine-label'
 import { PI_DESKTOP_PRODUCT_NAME } from '../../../shared/product-name'
 import { ChatComposerDock } from './chat-composer-dock'
 import { ChatProjectPicker } from './chat-project-picker'
+import { examplePrompts } from './example-prompts'
 import { CouncilPanels } from './council-panels'
 import { isEmptyChatView } from './chat-empty-view'
 import { MessageBubble, ToolGroupBubble } from './message-bubble'
@@ -46,6 +47,13 @@ import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
 import piLogo from '../assets/pi-logo.svg'
 import { X, ChevronDown, Loader2 } from 'lucide-react'
+import { latestPromptDirection } from '../utils/text-direction'
+import { pathsEqual } from '../../../shared/path-compare'
+import {
+  activeChatSessionPath,
+  chatSearchJumpDecision,
+  type ChatSearchJumpRequest,
+} from '../utils/chat-search-jump'
 
 // Fallback padding when the composer has not measured yet (~idle pill + gradient).
 const DEFAULT_COMPOSER_PAD_PX = 144
@@ -112,6 +120,33 @@ export function ChatPanel(): React.JSX.Element {
   // press so re-triggering refocuses/selects the already-open input.
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchNonce, setSearchNonce] = useState(0)
+  // Keep the initial query stable after consuming the one-shot store request.
+  const [searchJump, setSearchJump] = useState<ChatSearchJumpRequest | null>(null)
+  const pendingChatSearchJump = useAppStore((state) => state.pendingChatSearchJump)
+  const consumeChatSearchJump = useAppStore((state) => state.consumeChatSearchJump)
+  const chatSessionPath = useAppStore(activeChatSessionPath)
+
+  useEffect(() => {
+    if (!pendingChatSearchJump) {
+      if (searchJump && !sessionLoading && (!chatSessionPath || !pathsEqual(searchJump.sessionPath, chatSessionPath))) {
+        setSearchJump(null)
+        setSearchOpen(false)
+      }
+      return
+    }
+    const decision = chatSearchJumpDecision({
+      request: pendingChatSearchJump,
+      currentSessionPath: chatSessionPath,
+      chatVisible,
+      sessionLoading,
+    })
+    if (decision === 'wait') return
+    consumeChatSearchJump(pendingChatSearchJump.nonce)
+    if (decision === 'drop') return
+    setSearchJump(pendingChatSearchJump)
+    setSearchOpen(true)
+    setSearchNonce((n) => n + 1)
+  }, [pendingChatSearchJump, chatSessionPath, chatVisible, sessionLoading, consumeChatSearchJump, searchJump])
   useEffect(() => {
     // Same visibility test as the scroll hook: a hidden panel must not capture
     // the shortcut and open its find bar off screen.
@@ -145,6 +180,7 @@ export function ChatPanel(): React.JSX.Element {
   )
   const nextSteps = useMemo(() => latestNextSteps(messages), [messages])
   const turnStopped = useMemo(() => latestTurnStopped(messages), [messages])
+  const promptDirection = useMemo(() => latestPromptDirection(messages), [messages])
 
   const handleRetry = useCallback(async (messageId: string) => {
     // Read from the store so this callback stays referentially stable, keeping
@@ -320,7 +356,12 @@ export function ChatPanel(): React.JSX.Element {
               <ChatSearch
                 containerRef={scrollRef}
                 focusNonce={searchNonce}
-                onClose={() => setSearchOpen(false)}
+                key={searchJump?.nonce}
+                initialQuery={searchJump?.query}
+                onClose={() => {
+                  setSearchOpen(false)
+                  setSearchJump(null)
+                }}
               />
             )}
             {(() => {
@@ -357,7 +398,7 @@ export function ChatPanel(): React.JSX.Element {
                   </div>
                   {piStatus === 'running' && (
                     <div className={clsx('mb-4 flex w-full flex-wrap justify-center gap-2 px-4', messageColumn)}>
-                      {EXAMPLE_PROMPTS.map((prompt) => (
+                      {examplePrompts(t).map((prompt) => (
                         <button
                           key={prompt}
                           type="button"
@@ -438,6 +479,7 @@ export function ChatPanel(): React.JSX.Element {
                                 content={streamingContent}
                                 thinking={streamingThinking}
                                 toolCalls={streamingToolCalls}
+                                directionHint={promptDirection}
                               />
                             )}
                           </div>
@@ -487,10 +529,3 @@ export function ChatPanel(): React.JSX.Element {
     </div>
   )
 }
-
-const EXAMPLE_PROMPTS = [
-  'Explain this project structure',
-  'Find all TODO comments',
-  'Run the test suite',
-  'Help me debug an error',
-]

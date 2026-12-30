@@ -1,4 +1,4 @@
-import { BrowserWindow, globalShortcut, type IpcMainInvokeEvent } from 'electron'
+import { type BrowserWindow, globalShortcut, type IpcMainInvokeEvent } from 'electron'
 import { PiRpcManager } from '../pi-rpc-manager'
 import { WorkspaceManager } from '../workspace-manager'
 import { SessionTagManager } from '../session-tags'
@@ -13,7 +13,7 @@ import { NotesManager } from '../notes-manager'
 import { GlobalDictationShortcut } from '../global-dictation-shortcut'
 import { IPC_CHANNELS } from '../../shared/ipc-contracts'
 import { appLog } from '../app-log'
-import { getQuickChatWindow, toggleQuickChatWindow } from '../quick-chat-window'
+import { toggleQuickChatWindow } from '../quick-chat-window'
 import { assertTrustedSender } from './validation'
 
 export interface IpcContext {
@@ -59,12 +59,8 @@ export function createIpcContext(workspaceManager: WorkspaceManager, getMainWind
 
   // Main-only traffic must never leak active-session data or voice control to the popup.
   function broadcast(channel: string, data: unknown): void {
-    const windows = BrowserWindow.getAllWindows()
-    for (const win of windows) {
-      if (!win.isDestroyed() && win !== getQuickChatWindow()) {
-        win.webContents.send(channel, data)
-      }
-    }
+    const win = getMainWindow()
+    if (win && !win.isDestroyed()) win.webContents.send(channel, data)
   }
 
   const unreadSessions = createSessionUnreadTracker({

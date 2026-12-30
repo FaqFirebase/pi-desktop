@@ -376,6 +376,17 @@ test('findNodeBinary reports no Node instead of a bare name the OS would look up
   assert.equal(findNodeBinary(nodeLookupDeps(false, { PATH: '/nowhere' })), null)
 })
 
+test('findNodeBinary prefers a PATH Node over the system one on POSIX', () => {
+  const deps = nodeLookupDeps(false, { PATH: '/home/tester/.local/bin' }, [
+    '/usr/bin/node',
+    '/home/tester/.local/bin/node',
+  ])
+  assert.equal(findNodeBinary(deps), '/home/tester/.local/bin/node')
+  // Without a PATH hit the system Node stays the fallback.
+  const fallback = nodeLookupDeps(false, { PATH: '/nowhere' }, ['/usr/bin/node'])
+  assert.equal(findNodeBinary(fallback), '/usr/bin/node')
+})
+
 test('findNodeBinary takes Node from an absolute PATH entry, never from a relative one', () => {
   const pathDir = 'D:\\node'
   const deps = nodeLookupDeps(

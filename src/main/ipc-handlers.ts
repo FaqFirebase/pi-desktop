@@ -21,6 +21,7 @@ import { registerCouncilHandlers } from './ipc/council-handlers'
 import { registerTagHandlers } from './ipc/tag-handlers'
 import { registerNotesHandlers } from './ipc/notes-handlers'
 import { registerFileHandlers } from './ipc/file-handlers'
+import { registerCheckpointHandlers } from './ipc/checkpoint-handlers'
 import { registerGitConveyorHandlers } from './ipc/git-conveyor-handlers'
 import { registerSystemHandlers } from './ipc/system-handlers'
 import { registerEditorHandlers } from './ipc/editor-handlers'
@@ -37,7 +38,8 @@ import { requestWorkspaceActivation, wireWorkspaceActivity, type WindowControls 
 import { wireSessionUnread } from './ipc/session-unread-wiring'
 import type { WorkspaceTerminals } from './workspace-terminals'
 import type { WorkspaceActivationIntent } from '../shared/ipc-contracts'
-import { createQuickChatHandlers } from './ipc/quick-chat-handlers'
+import { createBoundChatHandlers, createQuickChatHandlers } from './ipc/quick-chat-handlers'
+import { SPLIT_PANE_SLOTS, SPLIT_PANE_UPDATE, splitPaneChannels } from '../shared/split-pane'
 
 export { loadAppSettings, saveAppSettings } from './ipc/settings'
 
@@ -85,6 +87,7 @@ export function registerIpcHandlers(
   registerTagHandlers(ctx)
   registerNotesHandlers(ctx)
   registerFileHandlers(ctx)
+  registerCheckpointHandlers(ctx)
   registerGitConveyorHandlers(ctx)
   registerSystemHandlers(ctx)
   registerEditorHandlers(ctx)
@@ -104,13 +107,26 @@ export function registerIpcHandlers(
   // router so it can observe the router's pending-prompt counts below.
   const workspaceActivity = wireWorkspaceActivity(ctx, windowControls, iconPath)
   const quickChat = createQuickChatHandlers(ctx, windowControls)
+  // Split panes live in the main window, which already holds the active
+  // session's approvals; a pane takes a runtime's approval only while main
+  // shows another runtime.
+  const splitPanes = SPLIT_PANE_SLOTS.map((slot) => createBoundChatHandlers(ctx, windowControls, {
+    key: `split-pane:${slot}`,
+    channels: splitPaneChannels(slot),
+    windowAccess: { getWindow: windowControls.getWindow, hide: () => {}, onVisibility: () => {}, onFocusChange: () => {} },
+    send: (update) => ctx.broadcast(SPLIT_PANE_UPDATE, { slot, update }),
+    assertSender: ctx.assertMainSender,
+    prefersView: () => false,
+  }))
   const router = createExtensionUiRouter({
     workspace: workspaceManager,
     broadcast: ctx.broadcast,
     onPendingCounts: (counts) => workspaceActivity.handlePendingCounts(counts),
-    secondaryView: quickChat.routing,
+    // Panes first: they are on screen, a popup that does not ask for a runtime is hidden or behind.
+    secondaryViews: [...splitPanes.map((pane) => pane.routing), quickChat.routing],
   })
   quickChat.register(router)
+  for (const pane of splitPanes) pane.register(router)
   registerThemeHandlers((themes) => quickChat.updateThemes(themes))
 
   // Router construction, the dialog-answer channels, the pending-prompt

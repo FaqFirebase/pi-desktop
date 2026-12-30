@@ -1,5 +1,5 @@
 import { t } from '../../../shared/i18n'
-import { isRuntimeBusy, promptRanWithoutAgent, promptRefusal, promptResultRefusal, type ModelInfo, type PermissionMode, type PiExtensionUiRequest, type PiPromptResultEvent, type PiRpcEvent } from '../../../shared/ipc-contracts'
+import { isRuntimeBusy, promptRanWithoutAgent, promptRefusal, promptResultRefusal, type ModelInfo, type PermissionMode, type PiExtensionUiRequest, type PiPromptResultEvent, type PiRpcEvent, type Workspace } from '../../../shared/ipc-contracts'
 import type { QuickChatApi, QuickChatBinding, QuickChatContext, QuickChatTarget, QuickChatUpdate } from '../../../shared/quick-chat'
 import type { DisplayMessage } from '../message-parsing'
 import { formatIpcError } from '../utils/ipc-error'
@@ -9,12 +9,16 @@ import { appendPromptHistory, applyChatStreamUpdate, applyChatToolExecution, cha
 import { composePrompt } from '../utils/compose-prompt'
 import { markUnansweredToolCallsRunning, settleRunningToolCall } from '../reattached-tool-calls'
 import { placeStreamedDelta } from '../streamed-delta'
+import { animationFrames, createFrameBatch, type FrameBatch, type FrameScheduler } from '../frame-batch'
 import { thinkingLevels } from '../utils/thinking-levels'
+import { chatDraftKey, createSessionDraftWriter, isSendUnconfirmed, markSendUnconfirmed, type SessionDraftWriter } from '../utils/ssh-chat-draft'
 
 export interface QuickChatState {
   visible: boolean
   history: string[]
   draftVersion: number
+  recoveryFailed?: boolean
+  sendUnconfirmed?: boolean
   notify: PiExtensionUiRequest | null
   context: QuickChatContext | null
   binding: QuickChatBinding | null
@@ -40,6 +44,9 @@ export interface QuickChatState {
   model: ModelInfo | null
   /** The thinking level the bound runtime actually uses; null when unconfirmed. */
   thinkingLevel: string | null
+  /** OMP fast-mode state; null under Pi or when runtime state is unconfirmed. */
+  fastModeEnabled: boolean | null
+  fastModeActive: boolean | null
   /** The permission mode the bound runtime started with; null when never started. */
   permissionMode: PermissionMode | null
   /**
@@ -92,7 +99,8 @@ export class QuickChatController {
   private state: QuickChatState = {
     context: null, binding: null, visible: true, history: [], draftVersion: 0, notify: null, mode: 'new', workspaceId: null, messages: [], content: '', thinking: '', tools: new Map(), busy: false,
     loading: true, selecting: false, sending: false, answering: false, stopping: false, pickingWorkspace: false, draft: '', attachments: [], request: null, status: '', error: null,
-    model: null, thinkingLevel: null, permissionMode: null, preparedModel: null, preparedThinkingLevel: null, switching: false,
+    model: null, thinkingLevel: null, fastModeEnabled: null, fastModeActive: null,
+    permissionMode: null, preparedModel: null, preparedThinkingLevel: null, switching: false,
   }
   private listeners = new Set<() => void>()
   private drafts = new Map<string, Draft>()
@@ -101,6 +109,7 @@ export class QuickChatController {
   private sendingRuntimes = new Set<string>()
   private sessionErrors = new Map<string, string>()
   private unsubscribe: (() => void) | null = null
+  private updates: FrameBatch<QuickChatUpdate> | null = null
   private generation = 0
   private contextLoad = 0
   private selection = 0
@@ -119,7 +128,19 @@ export class QuickChatController {
   // The first context picks main's project once; later the user's choice wins.
   private workspaceDefaulted = false
 
-  constructor(private readonly api: QuickChatApi) {}
+  private recoveryKeys = new Map<string, string>()
+  // Durable keys of scopes whose in-memory draft moved to a new scope (a created
+  // session, a project switch). Retired once the new scope's key is established,
+  // so the moved text never resurfaces under the old scope.
+  private staleDraftKeys: string[] = []
+  private readonly sessionDrafts: SessionDraftWriter = createSessionDraftWriter()
+  /**
+   * @param sshHost the SSH server this window belongs to, when it runs in one
+   * (split panes); the standalone popup has no host of its own.
+   * @param surface the composer's own name for unsaved scopes: `quick` for the
+   * popup, `split:<slot>` for a pane. Saved sessions key by their file instead.
+   */
+  constructor(private readonly api: QuickChatApi, private readonly frames: FrameScheduler = animationFrames, private readonly sshHost?: string, private readonly surface = 'quick') {}
   getState = (): QuickChatState => this.state
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -142,12 +163,81 @@ export class QuickChatController {
   private patch(patch: Partial<QuickChatState>): void {
     if (this.disposed) return
     this.state = { ...this.state, ...patch }
+    if ('binding' in patch || 'context' in patch || 'workspaceId' in patch) this.adoptRecoveryDraft()
     for (const listener of this.listeners) listener()
+  }
+  /** The durable draft key of the scope on screen, or null until its workspace is known. */
+  private durableKeyForCurrent(): string | null {
+    const { binding, mode, workspaceId, context } = this.state
+    if (mode === 'session' && binding) {
+      const ws = context?.workspaces.find((item) => item.id === binding.runtime.workspaceId)
+      return ws ? chatDraftKey(this.sshHost, ws, binding.runtime.sessionPath, this.surface) : null
+    }
+    if (!workspaceId) return chatDraftKey(this.sshHost, null, null, this.surface)
+    const ws = context?.workspaces.find((item) => item.id === workspaceId)
+    return ws ? chatDraftKey(this.sshHost, ws, null, this.surface) : null
+  }
+  /** Retire a scope whose in-memory draft just moved elsewhere; see `staleDraftKeys`. */
+  private retireScopeDraft(scopeKey: string): void {
+    const durable = this.recoveryKeys.get(scopeKey)
+    if (!durable) return
+    this.recoveryKeys.delete(scopeKey)
+    this.staleDraftKeys.push(durable)
+  }
+  private clearStaleDrafts(current: string, onError: () => void): void {
+    if (!this.staleDraftKeys.length) return
+    const stale = this.staleDraftKeys.filter((key) => key !== current)
+    this.staleDraftKeys = []
+    for (const key of stale) this.sessionDrafts.clear(key, onError)
+  }
+  /**
+   * Part of `patch`: binds the composer to the current scope's durable draft — a
+   * saved session's by its file, a new task's by this surface and project. A scope
+   * that only just acquired its key adopts what was typed before; a scope whose key
+   * changed (the runtime got its session path) migrates the draft it held under the
+   * unsaved key. Recovery only ever fills the composer — nothing is sent.
+   */
+  private adoptRecoveryDraft(): void {
+    const key = this.getScopeKey()
+    const durable = this.durableKeyForCurrent()
+    if (!durable) return
+    const previousKey = this.recoveryKeys.get(key)
+    if (previousKey === durable) {
+      this.clearStaleDrafts(durable, this.reportRecoveryFailure)
+      return
+    }
+    this.recoveryKeys.set(key, durable)
+    let failed = false
+    const onError = (): void => { failed = true }
+    const existing = this.drafts.get(key)
+    const draft = previousKey
+      ? this.sessionDrafts.migrate(previousKey, durable, onError)
+      : this.sessionDrafts.adopt(durable, existing ? { text: existing.text, attachments: existing.attachments ?? [] } : null, onError)
+    this.clearStaleDrafts(durable, () => { failed = true })
+    if (draft) {
+      this.drafts.set(key, { ...(existing ?? { revision: 0 }), ...draft, revision: existing?.revision ?? 0 })
+      this.state = {
+        ...this.state, draft: draft.text, attachments: draft.attachments, recoveryFailed: failed,
+        sendUnconfirmed: isSendUnconfirmed(durable), draftVersion: this.state.draftVersion + 1,
+      }
+    } else {
+      // Nothing to show: keep the composer's in-memory text, but the recovery
+      // flags are this scope's own — never carry the previous scope's over.
+      this.state = { ...this.state, recoveryFailed: failed, sendUnconfirmed: isSendUnconfirmed(durable) }
+    }
   }
   getScopeKey = (): string => this.state.mode === 'session' && this.state.binding
     ? bindingDraftKey(this.state.binding)
     : newDraftKey(this.state.workspaceId)
   readDraft = (): ComposerDraft => ({ text: this.state.draft, attachments: this.state.attachments })
+  private readonly reportRecoveryFailure = (): void => this.patch({ recoveryFailed: true })
+  private persistDraft(key: string, draft: ComposerDraft): void {
+    const durable = this.recoveryKeys.get(key)
+    if (!durable) return
+    this.sessionDrafts.save(durable, draft, this.reportRecoveryFailure)
+    // An emptied draft drops its unconfirmed-send mark with it.
+    if (!draft.text && !draft.attachments.length && this.state.sendUnconfirmed && this.getScopeKey() === key) this.patch({ sendUnconfirmed: false })
+  }
   saveDraft(draft: ComposerDraft, scopeKey = this.getScopeKey()): void {
     if (scopeKey !== this.getScopeKey()) return
     const previous = this.drafts.get(scopeKey)
@@ -155,6 +245,7 @@ export class QuickChatController {
       ...(previous ?? { revision: 0 }), ...draft,
       revision: (previous?.revision ?? 0) + (previous?.text === draft.text ? 0 : 1),
     })
+    this.persistDraft(scopeKey, draft)
     this.patch({ draft: draft.text, attachments: draft.attachments })
   }
   recordPrompt(text: string): void {
@@ -169,7 +260,15 @@ export class QuickChatController {
   }
   start(): void {
     this.disposed = false
-    this.unsubscribe = this.api.onUpdate((update) => this.onUpdate(update))
+    // Streamed text waits for the next frame; onUpdate's binding check drops
+    // what comes due after the chat changed.
+    const updates = createFrameBatch<QuickChatUpdate>(
+      (update) => this.onUpdate(update),
+      (update) => update.type === 'event' && update.event.type === 'message_update',
+      this.frames,
+    )
+    this.updates = updates
+    this.unsubscribe = this.api.onUpdate((update) => updates.push(update))
     void this.refreshContext(true)
   }
   dispose(): void {
@@ -178,6 +277,8 @@ export class QuickChatController {
     this.contextLoad++
     this.unsubscribe?.()
     this.unsubscribe = null
+    this.updates?.dispose()
+    this.updates = null
   }
   async refreshContext(initial = false): Promise<void> {
     const load = ++this.contextLoad
@@ -189,7 +290,10 @@ export class QuickChatController {
       if (this.state.workspaceId && !context.workspaces.some((workspace) => workspace.id === this.state.workspaceId)) {
         if (this.state.mode === 'new') {
           const draft = this.drafts.get(this.getScopeKey())
-          if (draft) this.drafts.set(newDraftKey(null), draft)
+          if (draft) {
+            this.drafts.set(newDraftKey(null), draft)
+            this.retireScopeDraft(newDraftKey(this.state.workspaceId))
+          }
         }
         this.patch({ workspaceId: null })
       }
@@ -212,6 +316,7 @@ export class QuickChatController {
     if (binding && this.creatingSession?.workspaceId === binding.runtime.workspaceId) {
       this.creatingSession.runtimeId = binding.runtime.runtimeId
       this.draftAliases.set(this.creatingSession.key, bindingDraftKey(binding))
+      this.retireScopeDraft(this.creatingSession.key)
       const draft = this.drafts.get(this.creatingSession.key)
       if (draft) {
         this.drafts.set(bindingDraftKey(binding), draft)
@@ -253,7 +358,7 @@ export class QuickChatController {
       // Real runtime state is unconfirmed until the next snapshot arrives; the
       // draft's prepared config carries over so a stopped session keeps its
       // chosen model/thinking pending for the next send.
-      model: null, thinkingLevel: null, permissionMode: null,
+      model: null, thinkingLevel: null, fastModeEnabled: null, fastModeActive: null, permissionMode: null,
       preparedModel: draftEntry?.model ?? null,
       preparedThinkingLevel: draftEntry?.thinkingLevel ?? null,
       busy: isRuntimeBusy(binding?.runtime.activity),
@@ -294,6 +399,7 @@ export class QuickChatController {
     if (crossesNoProject && !this.drafts.has(nextKey) && this.drafts.has(oldKey)) {
       this.drafts.set(nextKey, this.drafts.get(oldKey)!)
       this.drafts.delete(oldKey)
+      this.retireScopeDraft(oldKey)
     }
     const nextDraft = this.drafts.get(nextKey)
     this.patch({
@@ -319,6 +425,17 @@ export class QuickChatController {
       if (selection === this.selection) this.patch({ selecting: false })
     }
   }
+  /**
+   * Where the workspace pick happens. Over SSH a headless server cannot show a
+   * folder dialog, so the window picks the remote path itself (the preload
+   * routes the dialog call to the remote-path picker) and the bound channel
+   * only validates it and creates the workspace.
+   */
+  private requestWorkspacePick(): Promise<Workspace | null> {
+    if (typeof window === 'undefined' || !window.piDesktop?.ssh?.host) return this.api.pickWorkspace()
+    return window.piDesktop.system.openDialog({ title: t('dialogs.openProject.title') })
+      .then((path) => path ? this.api.pickWorkspace(path) : null)
+  }
   async pickWorkspace(): Promise<boolean> {
     if (this.state.pickingWorkspace || this.creatingSession || this.state.selecting || this.state.mode !== 'new') return false
     const generation = this.generation
@@ -327,7 +444,7 @@ export class QuickChatController {
     const isCurrent = (): boolean => !this.disposed && generation === this.generation && selection === this.selection && key === this.getScopeKey()
     this.patch({ pickingWorkspace: true, error: null })
     try {
-      const workspace = await this.api.pickWorkspace()
+      const workspace = await this.requestWorkspacePick()
       if (!workspace || !isCurrent()) return false
       await this.refreshContext()
       if (!isCurrent()) return false
@@ -355,8 +472,8 @@ export class QuickChatController {
   /** Keep config picks with their draft unless an idle runtime can apply them. */
   private async changeConfig(
     command: (version: number) => Promise<unknown>,
-    pending: Pick<Draft, 'model' | 'thinkingLevel'>,
-    applied: Pick<Draft, 'model' | 'thinkingLevel'>,
+    pending: Pick<Draft, 'model' | 'thinkingLevel'> | null,
+    applied: Pick<Draft, 'model' | 'thinkingLevel'> | null,
   ): Promise<boolean> {
     const { binding, busy, request, stopping, switching, mode, sending } = this.state
     if (switching || sending || request || stopping) return false
@@ -367,6 +484,7 @@ export class QuickChatController {
       this.patch({ preparedModel: entry.model ?? null, preparedThinkingLevel: entry.thinkingLevel ?? null })
     }
     if (mode !== 'session' || !binding || binding.runtime.status !== 'running' || busy) {
+      if (!pending) return false
       write(pending)
       return true
     }
@@ -377,7 +495,7 @@ export class QuickChatController {
       await command(binding.version)
       if (generation !== this.generation) return false
       this.touch('config')
-      write(applied)
+      if (applied) write(applied)
       await this.reloadSnapshot()
       return true
     } catch (error) {
@@ -407,6 +525,15 @@ export class QuickChatController {
       { thinkingLevel: null },
     )
   }
+
+  async setFastModeChoice(enabled: boolean): Promise<boolean> {
+    return this.changeConfig(
+      (version) => this.api.setRuntimeFastMode({ version, enabled }),
+      null,
+      null,
+    )
+  }
+
   async submit(): Promise<boolean> {
     const { draft, busy, loading, selecting, sending, request, mode, workspaceId, pickingWorkspace, stopping, attachments } = this.state
     const hasContent = Boolean(draft.trim() || attachments.length > 0)
@@ -427,6 +554,7 @@ export class QuickChatController {
     let textKey = key
     const revision = this.drafts.get(key)?.revision ?? 0
     let runtimeId: string | null = null
+    let unconfirmed: string | undefined
     this.patch({ sending: true, error: null })
     try {
       if (mode === 'new') {
@@ -450,6 +578,9 @@ export class QuickChatController {
       const draftEntry = this.drafts.get(key)
       const pendingModel = draftEntry?.model ?? null
       const pendingThinking = draftEntry?.thinkingLevel ?? null
+      // Marked before the send: the link can drop after the agent got it but before the answer.
+      unconfirmed = this.recoveryKeys.get(key)
+      if (unconfirmed) markSendUnconfirmed(unconfirmed, true, this.reportRecoveryFailure)
       const response = await this.api.submitText({
         version: binding.version, text: message, mode: busy ? 'steer' : 'prompt',
         ...(options?.images ? { images: options.images } : {}),
@@ -458,6 +589,9 @@ export class QuickChatController {
       })
       prompt.id = response?.id
       prompt.acknowledged = true
+      // The engine answered, so the outcome is known whether it accepted or refused.
+      if (unconfirmed) markSendUnconfirmed(unconfirmed, false, this.reportRecoveryFailure)
+      unconfirmed = undefined
       if (this.state.binding?.runtime.runtimeId === runtimeId) prompt.generation = this.generation
       const result = prompt.id ? prompt.earlyResults.get(prompt.id) : undefined
       prompt.earlyResults.clear()
@@ -479,6 +613,7 @@ export class QuickChatController {
       const sentKey = this.draftAliases.get(key) ?? key
       this.sessionErrors.set(sentKey, formatIpcError(error))
       if (this.getScopeKey() === sentKey || mode === 'new' && runtimeId === null) this.patch({ error: formatIpcError(error) })
+      if (unconfirmed && this.getScopeKey() === sentKey) this.patch({ sendUnconfirmed: true })
       return false
     } finally {
       this.creatingSession = null
@@ -522,6 +657,7 @@ export class QuickChatController {
       const remaining = (current.attachments ?? []).filter((item) => !sent.attachments.includes(item))
       const next = { ...current, text: textUnchanged ? '' : current.text, attachments: remaining, revision: textUnchanged ? sent.revision + 1 : current.revision }
       this.drafts.set(textKey, next)
+      this.persistDraft(textKey, next)
       if (this.getScopeKey() === textKey) this.patch({ draft: next.text, attachments: remaining, draftVersion: this.state.draftVersion + 1 })
     }
     const sessionDraft = configApplied ? this.drafts.get(sentKey) : undefined
@@ -591,6 +727,8 @@ export class QuickChatController {
       if (!touched.has('config')) {
         patch.model = snapshot.model
         patch.thinkingLevel = snapshot.thinkingLevel
+        patch.fastModeEnabled = snapshot.fastModeEnabled
+        patch.fastModeActive = snapshot.fastModeActive
         patch.permissionMode = snapshot.permissionMode
       }
       // A message commit/start is a fence: a snapshot for the old message cannot fill the next one.
@@ -653,6 +791,7 @@ export class QuickChatController {
           ...retained,
         ]
         this.drafts.set(key, { ...current, text: prompt.text, attachments, revision: current.revision + 1 })
+        this.persistDraft(key, { text: prompt.text, attachments })
         if (this.getScopeKey() === key) this.patch({ draft: prompt.text, attachments, draftVersion: this.state.draftVersion + 1 })
       }
       this.patch({ error: refusal.reason || t('quickChat.sendRejected') })

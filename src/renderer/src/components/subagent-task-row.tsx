@@ -1,7 +1,9 @@
 import { clsx } from 'clsx'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react'
+import type { AgentUsage } from '../../../shared/agent-monitor'
 import type { SubagentTask, SubagentTaskStatus } from '../../../shared/subagent-task'
+import { AgentUsageValues } from './agent-monitor-usage'
 
 const MS_PER_SECOND = 1000
 const MS_PER_MINUTE = 60_000
@@ -39,25 +41,28 @@ export function SubagentStatusIcon({ status }: { status: SubagentTaskStatus }): 
   return <CheckCircle2 size={11} className="shrink-0 text-success" {...a11y} />
 }
 
-/** One subagent line: status, agent, current tool or label, stats. Clickable when `onSelect` is given. */
+/** The composer stays one line; the panel adds a usage line when the ledger has one. */
 export function SubagentTaskRow({
   task,
+  usage,
   onSelect,
 }: {
   task: SubagentTask
+  usage?: AgentUsage
   onSelect?: (id: string) => void
 }): React.JSX.Element {
   const detail = task.currentTool || task.label
   const stats = [
     task.toolCount ? `${task.toolCount}t` : '',
-    formatSubagentTokens(task.tokens ?? 0),
+    !usage && task.tokens != null ? formatSubagentTokens(task.tokens) : '',
     formatSubagentDuration(task.durationMs ?? 0),
   ]
     .filter(Boolean)
     .join(' · ')
   const running = task.status === 'running'
   const className = clsx(
-    'flex h-7 w-full items-center gap-1.5 px-2.5 text-left text-[11px] leading-none',
+    'flex w-full items-center gap-1.5 px-2.5 text-left text-[11px] leading-none',
+    usage ? 'flex-wrap py-1.5' : 'h-7',
     running && 'bg-accent-bg/10',
     onSelect && 'transition-colors hover:bg-highlight/40'
   )
@@ -79,6 +84,12 @@ export function SubagentTaskRow({
         <span className="min-w-0 flex-1" />
       )}
       {stats && <span className="shrink-0 tabular-nums text-faint">{stats}</span>}
+      {usage && (
+        <span className="flex w-full min-w-0 flex-wrap items-baseline gap-x-2 pl-4 text-secondary leading-normal">
+          {usage.model && <span className="mr-auto text-muted [overflow-wrap:anywhere]">{usage.model}</span>}
+          <AgentUsageValues inline tokens={usage.tokens ?? task.tokens} cost={usage.cost} />
+        </span>
+      )}
     </>
   )
   return onSelect ? (

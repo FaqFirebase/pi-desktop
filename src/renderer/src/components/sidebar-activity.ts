@@ -1,4 +1,4 @@
-import type { WorkspaceActivity, WorkspaceActivityMap } from '../../../shared/ipc-contracts'
+import type { WorkspaceActivity } from '../../../shared/ipc-contracts'
 import { t } from '../../../shared/i18n'
 
 /**
@@ -27,49 +27,6 @@ export function workspaceActivityIndicator(
       return { colorClass: 'bg-success', pulse: false, label: t('activity.completed') }
     case 'failed':
       return { colorClass: 'bg-error', pulse: false, label: t('activity.failed') }
-    default:
-      return null
-  }
-}
-
-/**
- * One aggregate indicator for the collapsed switcher header, covering every
- * workspace EXCEPT the active one (whose state is already on screen).
- * Priority: failed > completed > working.
- */
-export function summarizeBackgroundActivity(
-  map: WorkspaceActivityMap,
-  activeWorkspaceId: string | null,
-): ActivityIndicator | null {
-  let best: ActivityIndicator | null = null
-  let bestRank = -1
-  const ranks = { failed: 3, completed: 2, working: 1 } as const
-
-  for (const [workspaceId, activity] of Object.entries(map)) {
-    if (workspaceId === activeWorkspaceId) continue
-    const rank = activity.state in ranks ? ranks[activity.state as keyof typeof ranks] : 0
-    if (rank > bestRank) {
-      const indicator = workspaceActivityIndicator(activity)
-      if (indicator) {
-        const label = inAnotherWorkspaceLabel(activity.state)
-        if (label) {
-          best = { ...indicator, label }
-          bestRank = rank
-        }
-      }
-    }
-  }
-  return best
-}
-
-function inAnotherWorkspaceLabel(state: WorkspaceActivity['state']): string | null {
-  switch (state) {
-    case 'working':
-      return t('activity.workingInAnotherWorkspace')
-    case 'completed':
-      return t('activity.completedInAnotherWorkspace')
-    case 'failed':
-      return t('activity.failedInAnotherWorkspace')
     default:
       return null
   }

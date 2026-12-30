@@ -158,7 +158,9 @@ test('a symlinked folder is not followed', async (t) => {
   try {
     await writeFile(join(target, 'behind-link.txt'), 'x')
     await quietWindow()
-    assert.deepEqual(recorder.paths, [])
+    // FSEvents can also report the link made just before the watch started,
+    // so only paths behind the link are checked.
+    assert.deepEqual(recorder.paths.filter((path) => path.startsWith('alias/')), [])
   } finally {
     watch.close()
   }

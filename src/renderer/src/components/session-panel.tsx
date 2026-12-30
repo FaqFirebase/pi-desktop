@@ -5,11 +5,19 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
-import type { SessionListItem } from '../../../shared/ipc-contracts'
-import { pathsEqual } from '../../../shared/path-compare'
-import { useContextMenu, buildSessionContextMenu, useSessionPinActions } from './context-menu'
+import type { SessionListItem, SessionSearchMatch } from '../../../shared/ipc-contracts'
+import { pathGroupKey, pathsEqual } from '../../../shared/path-compare'
+import { useContextMenu, buildSessionContextMenu, findEditableField, useSessionOpenBeside, useSessionPinActions } from './context-menu'
 import { SessionRowIcon, SessionUnreadDot } from './session-row-markers'
 import { orderSessionsPinnedFirst } from '../utils/session-pin-order'
+import {
+  currentSearchMatches,
+  groupSessionsByProject,
+  mergeSessionSearchGroups,
+  sessionSearchRequest,
+  type SessionContentSearch,
+} from '../utils/session-search-merge'
+import { createStaleGuard } from '../utils/stale-guard'
 import { getSessionMenuPosition, type MenuPosition } from './session-menu-position'
 import { resolveRunSessionId } from '../utils/workflow-runs'
 import { SessionRuntimeIndicator } from './session-runtime-indicator'
@@ -17,6 +25,11 @@ import { getSessionEngineLabel, hasMixedSessionEngines } from './sidebar-session
 import type { Translate } from '../../../shared/i18n'
 import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape } from '../utils/escape-key'
+import { DirectionalText } from './directional-text'
+
+/** Typing pause before a full-text search starts. */
+const SESSION_SEARCH_DEBOUNCE_MS = 220
+const NO_MATCHES: readonly SessionSearchMatch[] = []
 
 export function SessionPanel(): React.JSX.Element {
   const { t, i18n } = useTranslation()
@@ -48,6 +61,37 @@ export function SessionPanel(): React.JSX.Element {
   }, [sessionList, ensureAutoTags])
 
   const [searchQuery, setSearchQuery] = useState('')
+  const [contentSearch, setContentSearch] = useState<SessionContentSearch | null>(null)
+  const searchGuard = useMemo(() => createStaleGuard(), [])
+  const searchRequest = useMemo(
+    () =>
+      sessionSearchRequest({
+        query: searchQuery,
+        scope: sessionsScope,
+        workspacePath: activeWorkspace?.path,
+        includeArchived: showArchived,
+      }),
+    [searchQuery, sessionsScope, activeWorkspace?.path, showArchived]
+  )
+  // Matches of an older query or scope never show: null until this request is answered.
+  const currentMatches = currentSearchMatches(contentSearch, searchRequest)
+  const searchingContent = currentMatches === null
+  const contentMatches = currentMatches ?? NO_MATCHES
+
+  // Debounced full-text search across session transcripts (Pi and OMP).
+  useEffect(() => {
+    if (!searchRequest) return
+    const isCurrent = searchGuard.begin()
+    const timer = setTimeout(() => {
+      void window.piDesktop.session
+        .search(searchRequest)
+        .catch((): SessionSearchMatch[] => [])
+        .then((matches) => {
+          if (isCurrent()) setContentSearch({ request: searchRequest, matches })
+        })
+    }, SESSION_SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [searchRequest, searchGuard])
 
   // Collapsed project groups are persisted in settings so the layout survives
   // navigating away and app restarts.
@@ -64,36 +108,24 @@ export function SessionPanel(): React.JSX.Element {
   // All Sessions / Current Only scope). The scope lives in the store so it
   // survives panel remounts and can be set by sidebar entry points.
   const groupedSessions = useMemo(() => {
-    const groups = new Map<string, SessionListItem[]>()
     const scopedToCurrent = sessionsScope === 'current'
     const activePath = activeWorkspace?.path
-
-    for (const session of sessionList) {
-      const isArchived = session.sessionId in archivedSessions
-      if (isArchived && !showArchived) continue
-      if (scopedToCurrent && (!activePath || !pathsEqual(session.projectPath, activePath))) continue
-
-      const key = session.projectPath || 'unknown'
-      if (!groups.has(key)) groups.set(key, [])
-      groups.get(key)!.push(session)
-    }
-
-    // Sort groups by most recent session
-    const sorted = Array.from(groups.entries()).sort((a, b) => {
-      const aLatest = Math.max(...a[1].map((s) => s.lastModified))
-      const bLatest = Math.max(...b[1].map((s) => s.lastModified))
-      return bLatest - aLatest
-    })
-
-    return sorted
+    return groupSessionsByProject(
+      sessionList.filter((session) => {
+        if (session.sessionId in archivedSessions && !showArchived) return false
+        return !scopedToCurrent || (activePath !== undefined && pathsEqual(session.projectPath, activePath))
+      })
+    )
   }, [sessionList, archivedSessions, showArchived, sessionsScope, activeWorkspace?.path])
 
-  // Filter by search
-  const filteredGroups = useMemo(() => {
-    if (!searchQuery.trim()) return groupedSessions
+  // Filter by title/project and merge with full-text message matches.
+  const { groups: filteredGroups, matchByPath: searchMatchByPath } = useMemo(() => {
+    if (!searchQuery.trim()) {
+      return { groups: groupedSessions, matchByPath: new Map<string, SessionSearchMatch>() }
+    }
 
     const q = searchQuery.toLowerCase()
-    return groupedSessions
+    const titleGroups = groupedSessions
       .map(([project, sessions]) => [
         project,
         sessions.filter(
@@ -105,7 +137,9 @@ export function SessionPanel(): React.JSX.Element {
         ),
       ])
       .filter(([_, sessions]) => (sessions as SessionListItem[]).length > 0) as [string, SessionListItem[]][]
-  }, [groupedSessions, searchQuery])
+
+    return mergeSessionSearchGroups(titleGroups, contentMatches)
+  }, [groupedSessions, searchQuery, contentMatches])
 
   // Engine tags are gated on the whole known list, not on the filtered groups,
   // so a row keeps the same tag while the user searches or changes scope.
@@ -163,11 +197,23 @@ export function SessionPanel(): React.JSX.Element {
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-dim" />
             <input
               type="text"
+              dir="auto"
               placeholder={t('sessions.searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-border-strong bg-surface py-2 pl-9 pr-4 text-sm text-primary placeholder:text-faint focus:border-focus focus:outline-none"
+              className="w-full rounded-lg border border-border-strong bg-surface py-2 pl-9 pr-8 text-sm text-primary placeholder:text-faint focus:border-focus focus:outline-none"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label={t('sessions.search.clear')}
+                title={t('sessions.search.clear')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-dim hover:text-primary transition-colors"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
           <button
             onClick={() => setSessionsScope(sessionsScope === 'current' ? 'all' : 'current')}
@@ -214,6 +260,12 @@ export function SessionPanel(): React.JSX.Element {
           </div>
         )}
 
+        {searchingContent && (
+          <div className="mb-3 text-xs text-dim">
+            {t('sessions.search.searching')}
+          </div>
+        )}
+
         {/* Sessions grouped by project. Current Only is intentionally a flat,
             non-collapsible project view; grouping remains useful in All Sessions. */}
         {filteredGroups.length === 0 ? (
@@ -221,7 +273,9 @@ export function SessionPanel(): React.JSX.Element {
             <FolderOpen size={32} className="mb-3 text-faint" />
             <p className="text-sm">
               {searchQuery
-                ? t('sessions.empty.noMatch')
+                ? searchingContent
+                  ? t('sessions.search.searching')
+                  : t('sessions.empty.noMatch')
                 : sessionsScope === 'current' && activeWorkspace
                   ? t('sessions.empty.noneInProject')
                   : sessionsScope === 'current'
@@ -335,15 +389,21 @@ export function SessionPanel(): React.JSX.Element {
                   {isExpanded && (
                     <div className="border-t border-border/50">
                       {/* Pins order the rows only; the header keeps the newest session (sessions[0]). */}
-                      {orderSessionsPinnedFirst(sessions, pinnedSessions).map((session) => (
-                        <SessionEntry
-                          key={session.path}
-                          session={session}
-                          isActive={sessionState?.sessionFile === session.path || sessionRuntimes[activeSessionRuntimeId ?? '']?.sessionPath === session.path}
-                          showEngineTag={showEngineTags}
-                          onSelect={() => handleSwitchSession(session)}
-                        />
-                      ))}
+                      {orderSessionsPinnedFirst(sessions, pinnedSessions).map((session) => {
+                        const rowMatch = searchMatchByPath.get(pathGroupKey(session.path))
+                        const jumpQuery = rowMatch && pathsEqual(rowMatch.session.path, session.path)
+                          ? searchRequest?.query : undefined
+                        return (
+                          <SessionEntry
+                            key={session.path}
+                            session={session}
+                            isActive={sessionState?.sessionFile === session.path || sessionRuntimes[activeSessionRuntimeId ?? '']?.sessionPath === session.path}
+                            showEngineTag={showEngineTags}
+                            searchMatch={rowMatch}
+                            onSelect={() => void handleSwitchSession(session, jumpQuery ? { searchQuery: jumpQuery } : undefined)}
+                          />
+                        )
+                      })}
                     </div>
                   )}
                 </div>
@@ -381,11 +441,13 @@ function SessionEntry({
   session,
   isActive,
   showEngineTag,
+  searchMatch,
   onSelect,
 }: {
   session: SessionListItem
   isActive: boolean
   showEngineTag: boolean
+  searchMatch?: SessionSearchMatch
   onSelect: () => void
 }): React.JSX.Element {
   const { t, i18n } = useTranslation()
@@ -398,6 +460,7 @@ function SessionEntry({
   const pinnedSessions = useAppStore((state) => state.pinnedSessions)
   const unreadSessions = useAppStore((state) => state.unreadSessions)
   const sessionPinActions = useSessionPinActions()
+  const sessionOpenBeside = useSessionOpenBeside()
   const archiveSession = useAppStore((state) => state.archiveSession)
   const unarchiveSession = useAppStore((state) => state.unarchiveSession)
   const deleteSession = useAppStore((state) => state.deleteSession)
@@ -494,6 +557,8 @@ function SessionEntry({
 
   const { show: showCtx, ContextMenuComponent: RowMenu } = useContextMenu()
   const handleRightClick = (e: React.MouseEvent): void => {
+    // The tag field gets the app's edit menu, not the session menu.
+    if (findEditableField(e.target)) return
     // Stop the document-level default menu from also firing
     e.nativeEvent.stopPropagation()
     showCtx(
@@ -507,6 +572,7 @@ function SessionEntry({
         onDelete: () => setConfirmingDelete(true),
         onRuns: (s) => openWorkflowRunsForSession(resolveRunSessionId(s.piSessionId, s.sessionId) ?? s.sessionId),
         pin: sessionPinActions(session.sessionId),
+        openBeside: isActive ? undefined : sessionOpenBeside(session),
       })
     )
   }
@@ -538,9 +604,32 @@ function SessionEntry({
       >
         <SessionRowIcon pinned={session.sessionId in pinnedSessions} className="text-faint" />
         <div className="min-w-0 flex-1">
-          <div className={clsx('text-sm truncate', isActive ? 'text-accent-fg' : 'text-muted')}>
-            {getSessionTitle(session.name, session.sessionId, session.preview)}
-          </div>
+          <DirectionalText
+            as="div"
+            text={getSessionTitle(session.name, session.sessionId, session.preview)}
+            className={clsx('text-sm truncate', isActive ? 'text-accent-fg' : 'text-muted')}
+          />
+          {searchMatch && (
+            <div className="mt-1 flex items-baseline gap-1.5 text-xs text-dim">
+              <span className="shrink-0 rounded bg-card px-1 py-0.5 text-[10px] text-muted">
+                {searchMatch.role === 'user'
+                  ? t('sessions.search.roleUser')
+                  : t('sessions.search.roleAssistant')}
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                {searchMatch.snippet.slice(0, searchMatch.matchStart)}
+                <mark className="rounded bg-accent-bg px-0.5 text-accent-fg">
+                  {searchMatch.snippet.slice(searchMatch.matchStart, searchMatch.matchStart + searchMatch.matchLength)}
+                </mark>
+                {searchMatch.snippet.slice(searchMatch.matchStart + searchMatch.matchLength)}
+              </span>
+              {searchMatch.matchCount > 1 && (
+                <span className="shrink-0 text-[10px] text-faint">
+                  {t('sessions.search.matchCount', { count: searchMatch.matchCount })}
+                </span>
+              )}
+            </div>
+          )}
           {(tags.length > 0 || autoTag) && (
             <div className="flex flex-wrap gap-1 mt-1">
               {tags.map((tag) => (
@@ -691,6 +780,7 @@ function SessionEntry({
             <div className="flex items-center gap-1">
               <input
                 type="text"
+                dir="auto"
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={(e) => {

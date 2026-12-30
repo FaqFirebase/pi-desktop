@@ -19,6 +19,7 @@ function actionLabel(action: ShortcutAction, t: TFunction): string {
     case 'thinkingBlocks': return t('settings.shortcuts.thinkingBlocks')
     case 'commitPush': return t('settings.shortcuts.commitPush')
     case 'sidebar': return t('settings.shortcuts.sidebar')
+    case 'focusMode': return t('workspaceLayout.focusMode')
     case 'files': return t('chat.toolbar.fileTree')
     case 'review': return t('chat.toolbar.reviewPanel')
     case 'newSession': return t('common.newSession')
@@ -122,9 +123,6 @@ export function ShortcutSettings({ value, savedValue, onChange }: {
           {action === 'quickChat' && (
             <div className="basis-full space-y-1 text-xs text-dim">
               <p>{t('settings.shortcuts.quickChatDescription')}</p>
-              {value.quickChat !== savedValue.quickChat && (
-                <p>{t('settings.shortcuts.globalUnsaved')}</p>
-              )}
               {statusFailed ? (
                 <p role="alert" className="text-error">{t('settings.shortcuts.registrationUnknown')}</p>
               ) : !registration ? (

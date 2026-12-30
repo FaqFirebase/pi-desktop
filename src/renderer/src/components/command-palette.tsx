@@ -25,6 +25,7 @@ import { isImagePath } from '../utils/file-reference'
 import type { FileSearchResult } from '../../../shared/ipc-contracts'
 import { isImeComposing } from '../utils/ime-composing'
 import { claimEscape, useEscapeSurface } from '../utils/escape-key'
+import { DirectionalText } from './directional-text'
 
 const FILE_SEARCH_DEBOUNCE_MS = 150
 
@@ -206,6 +207,7 @@ export function CommandPalette(): React.JSX.Element | null {
           <input
             ref={inputRef}
             type="text"
+            dir="auto"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -300,9 +302,10 @@ function SwitcherRow({
       {item.kind === 'session' && (
         <>
           <MessageSquare size={14} className="shrink-0 text-dim" />
-          <span className="truncate text-sm text-primary">
-            {getSessionTitle(item.session.name, item.session.sessionId, item.session.preview)}
-          </span>
+          <DirectionalText
+            text={getSessionTitle(item.session.name, item.session.sessionId, item.session.preview)}
+            className="truncate text-sm text-primary"
+          />
           <span className="ml-auto line-clamp-1 text-xs text-dim">{item.session.projectName}</span>
         </>
       )}

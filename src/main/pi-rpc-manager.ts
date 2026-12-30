@@ -16,6 +16,7 @@ import type {
   StreamingTextSnapshot,
 } from '../shared/ipc-contracts'
 import { BLOCKING_UI_METHODS } from '../shared/ipc-contracts'
+import { captureAdvisorOutput } from './agent-advisor'
 import type { CaptureOptions, PiEngine, PiResolution, PiStartFailure, ResolutionDeps } from './pi-binary-resolution'
 import {
   describePiStartFailure,
@@ -31,6 +32,7 @@ import { getGuiDataPath } from './app-data-paths'
 import { loadPiDotenv } from './pi-dotenv'
 import { ompProfileArgEnv } from './omp-paths'
 import { renameOmpEvent } from './omp-events'
+import { trimMessageUpdate } from './message-update-trim'
 import { childProcessEnv } from './windows-exe-search'
 import { FORCE_KILL_TIMEOUT_MS, hasExited, stopProcessTree } from './process-tree-kill'
 import { t, tEnglish } from '../shared/i18n'
@@ -313,9 +315,16 @@ export function findNodeBinary(deps: ResolutionDeps): string | null {
     ].filter(Boolean)
     for (const c of candidates) if (deps.exists(c)) return c
   } else {
+    // PATH first: a user-local or version-manager Node is a deliberate choice
+    // and must beat a stale system Node. SSH hosts often carry an old distro
+    // Node at /usr/bin/node that cannot run current Pi, while the connection
+    // prepends ~/.local/bin so the modern one is in PATH.
+    const inPath = whichInPath(deps, NODE_COMMAND, env.PATH ?? '')
+    if (inPath) return inPath
     for (const c of ['/usr/bin/node', '/usr/local/bin/node', '/opt/homebrew/bin/node']) {
       if (deps.exists(c)) return c
     }
+    return null
   }
   return whichInPath(deps, NODE_COMMAND, env.PATH ?? '')
 }
@@ -1270,7 +1279,7 @@ export class PiRpcManager extends EventEmitter {
       this.emit('parse-error', line)
       return
     }
-    const event = renameOmpEvent(parsed) as PiRpcEvent
+    const event = trimMessageUpdate(renameOmpEvent(parsed)) as PiRpcEvent
 
     // OMP advertises readiness explicitly. Keep the probe fallback for the
     // original Pi RPC implementation, which has no ready frame.
@@ -1341,6 +1350,7 @@ export class PiRpcManager extends EventEmitter {
       }
     }
 
+    if (event.type === 'command_output' && typeof event.text === 'string' && captureAdvisorOutput(this, event.text)) return
     this.streamingText.observe(event)
     // Emit all events for subscribers
     this.emit('event', event)

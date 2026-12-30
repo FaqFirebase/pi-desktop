@@ -23,6 +23,9 @@ const BYTES_PER_MEGABYTE = 1024 * 1024
 const MAX_ATTACHMENT_MEGABYTES = 25
 // Guard against accidentally base64-inlining a huge file into a prompt.
 export const MAX_ATTACHMENT_BYTES = MAX_ATTACHMENT_MEGABYTES * BYTES_PER_MEGABYTE
+// A recovered SSH draft can still publish its staged file after a restart. Past
+// this age, an unpublished staged file with no receipt in this process is left over.
+export const ORPHANED_DRAFT_AGE_DAYS = 30
 
 /** Throws the localized "too large" error for a file over the attachment limit. */
 export function assertAttachmentSize(sizeBytes: number): void {
@@ -37,18 +40,30 @@ const NUL_CHARACTER = '\0'
 const PDF_SIGNATURE = '%PDF-'
 
 /**
+ * Decodes a non-image attachment as UTF-8 text, or returns null for binary
+ * content (invalid UTF-8, NUL bytes, PDF, zip, Office files, and the like).
+ */
+export function tryDecodeTextAttachment(bytes: Uint8Array): string | null {
+  let content: string
+  try {
+    content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return null
+  }
+  if (content.includes(NUL_CHARACTER) || content.startsWith(PDF_SIGNATURE)) {
+    return null
+  }
+  return content
+}
+
+/**
  * Decodes a non-image attachment as UTF-8 text. Throws the localized "not a
  * text file" error for binary content (PDF, zip, Office files, and the like),
  * so it is never inlined into a prompt as garbage text.
  */
 export function decodeTextAttachment(bytes: Uint8Array): string {
-  let content: string
-  try {
-    content = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    throw new Error(t('errors.attachments.notText'))
-  }
-  if (content.includes(NUL_CHARACTER) || content.startsWith(PDF_SIGNATURE)) {
+  const content = tryDecodeTextAttachment(bytes)
+  if (content === null) {
     throw new Error(t('errors.attachments.notText'))
   }
   return content

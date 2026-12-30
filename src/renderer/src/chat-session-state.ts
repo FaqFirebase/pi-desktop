@@ -109,9 +109,7 @@ export function applyChatStreamUpdate(state: ChatStreamState, event: PiMessageUp
     const placed = placeStreamedDelta(state[field], event.delta ?? '', event.offset)
     return { ...state, ...(placed === null ? {} : { [field]: placed }), missingPrefix: placed === null }
   }
-  const partial = event.partial?.content
-  const call = event.toolCall ?? (Array.isArray(partial) && event.contentIndex !== undefined
-    ? partial[event.contentIndex] as Record<string, unknown> | undefined : undefined)
+  const call = event.toolCall
   if (!call?.id || !['toolcall_start', 'toolcall_delta', 'toolcall_end'].includes(event.type)) return { ...state, missingPrefix: false }
   const id = String(call.id)
   const existing = state.tools.get(id)

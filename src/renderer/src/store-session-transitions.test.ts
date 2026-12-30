@@ -15,6 +15,23 @@ import type {
 import type { PreviewTarget } from './store'
 import { projectTabs } from './utils/tab-navigation'
 import { t } from '../../shared/i18n'
+import { chatDraftKey } from './utils/ssh-chat-draft'
+
+/** Put a Map-backed localStorage on the window stub for one test. */
+function draftStorageRows(ctx: TestContext, seed: Iterable<[string, string]>): Map<string, string> {
+  const rows = new Map(seed)
+  const storage = {
+    getItem: (k: string) => rows.get(k) ?? null,
+    setItem: (k: string, v: string) => rows.set(k, v),
+    removeItem: (k: string) => rows.delete(k),
+    key: (index: number) => [...rows.keys()][index] ?? null,
+    get length() { return rows.size },
+  }
+  const win = (globalThis as unknown as { window: Record<string, unknown> }).window
+  win.localStorage = storage
+  ctx.after(() => { delete win.localStorage })
+  return rows
+}
 
 // Each recorded call is appended to `calls`, so tests can assert both that a
 // session change reached Pi and that nothing reached Pi when it was declined.
@@ -49,6 +66,9 @@ let fileSearchResults: Array<{
   matchType: string
 }> = []
 let fileSearchHook: (() => void) | null = null
+// What the stubbed system.pathKind reports for every path.
+const FOLDER_PATH_KIND = { exists: true, isDirectory: true }
+let pathKindResult = FOLDER_PATH_KIND
 // What the stubbed session.getState returns as data (null = no state).
 let sessionStateResult: SessionState | null = null
 // What the stubbed session.delete reports. `replacementSessionPath` mirrors
@@ -157,7 +177,7 @@ const piDesktopStub = {
   system: {
     pathKind: async (filePath: string) => {
       calls.push(`pathKind:${filePath}`)
-      return { exists: true, isDirectory: true }
+      return pathKindResult
     },
   },
   files: {
@@ -289,6 +309,7 @@ let sidePanelHidesPreview: typeof import('./store')['sidePanelHidesPreview']
 let openFileFromChat: typeof import('./components/chat-file-link')['openFileFromChat']
 let DIALOG_OVERLAY_Z_INDEX: number
 let NOTIFY_TOAST_Z_INDEX: number
+let NOTIFY_TOAST_POSITION_CLASS: string
 
 // The store reaches for `window.piDesktop` inside its actions, so the bridge has
 // to exist before the module body runs — hence the deferred import.
@@ -296,7 +317,7 @@ before(async () => {
   ;(globalThis as unknown as { window: unknown }).window = { piDesktop: piDesktopStub }
   ;({ useAppStore, countPromptsWaitingElsewhere, formatPromptsWaiting, sidePanelHidesPreview } = await import('./store'))
   ;({ openFileFromChat } = await import('./components/chat-file-link'))
-  ;({ DIALOG_OVERLAY_Z_INDEX, NOTIFY_TOAST_Z_INDEX } = await import('./components/extension-ui-dialog'))
+  ;({ DIALOG_OVERLAY_Z_INDEX, NOTIFY_TOAST_Z_INDEX, NOTIFY_TOAST_POSITION_CLASS } = await import('./components/extension-ui-dialog'))
 })
 
 // A turn in flight: streaming flag set, partial buffers filled, and a queue
@@ -363,6 +384,7 @@ beforeEach(() => {
   workspaceListResult = []
   fileSearchResults = []
   fileSearchHook = null
+  pathKindResult = FOLDER_PATH_KIND
   sessionStateResult = null
   sessionDeleteResult = { ok: true, method: 'trash', replacementSessionPath: null }
   forkMessagesResult = []
@@ -397,6 +419,7 @@ beforeEach(() => {
     permissionRulesDrafts: { global: null, workspace: null },
     hiddenProjectTabIds: [],
     piEngine: 'pi',
+    pendingChatSearchJump: null,
   })
   // AFTER the state reset: the editor-dirty mirror subscription fires on the
   // reset itself when the previous test left the flag set, and that push
@@ -1861,10 +1884,57 @@ test('a chat file link declined by the dirty editor changes nothing', async () =
   ]
   answerConfirm(false)
 
-  await openFileFromChat('b.ts')
+  assert.equal(await openFileFromChat('b.ts'), 'declined')
 
   assert.equal(useAppStore.getState().previewTarget?.path, CODE_FILE.path)
   assert.equal(useAppStore.getState().editorDirty, true)
+})
+
+test('a chat file link that matches no file reports it unresolved', async () => {
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    previewTarget: CODE_FILE,
+    editorDirty: false,
+  })
+  fileSearchResults = []
+
+  assert.equal(await openFileFromChat('models/car.rpf'), 'unresolved')
+
+  assert.equal(useAppStore.getState().previewTarget?.path, CODE_FILE.path)
+})
+
+test('a chat file link never opens a file that only shares the name text', async () => {
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    previewTarget: CODE_FILE,
+    editorDirty: false,
+  })
+  fileSearchResults = [
+    { name: 'data.ts', path: '/tmp/one/data.ts', relativePath: 'data.ts', matchType: 'name' },
+    { name: 'a.ts', path: '/tmp/one/bar/a.ts', relativePath: 'bar/a.ts', matchType: 'name' },
+  ]
+
+  assert.equal(await openFileFromChat('foo/a.ts'), 'unresolved')
+
+  assert.equal(useAppStore.getState().previewTarget?.path, CODE_FILE.path)
+})
+
+test('a chat link to a missing absolute path in the workspace is unresolved', async () => {
+  useAppStore.setState({ activeWorkspace: WORKSPACE_ONE, previewTarget: CODE_FILE, editorDirty: false })
+  pathKindResult = { exists: false, isDirectory: false }
+
+  assert.equal(await openFileFromChat('/tmp/one/missing.ts'), 'unresolved')
+
+  assert.equal(useAppStore.getState().previewTarget?.path, CODE_FILE.path)
+})
+
+test('a chat link to an existing absolute path in the workspace opens it', async () => {
+  useAppStore.setState({ activeWorkspace: WORKSPACE_ONE, previewTarget: null, editorDirty: false })
+  pathKindResult = { exists: true, isDirectory: false }
+
+  assert.equal(await openFileFromChat('/tmp/one/src/b.ts'), 'opened')
+
+  assert.equal(useAppStore.getState().previewTarget?.path, '/tmp/one/src/b.ts')
 })
 
 test('an accepted chat file link opens the file', async () => {
@@ -1878,7 +1948,7 @@ test('an accepted chat file link opens the file', async () => {
   ]
   answerConfirm(true)
 
-  await openFileFromChat('b.ts')
+  assert.equal(await openFileFromChat('b.ts'), 'opened')
 
   assert.equal(useAppStore.getState().previewTarget?.path, '/tmp/one/b.ts')
   assert.equal(useAppStore.getState().editorDirty, false)
@@ -2033,39 +2103,44 @@ test('the tab close dialog names the engine and labels the destructive choice Re
   assert.equal(calls.some((c) => c.startsWith('removeWorkspace:')), false)
 })
 
-const DRAFT_ONE = { text: 'draft one', attachments: [] }
-const DRAFT_TWO = {
-  text: 'draft two',
-  attachments: [{ kind: 'text' as const, name: 'notes.md', path: '/tmp/notes.md', content: '# Notes' }],
-}
-
-test('removing a workspace drops its composer draft and keeps the others', async () => {
+test('removing a workspace drops its composer drafts and keeps the others', async (ctx) => {
+  const rows = draftStorageRows(ctx, [
+    [chatDraftKey(undefined, WORKSPACE_ONE, '/s/one.jsonl'), '{}'],
+    [chatDraftKey(undefined, WORKSPACE_ONE, null, 'main'), '{}'],
+    [chatDraftKey(undefined, WORKSPACE_TWO, '/s/two.jsonl'), '{}'],
+    [`${chatDraftKey(undefined, WORKSPACE_TWO, '/s/two.jsonl')}:send-unconfirmed`, '1'],
+    [chatDraftKey(undefined, WORKSPACE_TWO, null, 'split:1'), '{}'],
+  ])
   activeWorkspaceResult = WORKSPACE_ONE
   workspaceListResult = [WORKSPACE_ONE]
   useAppStore.setState({
     activeWorkspace: WORKSPACE_ONE,
     workspaces: [WORKSPACE_ONE, WORKSPACE_TWO],
-    composerDrafts: { [WORKSPACE_ONE.id]: DRAFT_ONE, [WORKSPACE_TWO.id]: DRAFT_TWO },
   })
   answerConfirm(true)
 
   await useAppStore.getState().removeWorkspace(WORKSPACE_TWO.id)
 
-  assert.deepEqual(useAppStore.getState().composerDrafts, { [WORKSPACE_ONE.id]: DRAFT_ONE })
+  assert.deepEqual([...rows.keys()].sort(), [
+    chatDraftKey(undefined, WORKSPACE_ONE, '/s/one.jsonl'),
+    chatDraftKey(undefined, WORKSPACE_ONE, null, 'main'),
+  ].sort())
 })
 
-test('a declined removal keeps the workspace draft', async () => {
+test('a declined removal keeps the workspace drafts', async (ctx) => {
+  const rows = draftStorageRows(ctx, [
+    [chatDraftKey(undefined, WORKSPACE_TWO, '/s/two.jsonl'), '{}'],
+  ])
   activeWorkspaceResult = WORKSPACE_ONE
   useAppStore.setState({
     activeWorkspace: WORKSPACE_ONE,
     workspaces: [WORKSPACE_ONE, WORKSPACE_TWO],
-    composerDrafts: { [WORKSPACE_TWO.id]: DRAFT_TWO },
   })
   answerConfirm(false)
 
   await useAppStore.getState().removeWorkspace(WORKSPACE_TWO.id)
 
-  assert.deepEqual(useAppStore.getState().composerDrafts, { [WORKSPACE_TWO.id]: DRAFT_TWO })
+  assert.deepEqual([...rows.keys()], [chatDraftKey(undefined, WORKSPACE_TWO, '/s/two.jsonl')])
 })
 
 test('creating a duplicate-path workspace asks before activating over a dirty editor', async () => {
@@ -2583,6 +2658,166 @@ test('openSessionItem creates a workspace for an unknown project path', async ()
   assert.equal(calls.includes(`switch:${SESSION_PATH}`), true)
 })
 
+// ─── openSessionItem with a Sessions search query (content-match jump) ───────
+
+function sessionItemAtPath(workspace: Workspace, path: string, sessionId: string): SessionListItem {
+  return { ...sessionItemFor(workspace), path, sessionId }
+}
+
+test('a search-query open registers a jump for the session it opens', async () => {
+  workspaceListResult = [WORKSPACE_ONE]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE],
+    currentView: 'sessions',
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_ONE), { searchQuery: '  retry  ' })
+
+  assert.equal(calls.includes(`switch:${SESSION_PATH}`), true)
+  assert.equal(useAppStore.getState().currentView, 'chat')
+  const jump = useAppStore.getState().pendingChatSearchJump
+  assert.equal(jump?.query, 'retry', 'the jump carries the actual (trimmed) Sessions query')
+  assert.equal(jump?.sessionPath, SESSION_PATH)
+  assert.equal(jump?.sessionId, 'target-1')
+  assert.ok(jump && jump.nonce > 0, 'each jump click gets a fresh nonce')
+})
+
+test('a search-query open across workspaces goes through activation before registering the jump', async () => {
+  workspaceListResult = [WORKSPACE_ONE, WORKSPACE_TWO]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE, WORKSPACE_TWO],
+    currentView: 'sessions',
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_TWO), { searchQuery: 'retry' })
+
+  assert.equal(calls.includes(`setActiveWorkspace:${WORKSPACE_TWO.id}`), true)
+  assert.equal(calls.includes(`switch:${SESSION_PATH}`), true)
+  assert.equal(useAppStore.getState().pendingChatSearchJump?.sessionPath, SESSION_PATH)
+})
+
+test('a declined workspace guard registers no jump and opens nothing', async () => {
+  workspaceListResult = [WORKSPACE_ONE, WORKSPACE_TWO]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE, WORKSPACE_TWO],
+    currentView: 'sessions',
+    editorDirty: true,
+    previewTarget: { path: '/tmp/one/file.ts', name: 'file.ts', kind: 'code' } as PreviewTarget,
+  })
+
+  const pending = useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_TWO), { searchQuery: 'retry' })
+  const { promise: tick, resolve: tickNow } = Promise.withResolvers<void>()
+  setImmediate(tickNow)
+  await tick
+  assert.ok(useAppStore.getState().confirmRequest, 'the dirty-editor guard must be asked first')
+  useAppStore.getState().resolveConfirm(false)
+  await pending
+
+  assert.equal(useAppStore.getState().pendingChatSearchJump, null, 'a cancelled open leaves no jump behind')
+  assert.equal(calls.some((c) => c.startsWith('switch:')), false, 'a declined switch must not reach main')
+  assert.equal(useAppStore.getState().currentView, 'sessions', 'the view stays where the user was')
+})
+
+test('a plain open supersedes a pending jump and registers none of its own', async () => {
+  workspaceListResult = [WORKSPACE_ONE]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE],
+    currentView: 'sessions',
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_ONE), { searchQuery: 'retry' })
+  assert.ok(useAppStore.getState().pendingChatSearchJump, 'the match click registered its jump')
+
+  await useAppStore.getState().openSessionItem(sessionItemAtPath(WORKSPACE_ONE, '/tmp/session-c.jsonl', 'c-1'))
+
+  assert.equal(calls.includes('switch:/tmp/session-c.jsonl'), true)
+  assert.equal(useAppStore.getState().pendingChatSearchJump, null, 'normal opens are unchanged: no jump fires for them')
+})
+
+test('a second match click supersedes the first jump', async () => {
+  workspaceListResult = [WORKSPACE_ONE]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE],
+    currentView: 'sessions',
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_ONE), { searchQuery: 'retry' })
+  const firstNonce = useAppStore.getState().pendingChatSearchJump?.nonce
+  await useAppStore.getState().openSessionItem(
+    sessionItemAtPath(WORKSPACE_ONE, '/tmp/session-c.jsonl', 'c-1'),
+    { searchQuery: 'flake' }
+  )
+
+  const jump = useAppStore.getState().pendingChatSearchJump
+  assert.equal(jump?.sessionPath, '/tmp/session-c.jsonl')
+  assert.equal(jump?.query, 'flake')
+  assert.ok(jump && firstNonce !== undefined && jump.nonce > firstNonce, 'the newer click wins with a fresh nonce')
+})
+
+test('a too-short search query opens normally with no jump', async () => {
+  workspaceListResult = [WORKSPACE_ONE]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE],
+    currentView: 'sessions',
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_ONE), { searchQuery: 'r' })
+
+  assert.equal(calls.includes(`switch:${SESSION_PATH}`), true, 'the session still opens')
+  assert.equal(useAppStore.getState().pendingChatSearchJump, null)
+})
+
+test('jumping to the already-open session registers the jump without reloading it', async () => {
+  workspaceListResult = [WORKSPACE_ONE]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE],
+    currentView: 'sessions',
+    sessionState: sessionStateWith(SESSION_PATH),
+    sessionLoading: false,
+    messages: [{ id: 'm1', role: 'user', content: 'retry this', timestamp: 0 }],
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_ONE), { searchQuery: 'retry' })
+
+  assert.equal(calls.some((c) => c.startsWith('switch:')), false, 'the open session is not switched again')
+  assert.equal(useAppStore.getState().pendingChatSearchJump?.sessionPath, SESSION_PATH)
+  assert.equal(useAppStore.getState().currentView, 'chat')
+})
+
+test('consumeChatSearchJump drops only its own request', async () => {
+  workspaceListResult = [WORKSPACE_ONE]
+  activeWorkspaceResult = WORKSPACE_ONE
+  useAppStore.setState({
+    activeWorkspace: WORKSPACE_ONE,
+    workspaces: [WORKSPACE_ONE],
+    currentView: 'sessions',
+  })
+
+  await useAppStore.getState().openSessionItem(sessionItemFor(WORKSPACE_ONE), { searchQuery: 'retry' })
+  const nonce = useAppStore.getState().pendingChatSearchJump?.nonce
+  assert.ok(nonce !== undefined)
+
+  useAppStore.getState().consumeChatSearchJump(nonce + 999)
+  assert.ok(useAppStore.getState().pendingChatSearchJump, 'a stale consume leaves the newer request alone')
+
+  useAppStore.getState().consumeChatSearchJump(nonce)
+  assert.equal(useAppStore.getState().pendingChatSearchJump, null)
+})
+
 test('switching into a working workspace shows the indicator and marks the attach', async () => {
   enterWorkspacesWithBackgroundTurn()
 
@@ -2948,13 +3183,20 @@ function activeWorkspaceShowing(sessionFile: string): void {
   })
 }
 
-test('deleting the session on screen opens the runtime main promoted', async () => {
+test('deleting the session on screen opens the runtime main promoted', async (ctx) => {
+  const rows = draftStorageRows(ctx, [
+    [chatDraftKey(undefined, WORKSPACE_ONE, SESSION_PATH), '{}'],
+    [`${chatDraftKey(undefined, WORKSPACE_ONE, SESSION_PATH)}:send-unconfirmed`, '1'],
+    [chatDraftKey(undefined, WORKSPACE_ONE, REPLACEMENT_SESSION_PATH), '{}'],
+  ])
   activeWorkspaceShowing(SESSION_PATH)
   sessionDeleteResult = { ok: true, method: 'trash', replacementSessionPath: REPLACEMENT_SESSION_PATH }
 
   const result = await useAppStore.getState().deleteSession(sessionItemFor(WORKSPACE_ONE))
 
   assert.equal(result.ok, true)
+  assert.deepEqual([...rows.keys()], [chatDraftKey(undefined, WORKSPACE_ONE, REPLACEMENT_SESSION_PATH)],
+    'the deleted session\'s draft is cleared with it; the sibling\'s stays')
   assert.equal(
     calls.includes(`switch:${REPLACEMENT_SESSION_PATH}`),
     true,
@@ -3060,6 +3302,39 @@ test('the notify toast sits above the blocking dialog backdrop', () => {
     NOTIFY_TOAST_Z_INDEX > DIALOG_OVERLAY_Z_INDEX,
     'a toast at or below the backdrop tier turns a toast click into a hard deny'
   )
+})
+
+// The bottom corner is the composer. A toast that an extension sends on every
+// session start would sit on the model picker there.
+test('the notify toast sits at the top right, clear of the composer', () => {
+  const classes = NOTIFY_TOAST_POSITION_CLASS.split(' ')
+  assert.ok(classes.includes('fixed'))
+  assert.ok(classes.some((c) => c.startsWith('top-')), 'the toast is anchored to the top')
+  assert.ok(classes.some((c) => c.startsWith('right-')), 'the toast is anchored to the right')
+  assert.equal(classes.some((c) => c.startsWith('bottom-')), false, 'a bottom anchor covers the composer')
+})
+
+// ─── Settings auto-save drafts ───────────────────────────────────────────────
+
+// Settings save by themselves. A key the user changed again while the save ran
+// must stay in the draft, or that newer value would never reach the disk.
+test('settleSettingsDraft keeps only keys that changed after the save', () => {
+  useAppStore.setState({ settingsDraft: { piEngine: 'pi', uiFontFamily: 'Fira Code' } })
+  useAppStore.getState().settleSettingsDraft({ piEngine: 'pi', uiFontFamily: 'Fira' })
+  assert.deepEqual(useAppStore.getState().settingsDraft, { uiFontFamily: 'Fira Code' })
+  useAppStore.getState().settleSettingsDraft({ uiFontFamily: 'Fira Code' })
+  assert.deepEqual(useAppStore.getState().settingsDraft, {})
+})
+
+test('settlePermissionRulesDraft clears a scope only when its rules are the ones written', () => {
+  const written: PermissionRule[] = [{ action: 'deny', tool: 'bash' }]
+  const newer: PermissionRule[] = [{ action: 'deny', tool: 'bash' }, { action: 'allow', tool: 'read' }]
+  useAppStore.getState().clearSettingsDraft()
+  useAppStore.getState().setPermissionRulesDraft('global', newer)
+  useAppStore.getState().settlePermissionRulesDraft('global', written)
+  assert.equal(useAppStore.getState().permissionRulesDrafts.global, newer)
+  useAppStore.getState().settlePermissionRulesDraft('global', newer)
+  assert.equal(useAppStore.getState().permissionRulesDrafts.global, null)
 })
 
 // ─── View scopes (sessions + workflow panel) ─────────────────────────────────

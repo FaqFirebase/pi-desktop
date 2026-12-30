@@ -1,11 +1,8 @@
 {
   "activity": {
     "completed": "Finished in the background",
-    "completedInAnotherWorkspace": "Finished in the background in another workspace",
     "failed": "Stopped with an error",
-    "failedInAnotherWorkspace": "Stopped with an error in another workspace",
-    "working": "Pi is working",
-    "workingInAnotherWorkspace": "Pi is working in another workspace"
+    "working": "Pi is working"
   },
   "app": {
     "crashScreen": {
@@ -63,6 +60,11 @@
       "pasteFailed": "Could not paste image",
       "readImageFailed": "Could not read image data",
       "reading": "Adding attachments…",
+      "storage": "Attachment storage on this host",
+      "storageClean": "Reclaim space",
+      "storageConfirm": "Delete the discarded copies and drafts unused for {{days}} days? Original files, newer drafts and files used in conversations will be kept.",
+      "storageFailed": "Could not read or clean attachment storage.",
+      "storageUsage": "Total: {{total}}. Discarded copies: {{files}} ({{available}}).",
       "unknownMimeType": "unknown",
       "unsupportedImageType": "Unsupported image type ({{mimeType}}). Use PNG, JPEG, GIF, or WebP."
     },
@@ -83,6 +85,7 @@
       "planWithCouncil": "Plan with Council",
       "startEngineFirst": "Start Pi/OMP before planning with Council"
     },
+    "draftRecoveryFailed": "Could not read or save this draft on this device. Copy it before closing.",
     "emptyState": {
       "chooseProject": "Choose a project — {{agent}} starts when you send.",
       "pickProject": "Pick a project and describe what you want done.",
@@ -90,6 +93,12 @@
       "starting": "Starting {{agent}} agent…",
       "title": "What should {{agent}} work on?",
       "waitingOnEngine": "{{agent}} is up — waiting for the engine to finish loading. Local models can take a while…"
+    },
+    "examples": {
+      "debug": "Help me debug an error",
+      "structure": "Explain this project structure",
+      "tests": "Run the test suite",
+      "todos": "Find all TODO comments"
     },
     "extensionUi": {
       "editFallbackTitle": "Edit",
@@ -106,7 +115,17 @@
     },
     "loadingSession": "Loading session…",
     "mentionPopup": {
-      "insertHint": "↑↓ navigate · Enter/Tab insert path · Esc close"
+      "context": {
+        "diff": "Attach unstaged git diff",
+        "staged": "Attach staged git diff",
+        "terminal": "Attach terminal selection or recent output"
+      },
+      "empty": {
+        "diff": "No unstaged git changes to attach",
+        "staged": "No staged git changes to attach",
+        "terminal": "No terminal output to attach"
+      },
+      "insertHint": "↑↓ navigate · Enter/Tab insert · Esc close"
     },
     "message": {
       "branchFromHere": "Branch from here",
@@ -159,6 +178,7 @@
       "sendNowHint": "Send this message into the running turn now",
       "title": "Queued messages"
     },
+    "sendUnconfirmed": "Sending this message failed, but it may have reached the agent before the connection dropped. Check the conversation before you send it again.",
     "startingAgent": "Starting agent…",
     "stopButton": {
       "ariaLabel": "Stop generating",
@@ -173,6 +193,34 @@
       "finished": "Finished",
       "liveViewUnavailable": "Live view not available for this run.",
       "loading": "Loading…",
+      "monitor": {
+        "advisor": "Advisor",
+        "advisorToggle": "Enable Advisor for this session",
+        "advisorUnavailable": "You can’t turn Advisor on or off in this session.",
+        "allProjects": "Set models for all projects",
+        "busy": "You can make changes when this session is idle.",
+        "changeFailed": "Could not apply the change. Refresh and try again.",
+        "chooseModel": "Choose a model for {{role}}",
+        "confirmModel": "Use {{model}} for {{role}} in this workspace?",
+        "confirmReset": "Remove the {{role}} model override for this workspace? It goes back to the default for all projects.",
+        "lastUsed": "Last used: {{value}}",
+        "main": "Main",
+        "noModels": "No models available.",
+        "off": "Off",
+        "onDemand": "On demand",
+        "partial": "Some session usage is missing.",
+        "piHint": "Choose {{agent}} in Settings and start a new session to manage Smol, Slow and Advisor.",
+        "recommendations": "Recommendations",
+        "reset": "Reset",
+        "resetModel": "Reset the {{role}} model for this workspace",
+        "restart": "This restarts {{agent}} now for the current idle chat. Other chats in this workspace use the change the next time they start.",
+        "reviewing": "Reviewing",
+        "sessionUsage": "Session usage",
+        "slow": "Slow",
+        "smol": "Smol",
+        "unavailable": "Could not load agent details. Try refreshing.",
+        "unknownModel": "Model unavailable"
+      },
       "progressOnly": "The full transcript shows when this run finishes.",
       "refreshFailed": "Could not refresh.",
       "running": "Running",
@@ -257,6 +305,9 @@
     "newRepoSet": {
       "description": "Make a repo set: a group of repositories for linked tasks"
     },
+    "reload": {
+      "description": "Reload extensions, skills, commands, and settings"
+    },
     "resume": {
       "description": "Open the Sessions list"
     },
@@ -304,6 +355,7 @@
     "save": "Save",
     "selectAll": "Select All",
     "send": "Send",
+    "sendToChat": "Send to chat",
     "settings": "Settings",
     "showSidebar": "Show sidebar",
     "skills": "Skills",
@@ -615,6 +667,21 @@
     "noStagedChanges": "No staged changes",
     "openFile": "Open file",
     "refreshAriaLabel": "Refresh diff",
+    "review": {
+      "addButton": "Add comment",
+      "addCommentAriaLabel": "Add review comment on line {{line}}",
+      "addCommentTitle": "Add comment on line {{line}}",
+      "clearAll": "Clear",
+      "inStagedView_one": "{{count}} more in the Staged view",
+      "inStagedView_other": "{{count}} more in the Staged view",
+      "inWorkingView_one": "{{count}} more in the Working view",
+      "inWorkingView_other": "{{count}} more in the Working view",
+      "pendingCount_one": "{{count}} review comment ready",
+      "pendingCount_other": "{{count}} review comments ready",
+      "placeholder": "Write a review comment for the agent… (Enter to save, Shift+Enter for new line)",
+      "removeCommentAriaLabel": "Remove review comment",
+      "staleHeading": "Lines changed since these comments were added:"
+    },
     "sessionFilter": {
       "description": "Filter to files touched by edit/write calls in this chat. Whole-file diffs may include other sessions. Shell and subagent changes may be missing. Turn off to see the whole project. Push always applies to the whole branch.",
       "label": "Files touched in this session",
@@ -653,8 +720,10 @@
       "unknownError": "unknown error"
     },
     "fileService": {
+      "binaryFile": "This file is binary, so the code editor does not open it",
       "refusedRead": "Refusing to read outside the active workspace",
-      "refusedWrite": "Refusing to write outside the active workspace"
+      "refusedWrite": "Refusing to write outside the active workspace",
+      "tooLargeToOpen": "This file is too large for the code editor (max {{limit}} MB)"
     },
     "fs": {
       "blockedWrite": "Could not write \"{{path}}\" ({{code}}). On Windows this is usually Controlled Folder Access (Ransomware protection) blocking the change. Either allow Pi Desktop in Windows Security → Virus & threat protection → Ransomware protection → \"Allow an app through Controlled folder access\", or move this project out of Documents/Desktop to an unprotected folder (for example C:\\dev)."
@@ -742,6 +811,7 @@
       "alreadyAttached": "Session file is already attached to a live runtime",
       "attachedToDifferentWorkspace": "Session is already attached to a different workspace runtime",
       "ompNoClone": "The OMP engine does not support cloning a session",
+      "openInAnotherProcess": "This session is open in another agent process. Close it there first.",
       "openInAnotherWindow": "This session is open in another Pi Desktop window. Close it there first.",
       "pathMustExist": "{{field}} must point to an existing Pi session file",
       "projectMismatch": "Session project does not match the active workspace",
@@ -808,11 +878,50 @@
     }
   },
   "files": {
+    "editor": {
+      "close": "close",
+      "completions": "Completions",
+      "controlCharacter": "Control character",
+      "currentMatch": "current match",
+      "find": "Find",
+      "foldedCode": "folded code",
+      "foldedLines": "Folded lines",
+      "foldLine": "Fold line",
+      "go": "go",
+      "goToLine": "Go to line",
+      "label": "Code editor",
+      "matchCase": "match case",
+      "next": "next",
+      "onLine": "on line",
+      "previous": "previous",
+      "regexp": "regexp",
+      "replace": "replace",
+      "replaceAll": "replace all",
+      "replacedMatches": "replaced {{matches}} matches",
+      "replacedOnLine": "replaced match on line {{line}}",
+      "replaceField": "Replace",
+      "selectAllMatches": "all",
+      "selectionDeleted": "Selection deleted",
+      "to": "to",
+      "unfold": "unfold",
+      "unfoldedLines": "Unfolded lines",
+      "unfoldLine": "Unfold line",
+      "wholeWord": "by word"
+    },
     "preview": {
       "closeTitle": "Close editor",
       "modifiedBadge": "modified",
       "previewViewTitle": "Preview",
       "readFailed": "Failed to read file",
+      "recoveryChanged": "The remote file has changed since you started editing. Compare both versions before using your local copy.",
+      "recoveryCopy": "Unsaved copy on this device",
+      "recoveryDiscard": "Discard local copy",
+      "recoveryError": "Local editor recovery is unavailable or could not be updated. Keep your own copy before closing.",
+      "recoveryHint": "The remote file is unchanged. Using the local copy opens it for editing without saving.",
+      "recoveryList": "Unsaved SSH files on this device",
+      "recoveryMissing": "The remote file is missing or cannot be read. You can copy your text below; the file will not be recreated.",
+      "recoveryRemote": "Current remote file",
+      "recoveryUse": "Use local copy in editor",
       "revertTitle": "Revert changes",
       "savedBadge": "saved",
       "saveFailed": "Failed to save file",
@@ -966,6 +1075,8 @@
       "unreadable": "Could not read {{file}}: {{detail}}"
     },
     "selector": {
+      "allProviders": "All providers",
+      "clearSearch": "Clear search",
       "current": "Current",
       "currentModelTitle": "{{model}}\n{{hint}}",
       "loadFailed": "Could not load models",
@@ -1040,6 +1151,7 @@
       "systemOpenFailed": "The system could not open this file or folder."
     },
     "refusalTitle": "Could not open",
+    "showInExplorer": "Show in File Explorer",
     "showInFolder": "Show in Folder"
   },
   "packages": {
@@ -1119,9 +1231,9 @@
     },
     "addRuleButton": "Add rule",
     "copyFromGlobalButton": "Copy from global",
-    "copyFromGlobalTitle": "Copy the global rules list into this workspace (replaces the list below until you save)",
+    "copyFromGlobalTitle": "Copy the global rules list into this workspace (replaces the list below)",
     "exportTitle": "Export the list below to a JSON file",
-    "importTitle": "Import rules from a JSON file (replaces the list below until you save)",
+    "importTitle": "Import rules from a JSON file (replaces the list below)",
     "legend": "Deny always wins, then allow, then the mode above decides. Use * as a wildcard.",
     "loadErrorMessage": "Saved rules file is invalid and is being ignored: {{error}}",
     "noRules": "No rules yet — the mode above decides everything.",
@@ -1299,6 +1411,59 @@
     }
   },
   "review": {
+    "checkpoints": {
+      "blockedDirty": "Save or close the unsaved editor before restoring files.",
+      "blockedStreaming": "Restore is unavailable while a turn is running.",
+      "captureLabel": "Capture turn checkpoints",
+      "compare": "Compare",
+      "compareLoading": "Loading comparison…",
+      "compareUnavailable": "No text comparison is available for this file.",
+      "conflict": "Changed since checkpoint",
+      "conflictDisabled": "This file has changed since its checkpoint.",
+      "created": "Created",
+      "deleted": "Deleted",
+      "description": "Off by default. Starting next turn, save before and after copies of text files on the agent’s machine. Turning this off keeps existing checkpoints.",
+      "enabledOff": "Turn checkpoints are off. Future turns will not be captured.",
+      "enabledOn": "Turn checkpoints are on. Capturing begins with the next turn.",
+      "forkButton": "Fork session",
+      "forkConfirm": "Fork session",
+      "forkedStatus": "Session forked from this turn. Files on disk were not changed.",
+      "forkMessage": "This forks the conversation from the start of this turn. It does not change files on disk. Restore checkpoint files separately if you need them.",
+      "forkNotStarted": "The session was not forked.",
+      "forkTitle": "Fork session from this turn?",
+      "heading": "Turn checkpoints",
+      "hideComparison": "Hide comparison",
+      "loading": "Loading turn checkpoints…",
+      "modified": "Modified",
+      "moreLines": "More comparison lines are not shown.",
+      "noChanges": "The text is the same before and after this turn.",
+      "noScope": "Open a workspace and session to use turn checkpoints.",
+      "notPresentAfter": "This file is not present after the turn.",
+      "notPresentBefore": "This file did not exist before the turn.",
+      "offEmpty": "Turn checkpoints are off for this workspace.",
+      "onEmpty": "No checkpoints yet. Finished turns with file edits will appear here.",
+      "partial": "Partial",
+      "partialWarning": "Only listed files can be restored. Shell commands and unsupported edits are not tracked.",
+      "refreshAriaLabel": "Refresh turn checkpoints",
+      "restoreBusy": "A turn is running, so this checkpoint was not restored.",
+      "restoreConfirmLabel": "Restore files",
+      "restoreConfirmMessage": "Files on disk will be replaced with their checkpointed state. This does not fork the session.\n\n{{files}}",
+      "restoreConflictStatus": "A file has changed since its checkpoint, so it was not restored.",
+      "restoredFileStatus": "{{path}} was restored from the checkpoint.",
+      "restoreFailedStatus": "The checkpoint could not be restored.",
+      "restoreFile": "Restore",
+      "restoreFileAriaLabel": "Restore {{path}} from this checkpoint",
+      "restoreFileTitle": "Restore this file?",
+      "restoreTurnAriaLabel": "Restore all files in this turn from the checkpoint",
+      "restoreTurnButton": "Restore whole turn",
+      "restoreTurnStatus": "This turn's files were restored.",
+      "restoreTurnTitle": "Restore this whole turn?",
+      "restoreUnavailableStatus": "This checkpoint is no longer available.",
+      "scopeChangedStatus": "The active workspace or session changed, so nothing was restored. Refresh the checkpoints and try again.",
+      "toggleFailedStatus": "Could not update turn checkpoints: {{detail}}",
+      "wholeTurnConflictNote": "Whole-turn restore is unavailable because a file has changed since its checkpoint. Unaffected files can still be restored individually.",
+      "workingNote": "A turn is running. Restore and fork become available when it finishes."
+    },
     "gitStatusUnavailable": "Git status unavailable",
     "heading": "Review",
     "openDiffButton": "Open diff review",
@@ -1358,7 +1523,15 @@
       "showCurrentProjectOnly": "Only show sessions from the current project",
       "showEveryProject": "Show sessions from every project"
     },
-    "searchPlaceholder": "Search sessions or projects...",
+    "search": {
+      "clear": "Clear search",
+      "matchCount_one": "{{count}} match",
+      "matchCount_other": "{{count}} matches",
+      "roleAssistant": "Assistant",
+      "roleUser": "You",
+      "searching": "Searching messages…"
+    },
+    "searchPlaceholder": "Search sessions, projects, or messages...",
     "sessionActions": {
       "ariaLabel": "Session actions",
       "title": "Session actions (or right-click the row)"
@@ -1386,7 +1559,6 @@
   "settings": {
     "actions": {
       "reset": "Reset to Defaults",
-      "save": "Save Settings",
       "saved": "Saved!"
     },
     "agentInstallation": {
@@ -1407,6 +1579,18 @@
       "rescanTitle": "Rescan installed agents",
       "scanningStatus": "Scanning common install locations and PATH…",
       "selectDialogTitle": "Select Agent Executable or Directory"
+    },
+    "agentRoles": {
+      "advisorDescription": "Reviews the main agent's work while Advisor is on.",
+      "change": "Change…",
+      "intro": "Models every new {{agent}} session uses for each role. A project choice in the Subagents panel wins over this one.",
+      "modelThinking": "Model default",
+      "ompDefaultModel": "{{agent}} default: {{model}}",
+      "ompDefaultUnset": "{{agent}} default (not set)",
+      "saveFailed": "Could not save the model. Try again.",
+      "slowDescription": "Thorough work: deep reviews, planning and hard problems.",
+      "smolDescription": "Fast, cheap work: titles, summaries and quick lookups.",
+      "useOmpDefault": "Use {{agent}} default"
     },
     "autoScroll": {
       "description": "Automatically scroll to new messages",
@@ -1571,13 +1755,12 @@
       "actionWithShortcut": "{{action}} ({{shortcut}})",
       "commandPalette": "Command palette",
       "commitPush": "Review / Commit and push",
-      "description": "Click a shortcut and press a new combination including Cmd or Ctrl. Changes apply immediately; Save keeps them after restart. Session navigation cycles through open sessions in the current project. Other native menu and editor shortcuts stay unchanged. Escape cancels recording. The voice dictation from any app shortcut works while other apps are in front and applies on Save.",
+      "description": "Click a shortcut and press a new combination including Cmd or Ctrl. Changes apply and save at once. Session navigation cycles through open sessions in the current project. Other native menu and editor shortcuts stay unchanged. Escape cancels recording. The voice dictation from any app shortcut works while other apps are in front.",
       "disable": "Disable",
       "disableAction": "Disable shortcut for {{action}}",
       "disabled": "Disabled",
       "duplicate": "{{action}} and {{other}} use the same shortcut. Choose another combination.",
       "globalDictation": "Voice dictation from any app: press to start or stop",
-      "globalUnsaved": "Save to apply this change. The system registration below still uses the saved setting.",
       "heading": "Keyboard shortcuts",
       "inUse": "{{shortcut}} is already used by {{action}}. Choose another combination.",
       "invalid": "Use Cmd or Ctrl with a letter, number, punctuation key, Space, or F1–F12.",
@@ -1768,8 +1951,6 @@
       "ariaLabel": "Open project folder",
       "titleWithShortcut": "Open project folder (Ctrl/Cmd+O)"
     },
-    "promptsWaitingInOtherWorkspaces_one": "{{count}} Pi prompt waiting in other workspaces",
-    "promptsWaitingInOtherWorkspaces_other": "{{count}} Pi prompts waiting in other workspaces",
     "recentSessions": {
       "emptyInProject": "No sessions in this project yet.",
       "emptyNoProject": "Open a project to see its sessions.",
@@ -1834,6 +2015,43 @@
     "refreshAriaLabel": "Refresh skills",
     "runButton": "Run",
     "selectPrompt": "Select a skill to view its SKILL.md"
+  },
+  "splitPane": {
+    "add": "Split view: open a chat beside this one",
+    "close": "Close pane",
+    "full": "All split panes are in use",
+    "label": "Split pane: {{title}}",
+    "move": "Drag to move the view, or focus here and use the left and right arrow keys",
+    "openBeside": "Open beside",
+    "showInMain": "Show in main view",
+    "shownBeside": "Shown beside. Click to go to its pane"
+  },
+  "ssh": {
+    "auth": "SSH authentication failed. Check the account and load the key in your SSH agent.",
+    "busy": "This account already has a remote window. Open another folder in that window.",
+    "connect": "Connect via SSH",
+    "disconnected": "SSH disconnected. Reconnect to recover your work. Nothing will be sent automatically.",
+    "failed": "Could not start the remote session. Check the helper and the remote shell.",
+    "folder": "Absolute path on the server",
+    "folderOptional": "Optional: a folder to open as well",
+    "hint": "Choose a trusted host from your SSH config or enter a destination. You can paste ssh followed by the alias.",
+    "host": "SSH alias or user@host",
+    "installConnect": "Install and connect",
+    "installDetail": "This installs the helper and node-pty under ~/.local/share/pi-desktop-ssh using npm. No port is opened.",
+    "installPrompt": "Install or update the Pi Desktop helper on {{host}}?",
+    "invalidFolder": "The remote folder does not exist or is not accessible.",
+    "lastProjects": "Reopen the projects from last time",
+    "network": "Cannot reach this host. Check the alias, network and OpenSSH installation.",
+    "openServer": "Connect to {{host}} and reopen its projects from last time",
+    "pin": "Show {{host}} on Home and in the sidebar",
+    "reconnect": "Reconnect",
+    "runtime": "The server needs Linux, Node.js 22+ and flock. Installation also requires npm and tar.",
+    "setup": "Installation failed. Check the compiler, npm access and the existing helper directory.",
+    "test": "Test connection",
+    "trust": "The SSH host key is unknown or changed. Verify its fingerprint in a terminal first.",
+    "unpin": "Stop showing {{host}} on Home and in the sidebar",
+    "updateConnect": "Update and connect",
+    "updateDetail": "The helper on this server is from another Pi Desktop version, so some actions fail. Updating replaces it under ~/.local/share/pi-desktop-ssh using npm. Close any remote window on this server first."
   },
   "stats": {
     "heatmap": {
@@ -2051,6 +2269,9 @@
       "notGitRepository": "This project is not a Git repository. Use New session for another conversation, or open a Git project for an isolated tab.",
       "openFolderError": "Open folder error: {{detail}}",
       "pinError": "Pin error: {{detail}}",
+      "reloaded": "Reloaded {{agent}}.",
+      "reloadWhileStarting": "Cannot reload while {{agent}} is starting. Try again when it is ready.",
+      "reloadWhileStreaming": "Cannot reload while {{agent}} is responding. Stop the turn first.",
       "removedPackage": "Removed {{spec}}",
       "removePackageFailed": "Remove failed",
       "removeWorkspaceError": "Remove workspace error: {{detail}}",
@@ -2096,6 +2317,9 @@
     "maximizeLabel": "Maximize terminal",
     "restartHint": "Press any key to start a new shell",
     "restoreLabel": "Restore terminal",
+    "sendOutputToChat": "Send recent output to chat",
+    "sendSelectionToChat": "Send selection to chat",
+    "sendToChatTitle": "Send selection or recent output to chat",
     "tabs": {
       "editor": "Editor",
       "shell": "Terminal"
@@ -2161,7 +2385,9 @@
   },
   "thinking": {
     "effort": "Thinking effort",
-    "effortWithLevel": "Thinking effort: {{level}}"
+    "effortWithFastMode": "Thinking effort: {{level}}; fast mode on",
+    "effortWithLevel": "Thinking effort: {{level}}",
+    "fastMode": "Fast mode"
   },
   "time": {
     "justNow": "just now"
@@ -2407,6 +2633,13 @@
       "stepResultLabel": "Step result",
       "subtitle": "{{phase}} · {{source}}"
     }
+  },
+  "workspaceLayout": {
+    "exitFocusMode": "Exit focus mode",
+    "focusMode": "Focus mode",
+    "layout": "Layout",
+    "projectTabs": "Project tabs",
+    "sessionTabs": "Session tabs"
   },
   "workspaceTabs": {
     "closeSessionTab": "Close session tab",

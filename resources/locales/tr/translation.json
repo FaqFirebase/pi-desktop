@@ -1,11 +1,8 @@
 {
   "activity": {
     "completed": "Arka planda tamamlandı",
-    "completedInAnotherWorkspace": "Başka bir çalışma alanında arka planda tamamlandı",
     "failed": "Hatayla durdu",
-    "failedInAnotherWorkspace": "Başka bir çalışma alanında hatayla durdu",
-    "working": "Pi çalışıyor",
-    "workingInAnotherWorkspace": "Pi başka bir çalışma alanında çalışıyor"
+    "working": "Pi çalışıyor"
   },
   "app": {
     "crashScreen": {
@@ -63,6 +60,11 @@
       "pasteFailed": "Görsel yapıştırılamadı",
       "readImageFailed": "Görsel verisi okunamadı",
       "reading": "Ekler ekleniyor…",
+      "storage": "Bu bilgisayardaki ek depolama alanı",
+      "storageClean": "Yer aç",
+      "storageConfirm": "Kaldırılan kopyalar ve {{days}} gündür kullanılmayan taslaklar silinsin mi? Özgün dosyalar, daha yeni taslaklar ve sohbetlerde kullanılan dosyalar korunacak.",
+      "storageFailed": "Ek depolama alanı okunamadı veya temizlenemedi.",
+      "storageUsage": "Toplam: {{total}}. Kaldırılan kopya sayısı: {{files}} ({{available}}).",
       "unknownMimeType": "bilinmiyor",
       "unsupportedImageType": "Desteklenmeyen görsel türü ({{mimeType}}). PNG, JPEG, GIF veya WebP kullanın."
     },
@@ -83,6 +85,7 @@
       "planWithCouncil": "Konseyle planla",
       "startEngineFirst": "Konseyle planlamadan önce Pi/OMP'yi başlatın"
     },
+    "draftRecoveryFailed": "Taslak bu cihazda okunamadı veya kaydedilemedi. Kapatmadan önce kopyalayın.",
     "emptyState": {
       "chooseProject": "Bir proje seç — {{agent}} mesaj gönderilince başlar.",
       "pickProject": "Bir proje seçin ve ne yapılmasını istediğinizi anlatın.",
@@ -90,6 +93,12 @@
       "starting": "{{agent}} ajanı başlatılıyor…",
       "title": "{{agent}} ne üzerinde çalışsın?",
       "waitingOnEngine": "{{agent}} hazır — motorun yüklenmesi bekleniyor. Yerel modeller biraz sürebilir…"
+    },
+    "examples": {
+      "debug": "Bir hatayı ayıklamama yardım et",
+      "structure": "Bu projenin yapısını açıkla",
+      "tests": "Testleri çalıştır",
+      "todos": "Tüm TODO yorumlarını bul"
     },
     "extensionUi": {
       "editFallbackTitle": "Düzenle",
@@ -106,7 +115,17 @@
     },
     "loadingSession": "Oturum yükleniyor…",
     "mentionPopup": {
-      "insertHint": "↑↓ gezin · Enter/Tab yolu ekle · Esc kapat"
+      "context": {
+        "diff": "",
+        "staged": "",
+        "terminal": ""
+      },
+      "empty": {
+        "diff": "",
+        "staged": "",
+        "terminal": ""
+      },
+      "insertHint": "↑↓ gezin · Enter/Tab ekle · Esc kapat"
     },
     "message": {
       "branchFromHere": "Buradan dallan",
@@ -159,6 +178,7 @@
       "sendNowHint": "Bu mesajı çalışan tura hemen gönder",
       "title": "Kuyruktaki mesajlar"
     },
+    "sendUnconfirmed": "Bu mesaj gönderilemedi, ancak bağlantı kopmadan önce ajana ulaşmış olabilir. Yeniden göndermeden önce sohbeti kontrol edin.",
     "startingAgent": "Ajan başlatılıyor…",
     "stopButton": {
       "ariaLabel": "Üretimi durdur",
@@ -173,6 +193,34 @@
       "finished": "Tamamlandı",
       "liveViewUnavailable": "Bu çalıştırma için canlı görünüm yok.",
       "loading": "Yükleniyor…",
+      "monitor": {
+        "advisor": "Advisor",
+        "advisorToggle": "Bu oturum için Advisor’ı etkinleştir",
+        "advisorUnavailable": "Bu oturumda Advisor’ı açıp kapatamazsınız.",
+        "allProjects": "Tüm projeler için modelleri seç",
+        "busy": "Oturum boştayken değişiklik yapabilirsiniz.",
+        "changeFailed": "Değişiklik uygulanamadı. Yenileyip tekrar deneyin.",
+        "chooseModel": "{{role}} için model seç",
+        "confirmModel": "Bu çalışma alanında {{role}} için {{model}} kullanılsın mı?",
+        "confirmReset": "Bu çalışma alanındaki {{role}} modeli varsayılana döndürülsün mü?",
+        "lastUsed": "Son kullanım: {{value}}",
+        "main": "Ana",
+        "noModels": "Kullanılabilir model yok.",
+        "off": "Kapalı",
+        "onDemand": "İstek üzerine",
+        "partial": "Oturuma ait bazı kullanım verileri eksik.",
+        "piHint": "Smol, Slow ve Advisor’ı yönetmek için Ayarlar’da {{agent}} seçip yeni bir oturum başlatın.",
+        "recommendations": "Öneriler",
+        "reset": "Sıfırla",
+        "resetModel": "Bu çalışma alanındaki {{role}} modelini sıfırla",
+        "restart": "Şu an boşta olan bu sohbet için {{agent}} hemen yeniden başlatılacak. Bu çalışma alanındaki diğer sohbetler değişikliği bir sonraki başlatmada kullanacak.",
+        "reviewing": "İnceliyor",
+        "sessionUsage": "Oturum kullanımı",
+        "slow": "Slow",
+        "smol": "Smol",
+        "unavailable": "Ajan bilgileri yüklenemedi. Yenilemeyi deneyin.",
+        "unknownModel": "Model bilinmiyor"
+      },
       "progressOnly": "Tam döküm bu çalıştırma bitince görünür.",
       "refreshFailed": "Yenilenemedi.",
       "running": "Çalışıyor",
@@ -257,6 +305,9 @@
     "newRepoSet": {
       "description": "Depo kümesi oluştur: bağlı görevler için depo grubu"
     },
+    "reload": {
+      "description": "Uzantıları, becerileri, komutları ve ayarları yeniden yükle"
+    },
     "resume": {
       "description": "Oturumlar listesini aç"
     },
@@ -304,6 +355,7 @@
     "save": "Kaydet",
     "selectAll": "Tümünü seç",
     "send": "Gönder",
+    "sendToChat": "Sohbete gönder",
     "settings": "Ayarlar",
     "showSidebar": "Kenar çubuğunu göster",
     "skills": "Skill'ler",
@@ -615,6 +667,21 @@
     "noStagedChanges": "Hazırlanan değişiklik yok",
     "openFile": "Dosyayı aç",
     "refreshAriaLabel": "Farkı yenile",
+    "review": {
+      "addButton": "",
+      "addCommentAriaLabel": "",
+      "addCommentTitle": "",
+      "clearAll": "",
+      "inStagedView_one": "",
+      "inStagedView_other": "",
+      "inWorkingView_one": "",
+      "inWorkingView_other": "",
+      "pendingCount_one": "",
+      "pendingCount_other": "",
+      "placeholder": "",
+      "removeCommentAriaLabel": "",
+      "staleHeading": ""
+    },
     "sessionFilter": {
       "description": "Bu sohbette edit/write çağrılarının dokunduğu dosyaları süzer. Dosyanın tamamını gösteren farklar başka oturumların değişikliklerini de içerebilir. Kabuk ve alt ajan değişiklikleri eksik olabilir. Tüm projeyi görmek için kapatın. Push her zaman dalın tamamına uygulanır.",
       "label": "Bu oturumda dokunulan dosyalar",
@@ -653,8 +720,10 @@
       "unknownError": "bilinmeyen hata"
     },
     "fileService": {
+      "binaryFile": "Bu dosya ikili bir dosya, kod düzenleyici onu açmaz",
       "refusedRead": "Etkin çalışma alanı dışından okuma reddedildi",
-      "refusedWrite": "Etkin çalışma alanı dışına yazma reddedildi"
+      "refusedWrite": "Etkin çalışma alanı dışına yazma reddedildi",
+      "tooLargeToOpen": "Bu dosya kod düzenleyici için çok büyük (en fazla {{limit}} MB)"
     },
     "fs": {
       "blockedWrite": "\"{{path}}\" yazılamadı ({{code}}). Windows'ta bunun nedeni genellikle değişikliği engelleyen Denetimli Klasör Erişimi'dir (Fidye yazılımı koruması). Ya Windows Güvenliği → Virüs ve tehdit koruması → Fidye yazılımı koruması → \"Bir uygulamaya Denetimli klasör erişimi üzerinden izin ver\" yolundan Pi Desktop'a izin verin ya da bu projeyi Belgeler/Masaüstü dışında korumasız bir klasöre taşıyın (örneğin C:\\dev)."
@@ -742,6 +811,7 @@
       "alreadyAttached": "Oturum dosyası zaten çalışan bir çalışma zamanına bağlı",
       "attachedToDifferentWorkspace": "Oturum zaten başka bir çalışma alanının çalışma zamanına bağlı",
       "ompNoClone": "OMP motoru oturum klonlamayı desteklemiyor",
+      "openInAnotherProcess": "Bu oturum başka bir ajan sürecinde açık. Önce orada kapatın.",
       "openInAnotherWindow": "Bu oturum başka bir Pi Desktop penceresinde açık. Önce orada kapatın.",
       "pathMustExist": "{{field}} var olan bir Pi oturum dosyasını göstermeli",
       "projectMismatch": "Oturumun projesi etkin çalışma alanıyla eşleşmiyor",
@@ -808,11 +878,50 @@
     }
   },
   "files": {
+    "editor": {
+      "close": "",
+      "completions": "",
+      "controlCharacter": "",
+      "currentMatch": "",
+      "find": "",
+      "foldedCode": "",
+      "foldedLines": "",
+      "foldLine": "",
+      "go": "",
+      "goToLine": "",
+      "label": "",
+      "matchCase": "",
+      "next": "",
+      "onLine": "",
+      "previous": "",
+      "regexp": "",
+      "replace": "",
+      "replaceAll": "",
+      "replacedMatches": "",
+      "replacedOnLine": "",
+      "replaceField": "",
+      "selectAllMatches": "",
+      "selectionDeleted": "",
+      "to": "",
+      "unfold": "",
+      "unfoldedLines": "",
+      "unfoldLine": "",
+      "wholeWord": ""
+    },
     "preview": {
       "closeTitle": "Düzenleyiciyi kapat",
       "modifiedBadge": "değiştirildi",
       "previewViewTitle": "Önizleme",
       "readFailed": "Dosya okunamadı",
+      "recoveryChanged": "Düzenlemeye başladığınızdan beri uzak dosya değişti. Yerel kopyayı kullanmadan önce sürümleri karşılaştırın.",
+      "recoveryCopy": "Bu cihazdaki kaydedilmemiş kopya",
+      "recoveryDiscard": "Yerel kopyayı sil",
+      "recoveryError": "Yerel kurtarma kopyası okunamadı veya güncellenemedi. Kapatmadan önce metni ayrıca saklayın.",
+      "recoveryHint": "Uzak dosya değişmedi. Yerel kopya kaydedilmeden düzenleyicide açılır.",
+      "recoveryList": "Bu cihazdaki kaydedilmemiş SSH dosyaları",
+      "recoveryMissing": "Uzak dosya eksik veya okunamıyor. Aşağıdaki metni kopyalayabilirsiniz; dosya yeniden oluşturulmayacak.",
+      "recoveryRemote": "Güncel uzak dosya",
+      "recoveryUse": "Yerel kopyayı düzenleyicide kullan",
       "revertTitle": "Değişiklikleri geri al",
       "savedBadge": "kaydedildi",
       "saveFailed": "Dosya kaydedilemedi",
@@ -966,6 +1075,8 @@
       "unreadable": "{{file}} okunamadı: {{detail}}"
     },
     "selector": {
+      "allProviders": "Tüm sağlayıcılar",
+      "clearSearch": "Aramayı temizle",
       "current": "Geçerli",
       "currentModelTitle": "{{model}}\n{{hint}}",
       "loadFailed": "Modeller yüklenemedi",
@@ -1040,6 +1151,7 @@
       "systemOpenFailed": "Sistem bu dosyayı veya klasörü açamadı."
     },
     "refusalTitle": "Açılamadı",
+    "showInExplorer": "Dosya Gezgini’nde göster",
     "showInFolder": "Klasörde göster"
   },
   "packages": {
@@ -1119,9 +1231,9 @@
     },
     "addRuleButton": "Kural ekle",
     "copyFromGlobalButton": "Globalden kopyala",
-    "copyFromGlobalTitle": "Global kural listesini bu çalışma alanına kopyala (kaydedene kadar aşağıdaki listenin yerini alır)",
+    "copyFromGlobalTitle": "Global kural listesini bu çalışma alanına kopyala (aşağıdaki listenin yerini alır)",
     "exportTitle": "Aşağıdaki listeyi bir JSON dosyasına aktar",
-    "importTitle": "Kuralları bir JSON dosyasından içe aktar (kaydedene kadar aşağıdaki listenin yerini alır)",
+    "importTitle": "Kuralları bir JSON dosyasından içe aktar (aşağıdaki listenin yerini alır)",
     "legend": "Önce reddetme, sonra izin verme kuralları geçerlidir; hiçbiri eşleşmezse yukarıdaki mod karar verir. Joker karakter olarak * kullanın.",
     "loadErrorMessage": "Kayıtlı kural dosyası geçersiz ve yok sayılıyor: {{error}}",
     "noRules": "Henüz kural yok — her şeye yukarıdaki mod karar verir.",
@@ -1299,6 +1411,59 @@
     }
   },
   "review": {
+    "checkpoints": {
+      "blockedDirty": "Dosyaları geri yüklemeden önce kaydedilmemiş düzenleyiciyi kaydedin veya kapatın.",
+      "blockedStreaming": "Bir tur çalışırken geri yükleme kullanılamaz.",
+      "captureLabel": "Tur kontrol noktalarını yakala",
+      "compare": "Karşılaştır",
+      "compareLoading": "Karşılaştırma yükleniyor…",
+      "compareUnavailable": "Bu dosya için metin karşılaştırması kullanılamaz.",
+      "conflict": "Kontrol noktasından sonra değişti",
+      "conflictDisabled": "Bu dosya kontrol noktasından sonra değişti.",
+      "created": "Oluşturuldu",
+      "deleted": "Silindi",
+      "description": "Varsayılan olarak kapalı. Açıldığında her turun dosya düzenlemeleri bir sonraki turdan itibaren yakalanır ve aracıyı çalıştıran ana bilgisayarda saklanır. Kapatmak gelecek yakalamaları durdurur; mevcut kontrol noktaları listede kalır.",
+      "enabledOff": "Tur kontrol noktaları kapalı. Gelecek turlar yakalanmayacak.",
+      "enabledOn": "Tur kontrol noktaları açık. Yakalama bir sonraki turda başlayacak.",
+      "forkButton": "Oturumu çatalla",
+      "forkConfirm": "Oturumu çatalla",
+      "forkedStatus": "Oturum bu turdan çatallandı. Diskteki dosyalar değişmedi.",
+      "forkMessage": "Bu, konuşmayı bu turun başından çatallar. Diskteki dosyalar değişmez. Gerekirse kontrol noktası dosyalarını ayrı olarak geri yükleyin.",
+      "forkNotStarted": "Oturum çatallanmadı.",
+      "forkTitle": "Oturum bu turdan çatallansın mı?",
+      "heading": "Tur kontrol noktaları",
+      "hideComparison": "Karşılaştırmayı gizle",
+      "loading": "Tur kontrol noktaları yükleniyor…",
+      "modified": "Değiştirildi",
+      "moreLines": "Karşılaştırmanın daha fazla satırı gösterilmiyor.",
+      "noChanges": "Metin bu turdan önce ve sonra aynı.",
+      "noScope": "Tur kontrol noktalarını kullanmak için bir çalışma alanı ve oturum açın.",
+      "notPresentAfter": "Bu dosya turdan sonra yok.",
+      "notPresentBefore": "Bu dosya turdan önce yoktu.",
+      "offEmpty": "Bu çalışma alanı için tur kontrol noktaları kapalı.",
+      "onEmpty": "Henüz kontrol noktası yok. Dosya düzenlemesi içeren tamamlanmış turlar burada görünecek.",
+      "partial": "Kısmi",
+      "partialWarning": "Yalnızca listelenen dosyalar geri yüklenebilir. Kabuk komutları ve desteklenmeyen düzenlemeler izlenmez.",
+      "refreshAriaLabel": "Tur kontrol noktalarını yenile",
+      "restoreBusy": "Bir tur çalışıyor, bu yüzden bu kontrol noktası geri yüklenmedi.",
+      "restoreConfirmLabel": "Dosyaları geri yükle",
+      "restoreConfirmMessage": "Diskteki dosyalar kontrol noktası durumuyla değiştirilecek. Bu oturumu çatallamaz.\n\n{{files}}",
+      "restoreConflictStatus": "Bir dosya kontrol noktasından sonra değiştiği için geri yüklenmedi.",
+      "restoredFileStatus": "{{path}} kontrol noktasından geri yüklendi.",
+      "restoreFailedStatus": "Kontrol noktası geri yüklenemedi.",
+      "restoreFile": "Geri yükle",
+      "restoreFileAriaLabel": "{{path}} dosyasını bu kontrol noktasından geri yükle",
+      "restoreFileTitle": "Bu dosya geri yüklensin mi?",
+      "restoreTurnAriaLabel": "Bu turdaki tüm dosyaları kontrol noktasından geri yükle",
+      "restoreTurnButton": "Tüm turu geri yükle",
+      "restoreTurnStatus": "Bu turun dosyaları geri yüklendi.",
+      "restoreTurnTitle": "Bu turun tamamı geri yüklensin mi?",
+      "restoreUnavailableStatus": "Bu kontrol noktası artık kullanılamıyor.",
+      "scopeChangedStatus": "Etkin çalışma alanı veya oturum değiştiği için hiçbir şey geri yüklenmedi. Kontrol noktalarını yenileyip tekrar deneyin.",
+      "toggleFailedStatus": "Tur kontrol noktaları güncellenemedi: {{detail}}",
+      "wholeTurnConflictNote": "Bir dosya kontrol noktasından sonra değiştiği için turun tamamını geri yükleme kullanılamaz. Etkilenmeyen dosyalar tek tek geri yüklenebilir.",
+      "workingNote": "Bir tur çalışıyor. Tur bittiğinde geri yükleme ve çatallama kullanılabilir olur."
+    },
     "gitStatusUnavailable": "Git durumu alınamadı",
     "heading": "İnceleme",
     "openDiffButton": "Fark incelemesini aç",
@@ -1358,7 +1523,15 @@
       "showCurrentProjectOnly": "Yalnız geçerli projenin oturumlarını göster",
       "showEveryProject": "Tüm projelerin oturumlarını göster"
     },
-    "searchPlaceholder": "Oturum veya proje ara...",
+    "search": {
+      "clear": "Aramayı temizle",
+      "matchCount_one": "{{count}} eşleşme",
+      "matchCount_other": "{{count}} eşleşme",
+      "roleAssistant": "Asistan",
+      "roleUser": "Siz",
+      "searching": "Mesajlarda aranıyor…"
+    },
+    "searchPlaceholder": "Oturum, proje veya mesaj ara...",
     "sessionActions": {
       "ariaLabel": "Oturum işlemleri",
       "title": "Oturum işlemleri (veya satıra sağ tıkla)"
@@ -1386,7 +1559,6 @@
   "settings": {
     "actions": {
       "reset": "Varsayılanlara sıfırla",
-      "save": "Ayarları kaydet",
       "saved": "Kaydedildi!"
     },
     "agentInstallation": {
@@ -1407,6 +1579,18 @@
       "rescanTitle": "Kurulu ajanları yeniden tara",
       "scanningStatus": "Yaygın kurulum konumları ve PATH taranıyor…",
       "selectDialogTitle": "Ajan çalıştırılabilir dosyasını veya dizinini seç"
+    },
+    "agentRoles": {
+      "advisorDescription": "Advisor açıkken ana ajanın işini inceler.",
+      "change": "Değiştir…",
+      "intro": "Her yeni {{agent}} oturumunun her rol için kullandığı modeller. Subagents panelindeki proje seçimi bundan önce gelir.",
+      "modelThinking": "Model varsayılanı",
+      "ompDefaultModel": "{{agent}} varsayılanı: {{model}}",
+      "ompDefaultUnset": "{{agent}} varsayılanı (ayarlanmadı)",
+      "saveFailed": "Model kaydedilemedi. Tekrar deneyin.",
+      "slowDescription": "Titiz işler: derin incelemeler, planlama ve zor problemler.",
+      "smolDescription": "Hızlı ve ucuz işler: başlıklar, özetler ve kısa aramalar.",
+      "useOmpDefault": "{{agent}} varsayılanını kullan"
     },
     "autoScroll": {
       "description": "Yeni mesajlara otomatik kaydır",
@@ -1571,13 +1755,12 @@
       "actionWithShortcut": "{{action}} ({{shortcut}})",
       "commandPalette": "Komut paleti",
       "commitPush": "İncele / Commit et ve push et",
-      "description": "Bir kısayola tıklayın ve Cmd veya Ctrl içeren yeni bir kombinasyona basın. Değişiklikler hemen uygulanır; Kaydet, yeniden başlatmadan sonra da korunmalarını sağlar. Oturum gezinmesi geçerli projedeki açık oturumlar arasında döner. Diğer yerel menü ve düzenleyici kısayolları değişmez. Escape kaydı iptal eder. Her uygulamadan sesli dikte kısayolu başka uygulamalar öndeyken de çalışır ve Kaydet ile uygulanır.",
+      "description": "Bir kısayola tıklayın ve Cmd veya Ctrl içeren yeni bir kombinasyona basın. Değişiklikler hemen uygulanır ve kaydedilir. Oturum gezinmesi geçerli projedeki açık oturumlar arasında döner. Diğer yerel menü ve düzenleyici kısayolları değişmez. Escape kaydı iptal eder. Her uygulamadan sesli dikte kısayolu başka uygulamalar öndeyken de çalışır.",
       "disable": "Devre dışı bırak",
       "disableAction": "Kısayolu devre dışı bırak: {{action}}",
       "disabled": "Devre dışı",
       "duplicate": "{{action}} ve {{other}} aynı kısayolu kullanıyor. Başka bir kombinasyon seçin.",
       "globalDictation": "Her uygulamadan sesli dikte: başlatmak veya durdurmak için bas",
-      "globalUnsaved": "Bu değişikliği uygulamak için kaydedin. Aşağıdaki sistem kaydı hâlâ kayıtlı ayarı kullanıyor.",
       "heading": "Klavye kısayolları",
       "inUse": "{{shortcut}} zaten kullanımda: {{action}}. Başka bir kombinasyon seçin.",
       "invalid": "Cmd veya Ctrl ile birlikte bir harf, rakam, noktalama tuşu, Boşluk ya da F1–F12 kullanın.",
@@ -1768,8 +1951,6 @@
       "ariaLabel": "Proje klasörü aç",
       "titleWithShortcut": "Proje klasörü aç (Ctrl/Cmd+O)"
     },
-    "promptsWaitingInOtherWorkspaces_one": "Diğer çalışma alanlarında bekleyen {{count}} Pi istemi",
-    "promptsWaitingInOtherWorkspaces_other": "Diğer çalışma alanlarında bekleyen {{count}} Pi istemi",
     "recentSessions": {
       "emptyInProject": "Bu projede henüz oturum yok.",
       "emptyNoProject": "Oturumları görmek için bir proje açın.",
@@ -1834,6 +2015,43 @@
     "refreshAriaLabel": "Skill'leri yenile",
     "runButton": "Çalıştır",
     "selectPrompt": "SKILL.md dosyasını görmek için bir skill seçin"
+  },
+  "splitPane": {
+    "add": "Bölünmüş görünüm: yanına bir sohbet aç",
+    "close": "Bölmeyi kapat",
+    "full": "Tüm bölmeler kullanımda",
+    "label": "Bölme: {{title}}",
+    "move": "Görünümü sürükleyin veya buraya odaklanıp sol ve sağ ok tuşlarını kullanın",
+    "openBeside": "Yanında aç",
+    "showInMain": "Ana görünümde göster",
+    "shownBeside": "Yanında açık. Bölmesine gitmek için tıklayın"
+  },
+  "ssh": {
+    "auth": "SSH kimlik doğrulaması başarısız. Hesabı kontrol edin ve anahtarı SSH aracısına yükleyin.",
+    "busy": "Bu hesap için bir pencere zaten açık. Diğer klasörü o pencerede açın.",
+    "connect": "SSH ile bağlan",
+    "disconnected": "SSH bağlantısı kesildi. Çalışmanızı kurtarmak için yeniden bağlanın. Hiçbir şey otomatik olarak gönderilmez.",
+    "failed": "Uzak oturum başlatılamadı. Yardımcı programı ve uzak kabuğu kontrol edin.",
+    "folder": "Sunucudaki mutlak yol",
+    "folderOptional": "İsteğe bağlı: ayrıca açılacak bir klasör",
+    "hint": "SSH yapılandırmasından güvenilir bir sunucu seçin veya adres girin. ssh ve ardından takma adı yapıştırabilirsiniz.",
+    "host": "SSH takma adı veya kullanıcı@sunucu",
+    "installConnect": "Kur ve bağlan",
+    "installDetail": "npm, yardımcı programı ve node-pty paketini ~/.local/share/pi-desktop-ssh altına kurar. Bağlantı noktası açılmaz.",
+    "installPrompt": "Pi Desktop yardımcısı {{host}} üzerine kurulsun veya güncellensin mi?",
+    "invalidFolder": "Uzak klasör yok veya erişilemiyor.",
+    "lastProjects": "Son oturumdaki projeleri yeniden aç",
+    "network": "Sunucuya ulaşılamıyor. Takma adı, ağı ve OpenSSH kurulumunu kontrol edin.",
+    "openServer": "{{host}} sunucusuna bağlan ve son projelerini yeniden aç",
+    "pin": "{{host}} sunucusunu ana ekranda ve kenar çubuğunda göster",
+    "reconnect": "Yeniden bağlan",
+    "runtime": "Sunucuda Linux, Node.js 22+ ve flock gerekir. Kurulum için npm ve tar da gerekir.",
+    "setup": "Kurulum başarısız. Derleyiciyi, npm erişimini ve yardımcı program dizinini kontrol edin.",
+    "test": "Bağlantıyı sına",
+    "trust": "SSH sunucu anahtarı bilinmiyor veya değişmiş. Önce terminalde parmak izini doğrulayın.",
+    "unpin": "{{host}} sunucusunu ana ekranda ve kenar çubuğunda gösterme",
+    "updateConnect": "Güncelle ve bağlan",
+    "updateDetail": "Bu sunucudaki yardımcı başka bir Pi Desktop sürümüne ait, bu yüzden bazı işlemler başarısız olur. Güncelleme, npm ile ~/.local/share/pi-desktop-ssh altındaki kopyayı değiştirir. Önce bu sunucunun uzak penceresini kapatın."
   },
   "stats": {
     "heatmap": {
@@ -2051,6 +2269,9 @@
       "notGitRepository": "Bu proje bir Git deposu değil. Başka bir konuşma için Yeni oturum'u kullanın ya da yalıtılmış sekme için bir Git projesi açın.",
       "openFolderError": "Klasör açma hatası: {{detail}}",
       "pinError": "Sabitleme hatası: {{detail}}",
+      "reloaded": "{{agent}} yeniden yüklendi.",
+      "reloadWhileStarting": "{{agent}} başlatılırken yeniden yüklenemez. Hazır olduğunda yeniden deneyin.",
+      "reloadWhileStreaming": "{{agent}} yanıt verirken yeniden yüklenemez. Önce turu durdurun.",
       "removedPackage": "{{spec}} kaldırıldı",
       "removePackageFailed": "Kaldırma başarısız",
       "removeWorkspaceError": "Çalışma alanı kaldırma hatası: {{detail}}",
@@ -2096,6 +2317,9 @@
     "maximizeLabel": "Terminali büyüt",
     "restartHint": "Yeni bir kabuk başlatmak için herhangi bir tuşa basın",
     "restoreLabel": "Terminali geri yükle",
+    "sendOutputToChat": "",
+    "sendSelectionToChat": "",
+    "sendToChatTitle": "",
     "tabs": {
       "editor": "Düzenleyici",
       "shell": "Terminal"
@@ -2161,7 +2385,9 @@
   },
   "thinking": {
     "effort": "Düşünme seviyesi",
-    "effortWithLevel": "Düşünme seviyesi: {{level}}"
+    "effortWithFastMode": "Düşünme seviyesi: {{level}}; hızlı mod açık",
+    "effortWithLevel": "Düşünme seviyesi: {{level}}",
+    "fastMode": "Hızlı mod"
   },
   "time": {
     "justNow": "az önce"
@@ -2407,6 +2633,13 @@
       "stepResultLabel": "Adım sonucu",
       "subtitle": "{{phase}} · {{source}}"
     }
+  },
+  "workspaceLayout": {
+    "exitFocusMode": "Odak modundan çık",
+    "focusMode": "Odak modu",
+    "layout": "Düzen",
+    "projectTabs": "Proje sekmeleri",
+    "sessionTabs": "Oturum sekmeleri"
   },
   "workspaceTabs": {
     "closeSessionTab": "Oturum sekmesini kapat",

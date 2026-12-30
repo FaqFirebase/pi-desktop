@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
 import ReactMarkdown, { type Components } from 'react-markdown'
@@ -11,6 +11,8 @@ import {
   buildOpenPathMenuItems,
 } from './context-menu'
 import { CopyButton } from './copy-button'
+import { copyText } from '../utils/copy-text'
+import { isFileMenuCandidate } from '../utils/file-reference'
 import { LineNumberedCode } from './line-numbered-code'
 import { splitReadTruncationNote } from '../message-grouping'
 import {
@@ -24,14 +26,33 @@ import { ErrorBoundary } from './error-boundary'
 import { useAppStore } from '../store'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
 import { MathSpan, markdownRehypePlugins, markdownRemarkPlugins, normalizeMathDelimiters } from '../utils/markdown-math'
+import { detectNodeDirection, detectTextDirection, type DirectionNode, type TextDirection } from '../utils/text-direction'
 import { Code2, Eye } from 'lucide-react'
 import { ReadOnlyChatContext } from './read-only-chat-context'
 
+// Keep the normal copy click for binary artifacts; only the context menu can open them.
+const MENU_ONLY_ARTIFACT = /\.(?:zip|7z|rar|tar|gz|bz2|xz|mp4|mov|mkv|avi|webm|mp3|wav|flac|exe|msi|dmg|appimage)$/i
+
 interface MarkdownRendererProps {
   content: string
+  /** Direction for blocks too short to decide their own; defaults to the content's own direction. */
+  fallbackDirection?: TextDirection
 }
 
-export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.Element {
+// Read in each block, so the components keep their identity when it changes.
+const FallbackDirectionContext = createContext<TextDirection>('auto')
+
+type DirectionalBlockTag = 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'ul' | 'ol' | 'blockquote' | 'td' | 'th' | 'table'
+
+function DirectionalBlock({ as: Tag, node, ...props }: React.HTMLAttributes<HTMLElement> & {
+  as: DirectionalBlockTag
+  node?: DirectionNode
+}): React.JSX.Element {
+  const fallback = useContext(FallbackDirectionContext)
+  return <Tag dir={detectNodeDirection(node, fallback)} {...props} />
+}
+
+export function MarkdownRenderer({ content, fallbackDirection }: MarkdownRendererProps): React.JSX.Element {
   const { show, ContextMenuComponent } = useContextMenu()
   const view = useContext(ReadOnlyChatContext)
   const singleDollarMath = useAppStore(
@@ -40,6 +61,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
       : state.settingsDraft.singleDollarMath ?? state.settings?.singleDollarMath ?? DEFAULT_SETTINGS.singleDollarMath
   )
   const markdown = useMemo(() => normalizeMathDelimiters(content, singleDollarMath), [content, singleDollarMath])
+  const blockFallback = useMemo(() => fallbackDirection ?? detectTextDirection(markdown), [fallbackDirection, markdown])
 
   // Component identity must survive token updates or React remounts code
   // blocks, images and their local controls on every chunk.
@@ -83,6 +105,7 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
 
       return (
         <pre
+          dir="ltr"
           className="relative"
           onContextMenu={(e) => {
             if (codeText && !view) {
@@ -95,6 +118,24 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
         </pre>
       )
     },
+
+    // Prose blocks — detect direction per block by counting RTL vs Latin
+    // characters outside `<code>`/`<pre>`. Unlike HTML `dir="auto"` (first
+    // strong character only), this keeps Persian prose and lists RTL even when
+    // they begin with a short Latin label like "Python: ۱۶ تست سبز", while
+    // leaving English/LTR blocks untouched. `li` inherits from its parent list.
+    p: (props) => <DirectionalBlock as="p" {...props} />,
+    h1: (props) => <DirectionalBlock as="h1" {...props} />,
+    h2: (props) => <DirectionalBlock as="h2" {...props} />,
+    h3: (props) => <DirectionalBlock as="h3" {...props} />,
+    h4: (props) => <DirectionalBlock as="h4" {...props} />,
+    h5: (props) => <DirectionalBlock as="h5" {...props} />,
+    h6: (props) => <DirectionalBlock as="h6" {...props} />,
+    ul: (props) => <DirectionalBlock as="ul" {...props} />,
+    ol: (props) => <DirectionalBlock as="ol" {...props} />,
+    blockquote: (props) => <DirectionalBlock as="blockquote" {...props} />,
+    td: (props) => <DirectionalBlock as="td" {...props} />,
+    th: (props) => <DirectionalBlock as="th" {...props} />,
 
     // Inline code — right-click to copy
     code: (props) => {
@@ -128,12 +169,17 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
       // Inline code that reads like a filename in the project opens in the
       // editor; everything else (keywords, function names, literals, files
       // outside the project) copies on click.
-      if (fileScope === 'workspace') {
+      if (fileScope === 'workspace' && !MENU_ONLY_ARTIFACT.test(inlineText.trim())) {
         return (
           <code
+            dir="ltr"
             className="chat-file-link"
             onClick={() => {
-              void openFileFromChat(inlineText)
+              void openFileFromChat(inlineText).then((outcome) => {
+                // Nothing in the project matched this text, so it was never a
+                // file: copy it, the way a click on any other inline code does.
+                if (outcome === 'unresolved') void copyText(inlineText)
+              })
             }}
             onContextMenu={(e) => {
               show(e, [
@@ -155,11 +201,25 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
 
       return (
         <code
+          dir="ltr"
           onClick={() => {
-            if (inlineText) navigator.clipboard.writeText(inlineText)
+            if (inlineText) void copyText(inlineText)
           }}
           onContextMenu={(e) => {
             if (!inlineText || view) return
+            if (fileScope === 'workspace' || (!fileScope && isFileMenuCandidate(inlineText))) {
+              const workspace = useAppStore.getState().activeWorkspace
+              const extra = resolveChatFileTarget(inlineText).then((target) => {
+                if (!target || workspace?.id !== useAppStore.getState().activeWorkspace?.id) return []
+                return [
+                  menuDivider('open-path-divider'),
+                  ...buildOpenPathMenuItems(async () => target.path),
+                  ...buildCopyPathMenuItems(async () => target.path, () => resolveChatFileRelativePath(inlineText)),
+                ]
+              })
+              show(e, buildCodeBlockContextMenu(inlineText), extra)
+              return
+            }
             show(e, fileScope === 'outside'
               ? [
                   ...buildCopyPathMenuItems(() => resolveChatFileAbsolutePath(inlineText)),
@@ -178,9 +238,9 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
     span: MathSpan,
 
     // Tables
-    table: ({ children, ...props }) => (
+    table: ({ node, children, ...props }) => (
       <div className="overflow-x-auto">
-        <table {...props}>{children}</table>
+        <DirectionalBlock as="table" node={node} {...props}>{children}</DirectionalBlock>
       </div>
     ),
   }), [show, view])
@@ -189,13 +249,15 @@ export function MarkdownRenderer({ content }: MarkdownRendererProps): React.JSX.
     <ErrorBoundary
       fallback={<pre className="whitespace-pre-wrap break-words text-secondary">{content}</pre>}
     >
-      <ReactMarkdown
-        remarkPlugins={markdownRemarkPlugins(singleDollarMath)}
-        rehypePlugins={markdownRehypePlugins}
-        components={components}
-      >
-        {markdown}
-      </ReactMarkdown>
+      <FallbackDirectionContext.Provider value={blockFallback}>
+        <ReactMarkdown
+          remarkPlugins={markdownRemarkPlugins(singleDollarMath)}
+          rehypePlugins={markdownRehypePlugins}
+          components={components}
+        >
+          {markdown}
+        </ReactMarkdown>
+      </FallbackDirectionContext.Provider>
       {ContextMenuComponent}
     </ErrorBoundary>
   )

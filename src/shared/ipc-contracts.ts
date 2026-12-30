@@ -9,6 +9,7 @@ import type { LinkedTaskMode, RepoRole } from '../../resources/repo-set-map'
 import type { TokenUsage } from './token-usage'
 import type { TerminalSlot } from './terminal-slot'
 import type { ExtensionStatuses } from './extension-status'
+import type { RoleSelectors } from './agent-roles'
 
 // ─── IPC Channel Names ──────────────────────────────────────────────────────
 
@@ -44,6 +45,7 @@ export const IPC_CHANNELS = {
   SESSION_CLONE: 'session:clone',
   SESSION_LIST: 'session:list',
   SESSION_LIST_ALL: 'session:list-all',
+  SESSION_SEARCH: 'session:search',
   SESSION_RESUME_TARGET: 'session:resume-target',
   SESSION_GET_STATE: 'session:get-state',
   SESSION_GET_MESSAGES: 'session:get-messages',
@@ -68,6 +70,7 @@ export const IPC_CHANNELS = {
   MODEL_SET: 'model:set',
   MODEL_CYCLE: 'model:cycle',
   MODEL_LIST_AVAILABLE: 'model:list-available',
+  FAST_MODE_SET: 'fast-mode:set',
   THINKING_SET_LEVEL: 'thinking:set-level',
   THINKING_CYCLE_LEVEL: 'thinking:cycle-level',
 
@@ -119,6 +122,10 @@ export const IPC_CHANNELS = {
   // Subagent panel
   SUBAGENT_LIST: 'subagent:list',
   SUBAGENT_GET_TRANSCRIPT: 'subagent:get-transcript',
+  AGENT_MONITOR_READ: 'subagent:monitor',
+  AGENT_MONITOR_CHANGE: 'subagent:change-role',
+  AGENT_ROLE_DEFAULTS: 'subagent:role-defaults',
+  AGENT_ROLE_MODELS: 'subagent:role-models',
 
   // Diagnostics
   DIAGNOSTICS_GET: 'diagnostics:get',
@@ -186,10 +193,18 @@ export const IPC_CHANNELS = {
   FILE_SEARCH_CONTENT: 'file:search-content',
   FILE_READ: 'file:read',
   FILE_READ_ATTACHMENT: 'file:read-attachment',
+  FILE_STAGE_DROPPED_ATTACHMENT: 'file:stage-dropped-attachment',
+  FILE_SETTLE_ATTACHMENT: 'file:settle-attachment',
+  FILE_ATTACHMENT_STORAGE: 'file:attachment-storage',
+  FILE_CLEAN_ATTACHMENT_STORAGE: 'file:clean-attachment-storage',
   FILE_WRITE: 'file:write',
   FILE_DIFF: 'file:diff',
   FILE_STAGED_DIFF: 'file:staged-diff',
   FILE_DISCARD_DIFF: 'file:discard-diff',
+  CHECKPOINT_LIST: 'checkpoint:list',
+  CHECKPOINT_ENABLE: 'checkpoint:enable',
+  CHECKPOINT_PREVIEW: 'checkpoint:preview',
+  CHECKPOINT_RESTORE: 'checkpoint:restore',
   FILE_WATCH_DEMAND: 'file:watch-demand',
   GIT_STATUS: 'git:status',
   GIT_BRANCH: 'git:branch',
@@ -544,9 +559,13 @@ export interface StreamingTextSnapshot {
   thinking: string
 }
 
+/**
+ * One streamed piece of the assistant message. Main drops the copies of the
+ * whole message Pi sends with it (`message`, `assistantMessageEvent.partial`);
+ * views build the message from the deltas.
+ */
 export interface PiMessageUpdateEvent {
   type: 'message_update'
-  message: Record<string, unknown>
   assistantMessageEvent: {
     type: string
     contentIndex?: number
@@ -557,9 +576,9 @@ export interface PiMessageUpdateEvent {
      * middle of a message can tell a gap from the next delta.
      */
     offset?: number
-    partial?: Record<string, unknown>
     content?: string
     thinking?: string
+    /** A toolcall event's call: id and name while it streams, the whole call at `toolcall_end`. */
     toolCall?: Record<string, unknown>
     reason?: string
   }
@@ -1016,6 +1035,12 @@ export interface ModelInfo {
    * unsupported one. xhigh and max are supported only when named.
    */
   thinkingLevelMap?: Partial<Record<string, string | null>>
+  /** OMP's model family; with the fields below it decides whether Fast mode applies. */
+  identity?: { class?: string }
+  /** OMP: a Devin model's priority lane, present when it has one. */
+  priorityLane?: unknown
+  /** OMP: the service tiers an OpenAI Codex model offers. */
+  serviceTiers?: string[]
 }
 
 // ─── Session Types ──────────────────────────────────────────────────────────
@@ -1023,6 +1048,9 @@ export interface ModelInfo {
 export interface SessionState {
   model: ModelInfo | null
   thinkingLevel: string
+  /** OMP's per-session fast mode; absent under Pi. */
+  fastModeEnabled?: boolean
+  fastModeActive?: boolean
   isStreaming: boolean
   isCompacting: boolean
   steeringMode: string
@@ -1162,6 +1190,25 @@ export interface SessionListItem {
   projectName: string
 }
 
+export interface SessionSearchOptions {
+  query: string
+  projectPath?: string
+  includeArchived?: boolean
+  limit?: number
+}
+
+export interface SessionSearchMatch {
+  session: SessionListItem
+  role: 'user' | 'assistant'
+  snippet: string
+  /** UTF-16 code unit offset of the first match inside `snippet`. */
+  matchStart: number
+  /** UTF-16 code unit length of the match inside `snippet`. */
+  matchLength: number
+  /** Total case-insensitive occurrences found across conversation messages in this session. */
+  matchCount: number
+}
+
 // Used by the heatmap grid helper (buildWeeks / intensityLevel).
 export interface ActivityDay {
   date: string // local calendar day, YYYY-MM-DD
@@ -1233,13 +1280,27 @@ export interface PromptImage {
   data: string
 }
 
+export interface StagedAttachmentResult {
+  name: string
+  path: string
+  stageId: string
+}
+
+export interface AttachmentStorage {
+  totalBytes: number
+  discardableBytes: number
+  discardableCount: number
+}
+
 /**
  * Result of reading a user-selected attachment. Images are returned as a
- * Pi-ready `PromptImage`; everything else is read as UTF-8 text to inline.
+ * Pi-ready `PromptImage`; UTF-8 text files are inlined; binary or oversized
+ * non-image files with a disk path are attached by path for the agent's tools.
  */
 export type AttachmentReadResult =
   | { kind: 'image'; name: string; image: PromptImage }
   | { kind: 'text'; name: string; content: string }
+  | { kind: 'file'; name: string; path?: string; stageId?: string }
 
 /** Options for the native open dialog. Defaults to picking a directory. */
 export interface OpenDialogOptions {
@@ -1505,6 +1566,8 @@ export interface AppSettings {
   /** Explicit engine identity; auto preserves legacy Pi/OMP detection. */
   piEngine: AgentEngine
   defaultArgs: string[]
+  /** Smol/Slow/Advisor selectors (`provider/id[:thinking]`) for every OMP session; a project's own choice wins. */
+  ompModelRoles: RoleSelectors
   theme: string // 'system' or a theme id (built-in or user theme)
   // Themes 'system' switches between when the OS prefers light or dark. Each
   // must be a theme of the matching kind; otherwise the built-in default for
@@ -1547,6 +1610,11 @@ export interface AppSettings {
   skillGroups: import('./skill-groups').SkillGroup[]
   /** Last Browser pane page per workspace path. Not exposed in the Settings UI. */
   browserPaneUrls: Record<string, string>
+  /**
+   * SSH servers shown on Home and in the sidebar, in order; pinned from the
+   * connect dialog. Empty: the servers connected before are shown.
+   */
+  sshHosts: string[]
   /** Sidebar width in pixels; clamped by `clampSidebarWidth` on read. */
   sidebarWidth: number
   // Show the Home/launcher screen on launch (Pi starts lazily on first action)

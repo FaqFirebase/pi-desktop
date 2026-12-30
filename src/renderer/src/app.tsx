@@ -18,6 +18,8 @@ import { CommandPalette } from './components/command-palette'
 import { ExtensionUiDialog, AppConfirmDialog } from './components/extension-ui-dialog'
 import { ChatToolRail } from './components/chat-tool-rail'
 import { WorkspaceTabs } from './components/workspace-tabs'
+import { MainColumnHeader, MIN_COLUMN_WIDTH, SplitPanes } from './components/split-panes'
+import { splitDropTargets } from './components/split-drag'
 import { RepoBar } from './components/repo-bar'
 import { GitMissingBanner } from './components/git-missing-banner'
 import { LinkedTaskDialog } from './components/linked-task-dialog'
@@ -41,7 +43,10 @@ export function App(): React.JSX.Element {
   const { isDraggingFolder } = useFolderDrop()
 
   const currentView = useAppStore((state) => state.currentView)
+  const splitOpen = useAppStore((state) => state.splitPanes.length > 0)
+  const mainSplitWeight = useAppStore((state) => state.mainSplitWeight)
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+  const focusMode = useAppStore((state) => state.focusMode)
   const toggleSidebar = useAppStore((state) => state.toggleSidebar)
   const updateInfo = useAppStore((state) => state.updateInfo)
   const updateDismissed = useAppStore((state) => state.updateDismissed)
@@ -62,19 +67,7 @@ export function App(): React.JSX.Element {
   // Override default right-click globally
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {
-      // Allow native context menu in input fields when no text is selected
-      const target = e.target as HTMLElement
-      const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
-
-      if (isInput && !window.getSelection()?.toString()) {
-        return // Let native context menu handle it
-      }
-
-      e.preventDefault()
-
-      // Build context-specific items
-      const items = buildDefaultContextMenu()
-      show(e as unknown as React.MouseEvent, items)
+      show(e as unknown as React.MouseEvent, buildDefaultContextMenu(e.target as HTMLElement))
     }
 
     document.addEventListener('contextmenu', handleContextMenu)
@@ -101,6 +94,7 @@ export function App(): React.JSX.Element {
   // empty-chat center prompt is the "minimal" launch surface when not opening Home.
   const isHome = currentView === 'home'
   const showChrome = !isHome
+  const showNavigation = showChrome && !focusMode
   const showUpdateBanner = !!updateInfo?.updateAvailable && !updateDismissed
   const globalWorkflowOpen =
     showChrome && workflowPanelOpen && !workflowPanelFilter && workflowPanelWorkspaceId === null
@@ -164,20 +158,26 @@ export function App(): React.JSX.Element {
         </button>
       )}
       <div className="flex flex-1 overflow-hidden">
-        {sidebarOpen && showChrome && <Sidebar />}
+        {sidebarOpen && showNavigation && <Sidebar />}
 
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           {showChrome && <WorkspaceTabs />}
           {showChrome && <RepoBar />}
           {showChrome && <GitMissingBanner placement="workspace" />}
-          <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-            <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
+            <main
+              data-split-column="main"
+              {...(currentView === 'chat' && !globalWorkflowOpen && splitDropTargets.main)}
+              className="relative flex min-w-0 flex-1 flex-col overflow-hidden"
+              style={splitOpen && currentView === 'chat' && !globalWorkflowOpen ? { flex: `${mainSplitWeight} 1 0%`, minWidth: MIN_COLUMN_WIDTH } : undefined}
+            >
               <div className={globalWorkflowOpen ? 'hidden' : 'contents'}>
                 {currentView === 'home' && <HomeScreen />}
                 {currentView === 'mission-control' && <MissionControl />}
                 {/* Kept mounted (just hidden) so chat drafts and scroll state survive
                     navigating to another view or opening global workflows. */}
                 <div className={currentView === 'chat' ? 'flex min-w-0 flex-1 flex-col overflow-hidden' : 'hidden'}>
+                  <MainColumnHeader />
                   <ChatPanel />
                 </div>
                 {currentView === 'settings' && <SettingsPanel />}
@@ -191,7 +191,9 @@ export function App(): React.JSX.Element {
               </div>
               {globalWorkflowOpen && <WorkflowNavigator embedded />}
             </main>
-            {currentView === 'chat' && !globalWorkflowOpen && <ChatToolRail />}
+            <SplitPanes hidden={currentView !== 'chat' || globalWorkflowOpen} />
+            {/* The rail stays at the window's right edge, after any split panes. */}
+            {showNavigation && currentView === 'chat' && !globalWorkflowOpen && <ChatToolRail />}
           </div>
         </div>
       </div>

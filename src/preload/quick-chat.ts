@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { QUICK_CHAT_CHANNELS, type QuickChatApi, type QuickChatUpdate } from '../shared/quick-chat'
 
 const api: QuickChatApi = {
@@ -6,7 +6,7 @@ const api: QuickChatApi = {
   selectTarget: (target) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.select, target),
   createSession: (workspaceId) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.createSession, workspaceId),
   newDraft: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.newDraft),
-  pickWorkspace: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.pickWorkspace),
+  pickWorkspace: (path) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.pickWorkspace, path),
   stop: (version) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.stop, version),
   getSnapshot: (version) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.snapshot, version),
   submitText: (input) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.submit, input),
@@ -19,8 +19,14 @@ const api: QuickChatApi = {
   openSettings: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.openSettings),
   setRuntimeModel: (input) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.setRuntimeModel, input),
   setRuntimeThinking: (input) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.setRuntimeThinking, input),
+  setRuntimeFastMode: (input) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.setRuntimeFastMode, input),
   hide: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.hide),
   pickAttachment: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.pickAttachment),
+  stageDroppedAttachment: (input) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.stageDroppedAttachment, input),
+  settleAttachment: (id, action) => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.settleAttachment, { id, action }),
+  attachmentStorage: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.attachmentStorage),
+  cleanAttachmentStorage: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.cleanAttachmentStorage),
+  getPathForFile: (file) => webUtils.getPathForFile(file),
   openInMain: () => ipcRenderer.invoke(QUICK_CHAT_CHANNELS.openInMain),
   onUpdate: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, update: QuickChatUpdate): void => callback(update)

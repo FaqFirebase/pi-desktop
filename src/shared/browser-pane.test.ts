@@ -4,7 +4,6 @@ import {
   BROWSER_PANE_KEY_BINDINGS,
   browserPaneKeyAction,
   isBrowserPaneUrl,
-  nextZoomLevel,
   normalizeAddressInput,
   normalizeBrowserPaneUrls,
 } from './browser-pane'
@@ -48,9 +47,8 @@ test('pane keys map to actions on both platforms', () => {
   assert.equal(browserPaneKeyAction(key('KeyR', { metaKey: true }), 'darwin'), 'reload')
   assert.equal(browserPaneKeyAction(key('KeyL', { ctrlKey: true }), 'win32'), 'focusAddress')
   assert.equal(browserPaneKeyAction(key('Equal', { ctrlKey: true }), 'linux'), 'zoomIn')
-  assert.equal(browserPaneKeyAction(key('Equal', { ctrlKey: true, shiftKey: true }), 'linux'), 'zoomIn')
+  assert.equal(browserPaneKeyAction(key('NumpadAdd', { key: '+', ctrlKey: true }), 'win32'), 'zoomIn')
   assert.equal(browserPaneKeyAction(key('Minus', { ctrlKey: true }), 'linux'), 'zoomOut')
-  assert.equal(browserPaneKeyAction(key('Digit0', { ctrlKey: true }), 'linux'), 'zoomReset')
   assert.equal(browserPaneKeyAction(key('KeyR'), 'linux'), null)
   assert.equal(browserPaneKeyAction(key('KeyR', { ctrlKey: true, isComposing: true }), 'linux'), null)
 })
@@ -59,14 +57,6 @@ test('no pane key equals a default app shortcut', () => {
   for (const { binding } of BROWSER_PANE_KEY_BINDINGS) {
     for (const app of Object.values(DEFAULT_KEYBOARD_SHORTCUTS)) assert.notEqual(app, binding)
   }
-})
-
-test('nextZoomLevel steps and stays in bounds', () => {
-  assert.equal(nextZoomLevel(0, 'zoomIn'), 0.5)
-  assert.equal(nextZoomLevel(0, 'zoomOut'), -0.5)
-  assert.equal(nextZoomLevel(4, 'zoomIn'), 4)
-  assert.equal(nextZoomLevel(-4, 'zoomOut'), -4)
-  assert.equal(nextZoomLevel(2.5, 'zoomReset'), 0)
 })
 
 test('normalizeBrowserPaneUrls keeps only string keys with http/https values', () => {

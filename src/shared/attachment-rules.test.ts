@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MAX_ATTACHMENT_BYTES, assertAttachmentSize, decodeTextAttachment, imageMimeTypeForFileName } from './attachment-rules'
+import { MAX_ATTACHMENT_BYTES, assertAttachmentSize, decodeTextAttachment, imageMimeTypeForFileName, tryDecodeTextAttachment } from './attachment-rules'
 
 test('imageMimeTypeForFileName maps supported image extensions case-insensitively', () => {
   assert.equal(imageMimeTypeForFileName('shot.png'), 'image/png')
@@ -41,6 +41,9 @@ test('decodeTextAttachment rejects invalid UTF-8, NUL bytes, and PDF content', (
   const ZIP_LOCAL_HEADER_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00])
   const encoder = new TextEncoder()
   for (const bytes of [INVALID_UTF8_BYTES, ZIP_LOCAL_HEADER_BYTES, encoder.encode('%PDF-1.7\n')]) {
+    assert.equal(tryDecodeTextAttachment(bytes), null)
     assert.throws(() => decodeTextAttachment(bytes), /not a text file/i)
   }
+  assert.equal(tryDecodeTextAttachment(encoder.encode('¡Hola! 日本語')), '¡Hola! 日本語')
+  assert.equal(tryDecodeTextAttachment(new Uint8Array()), '')
 })

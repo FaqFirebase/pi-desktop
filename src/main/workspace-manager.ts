@@ -16,6 +16,8 @@ import {
   type FileChangeEvent,
   type PiExtensionUiRequest,
   type PiPromptResultEvent,
+  type PiSessionInfoChangedEvent,
+  type PiSessionInfoUpdateEvent,
   type AgentEngineKind,
   type PiResponseEvent,
   type LinkedRepoStatus,
@@ -33,11 +35,16 @@ import {
   type SessionRuntimeCloseResult,
 } from '../shared/ipc-contracts'
 import { getGuiDataPath } from './app-data-paths'
+import { checkpointRootAllowed, workspaceCheckpoints } from './turn-checkpoints'
+import { CHECKPOINT_DIR_ENV, CHECKPOINT_ROOT_ENV, CHECKPOINT_RUNTIME_ENV } from '../../resources/checkpoint-store'
+import { removeRoleFiles, roleArgs } from './agent-roles'
 import { engineForBoundSession, isWithinSessionRoots } from './pi-paths'
-import { pathsEqual, pathGroupKey } from './session-paths'
+import { JSONL_EXTENSION, pathsEqual, pathGroupKey } from './session-paths'
 import { isPathWithin, resolveRealPath } from '../../resources/path-within'
 import { appLog } from './app-log'
-import { inspectSessionContent } from './session-metadata'
+import { inspectSessionContent, readSessionMetadata } from './session-metadata'
+import { moveToTrash, type TrashItem } from './session-trash'
+import { streamJsonlRecords } from './session-jsonl'
 import { claimSession, releaseSession } from './session-claims'
 import {
   createGitWorktree,
@@ -96,6 +103,7 @@ export const MAX_LIVE_SESSION_RUNTIMES = 6
 const REPO_MAPS_DIR = 'repo-maps'
 /** The agent extension that tells Pi and OMP which repositories a linked task spans. */
 const REPO_SET_EXTENSION_FILE = 'pi-desktop-repo-set.ts'
+const CHECKPOINT_EXTENSION_FILE = 'pi-desktop-checkpoints.ts'
 
 interface WorkspaceState {
   workspaces: Workspace[]
@@ -185,6 +193,70 @@ export function isDisposableSessionFile(
   )
 }
 
+/**
+ * True when `clonePath` is a continuation copy OMP wrote after finding
+ * `requestedPath` locked by another live OMP process (`reason: "open-elsewhere"`).
+ * Requires the requested file's own header id to be readable and match: when
+ * the original is damaged or missing (`reason: "replaced"`), the clone may be
+ * the only intact transcript and must not be discarded.
+ */
+async function isOmpContinuationClone(clonePath: string, requestedPath: string): Promise<boolean> {
+  const cloneMeta = await readSessionMetadata(clonePath).catch(() => null)
+  const continuationOf = cloneMeta?.header?.continuationOf
+  if (!continuationOf) return false
+  const requestedMeta = await readSessionMetadata(requestedPath).catch(() => null)
+  return requestedMeta?.header?.id === continuationOf
+}
+
+/** Record type of the header line that opens every session file. */
+const SESSION_HEADER_TYPE = 'session'
+
+/** Ids of the entries after a session file's header; null when one entry has no id. */
+async function sessionEntryIds(sessionPath: string): Promise<Set<string> | null> {
+  const ids = new Set<string>()
+  for await (const { record } of streamJsonlRecords(sessionPath)) {
+    if (record.type === SESSION_HEADER_TYPE) continue
+    if (typeof record.id !== 'string') return null
+    ids.add(record.id)
+  }
+  return ids
+}
+
+/**
+ * True when every entry of an OMP continuation clone is also in the original.
+ * OMP copies the whole transcript into the clone, so only an entry added
+ * after the copy (a prompt that reached the clone process) makes it new work.
+ */
+async function cloneAddsNoEntries(clonePath: string, originalPath: string): Promise<boolean> {
+  try {
+    const [cloneIds, originalIds] = await Promise.all([sessionEntryIds(clonePath), sessionEntryIds(originalPath)])
+    if (!cloneIds || !originalIds) return false
+    for (const id of cloneIds) if (!originalIds.has(id)) return false
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Move an OMP `open-elsewhere` clone and its artifact folder to the trash
+ * when it holds nothing the original lacks. Never deletes for good: a clone
+ * with new entries, or one the trash refuses, stays on disk.
+ */
+async function discardContinuationClone(clonePath: string, originalPath: string, trashItem: TrashItem): Promise<void> {
+  if (!isWithinSessionRoots(clonePath) || !clonePath.endsWith(JSONL_EXTENSION)) return
+  if (!(await cloneAddsNoEntries(clonePath, originalPath))) {
+    appLog.warn('workspaces', `Kept OMP clone ${clonePath}: it holds entries that ${originalPath} does not`)
+    return
+  }
+  if (!(await moveToTrash(clonePath, trashItem))) {
+    appLog.warn('workspaces', `Kept OMP clone ${clonePath}: the trash refused it`)
+    return
+  }
+  const artifactDir = clonePath.slice(0, -JSONL_EXTENSION.length)
+  if (isWithinSessionRoots(artifactDir) && existsSync(artifactDir)) await moveToTrash(artifactDir, trashItem)
+}
+
 export class WorkspaceManager {
   private workspaces: Workspace[] = []
   private activeWorkspaceId: string | null = null
@@ -241,8 +313,13 @@ export class WorkspaceManager {
   /**
    * @param resolveAgentResource finds an agent extension the app ships; tests
    * pass their own, so the manager never needs Electron to run.
+   * @param trashSessionFile moves discarded session files to the OS trash;
+   * production passes Electron's `shell.trashItem`.
    */
-  constructor(private readonly resolveAgentResource: (fileName: string) => string = agentResourcePath) {
+  constructor(
+    private readonly resolveAgentResource: (fileName: string) => string = agentResourcePath,
+    private readonly trashSessionFile: TrashItem = () => Promise.reject(new Error('Trash unavailable')),
+  ) {
     this.configPath = getGuiDataPath(WORKSPACES_FILE)
   }
 
@@ -388,9 +465,14 @@ export class WorkspaceManager {
   }
 
   private snapshotRuntime(entry: SessionRuntimeEntry): SessionRuntimeInfo {
+    const status = entry.manager.getStatus()
+    // Before a saved tab starts, the manager reports the default, not the file's owner.
+    if (status.status === 'stopped' && entry.info.sessionPath) {
+      status.engine = engineForBoundSession({ sessionPath: entry.info.sessionPath }) ?? status.engine
+    }
     return {
       ...entry.info,
-      ...entry.manager.getStatus(),
+      ...status,
       active: entry.info.runtimeId === this.activeRuntimeId,
     }
   }
@@ -507,6 +589,23 @@ export class WorkspaceManager {
     return this.snapshotRuntime(entry)
   }
 
+  /** End a start that OMP diverted into a continuation clone because another OMP process holds the file. */
+  private refuseExternalSession(entry: SessionRuntimeEntry, sessionPath: string): SessionRuntimeInfo {
+    appLog.warn('workspaces', `Session ${sessionPath} is open in another agent process; runtime ${entry.info.runtimeId} did not take it over`)
+    entry.manager.failStart(t('errors.session.openInAnotherProcess'), tEnglish('errors.session.openInAnotherProcess'))
+    entry.info = { ...entry.info, ...entry.manager.getStatus() }
+    this.emitSessionRuntime(entry)
+    return this.snapshotRuntime(entry)
+  }
+
+  /** Unbind a runtime's file path before falling back to a fresh session. */
+  private detachRuntimeSessionPath(entry: SessionRuntimeEntry): void {
+    if (entry.info.sessionPath && this.runtimeBySessionPath.get(pathGroupKey(entry.info.sessionPath)) === entry.info.runtimeId) {
+      this.runtimeBySessionPath.delete(pathGroupKey(entry.info.sessionPath))
+    }
+    entry.info = { ...entry.info, sessionPath: null, sessionId: null }
+  }
+
   /**
    * Stop background runtimes until one more live process fits within
    * MAX_LIVE_SESSION_RUNTIMES. Only the process is stopped: the tab stays open
@@ -587,6 +686,12 @@ export class WorkspaceManager {
     manager.on('startup-phase', () => {
       entry.info = { ...entry.info, ...manager.getStatus() }
       this.emitSessionRuntime(entry)
+    })
+    manager.on('session_info_changed', ({ name }: PiSessionInfoChangedEvent) => {
+      this.setSessionRuntimeName(entry.info.runtimeId, typeof name === 'string' ? name.trim() : '')
+    })
+    manager.on('session_info_update', ({ title }: PiSessionInfoUpdateEvent) => {
+      this.setSessionRuntimeName(entry.info.runtimeId, typeof title === 'string' ? title.trim() : '')
     })
     manager.on('agent_start', () => {
       entry.agentRunStarts += 1
@@ -900,6 +1005,7 @@ export class WorkspaceManager {
     // here rather than checked on the caller's field.
     const actualEngine = startOptions.engine ?? getConfiguredEngineKind()
     if (actualEngine === 'omp') {
+      startOptions.args = await roleArgs(workspace.id, startOptions.args)
       if (pathsEqual(startOptions.cwd ?? workspace.path, homedir()) &&
         !startOptions.args?.includes('--allow-home')) {
         startOptions.args = [...(startOptions.args ?? []), '--allow-home']
@@ -911,6 +1017,25 @@ export class WorkspaceManager {
       startOptions.args = [...(startOptions.args ?? []), '-e', this.resolveAgentResource(REPO_SET_EXTENSION_FILE)]
       startOptions.env = { ...startOptions.env, [REPO_MAP_ENV]: await this.writeRepoMap(workspace) }
     }
+    // Load after permissions so the before image is read only after approval.
+    // The agent checks the per-project opt-in at the start of each turn.
+    if (checkpointRootAllowed(workspace.path)) {
+      const extension = this.resolveAgentResource(CHECKPOINT_EXTENSION_FILE)
+      if (existsSync(extension)) {
+        startOptions.args = [...(startOptions.args ?? []), '-e', extension]
+        startOptions.env = {
+          ...startOptions.env,
+          [CHECKPOINT_DIR_ENV]: workspaceCheckpoints(workspace),
+          [CHECKPOINT_ROOT_ENV]: workspace.path,
+          [CHECKPOINT_RUNTIME_ENV]: runtimeId,
+        }
+      }
+    }
+    const requestedSessionPath = startOptions.sessionPath && !startOptions.forkSessionPath
+      ? startOptions.sessionPath
+      : null
+    const fromResumeReservation = requestedSessionPath !== null &&
+      this.resumeReservations.has(pathGroupKey(requestedSessionPath))
     // The file the agent resumes is known now, and a refused start must not
     // stop another tab for room; a new or forked session's file
     // is named by the engine and claimed once it reports it (applySessionRuntimeState).
@@ -946,18 +1071,59 @@ export class WorkspaceManager {
     if (this.sessionRuntimes.get(runtimeId) !== entry) {
       return { ...entry.info, ...entry.manager.getStatus(), active: false, closed: true }
     }
-    // --continue picks "the latest session", not one the user chose. When
-    // another Pi Desktop runs that one (two windows resuming on launch), start
-    // a new session here instead of ending on an error.
-    const resumedLatest = startOptions.continueSession === true && !startOptions.sessionPath && !startOptions.forkSessionPath
     const reportedPath = reportedSessionFile(response)
-    if (resumedLatest && reportedPath && this.isRuntimeLive(entry) && !this.claimSessionFor(entry, reportedPath)) {
-      appLog.info('workspaces', `The latest session ${reportedPath} is open in another Pi Desktop; runtime ${runtimeId} starts a new session`)
-      entry.manager.stop()
-      entry.appCreated = appCreatedBefore
-      return this.startSessionRuntime(runtimeId, { ...options, continueSession: false })
+    // Opening `--session` on a file locked by another live OMP process (such
+    // as a terminal or Maestri session) makes OMP copy the transcript into a
+    // new `continuationOf` file (`reason: "open-elsewhere"`). Stop that agent
+    // and trash the copy: auto-resume falls back to a new session, while an
+    // explicit open fails with a clear error instead of duplicating the chat.
+    if (
+      requestedSessionPath &&
+      reportedPath &&
+      !pathsEqual(reportedPath, requestedSessionPath) &&
+      this.isRuntimeLive(entry) &&
+      await isOmpContinuationClone(reportedPath, requestedSessionPath)
+    ) {
+      appLog.warn(
+        'workspaces',
+        `OMP cloned locked session ${requestedSessionPath} to ${reportedPath}; discarding clone for runtime ${runtimeId}`
+      )
+      await entry.manager.stopAndWait()
+      await discardContinuationClone(reportedPath, requestedSessionPath, this.trashSessionFile)
+      this.releaseSessionClaim(entry)
+      if (this.sessionRuntimes.get(runtimeId) !== entry) {
+        return { ...entry.info, ...entry.manager.getStatus(), active: false, closed: true }
+      }
+      if (fromResumeReservation) return this.restartAsNewSession(entry, options, true)
+      return this.refuseExternalSession(entry, requestedSessionPath)
+    }
+    // --continue picks "the latest session", not one the user chose. When
+    // another Pi Desktop (or another tab here) runs that one, start a new
+    // session here instead of ending on an error.
+    const resumedLatest = startOptions.continueSession === true && !startOptions.sessionPath && !startOptions.forkSessionPath
+    const ownedHere = reportedPath ? this.runtimeOwningSessionPath(reportedPath) : null
+    const takenHere = ownedHere !== null && ownedHere.info.runtimeId !== entry.info.runtimeId
+    if (resumedLatest && reportedPath && this.isRuntimeLive(entry) && (takenHere || !this.claimSessionFor(entry, reportedPath))) {
+      appLog.info('workspaces', `The latest session ${reportedPath} is already open; runtime ${runtimeId} starts a new session`)
+      await entry.manager.stopAndWait()
+      if (this.sessionRuntimes.get(runtimeId) !== entry) {
+        return { ...entry.info, ...entry.manager.getStatus(), active: false, closed: true }
+      }
+      return this.restartAsNewSession(entry, options, appCreatedBefore)
     }
     return this.applySessionRuntimeState(entry, response)
+  }
+
+  /** Start a stopped runtime again on a new session when the file it asked for is taken. */
+  private restartAsNewSession(
+    entry: SessionRuntimeEntry,
+    options: PiStartOptions,
+    appCreated: boolean,
+  ): Promise<SessionRuntimeInfo> {
+    this.detachRuntimeSessionPath(entry)
+    entry.appCreated = appCreated
+    const { sessionPath: _takenPath, ...newSessionOptions } = options
+    return this.startSessionRuntime(entry.info.runtimeId, { ...newSessionOptions, continueSession: false })
   }
 
   private applySessionRuntimeState(entry: SessionRuntimeEntry, response: unknown): SessionRuntimeInfo {
@@ -1005,9 +1171,12 @@ export class WorkspaceManager {
   async restartSessionRuntime(runtimeId: string, options: PiStartOptions = {}): Promise<SessionRuntimeInfo> {
     const entry = this.sessionRuntimes.get(runtimeId)
     if (!entry) throw new Error(t('errors.session.runtimeNotFound', { runtimeId }))
-    // A turn in progress ends with the old process. Its 'working' mark must not
-    // carry over, or the new idle process looks mid-turn until it ends a turn.
-    this.stopSessionRuntime(runtimeId)
+    // Wait for the old process to exit so OMP releases its session lease before
+    // the replacement spawns on the same file.
+    await this.stopRuntimeEntry(entry)
+    if (this.sessionRuntimes.get(runtimeId) !== entry) {
+      return { ...entry.info, ...entry.manager.getStatus(), active: false, closed: true }
+    }
     return this.startSessionRuntime(runtimeId, options)
   }
 
@@ -1020,10 +1189,18 @@ export class WorkspaceManager {
 
   stopSessionRuntime(runtimeId: string): void {
     const entry = this.sessionRuntimes.get(runtimeId)
-    if (!entry) return
+    if (entry) void this.stopRuntimeEntry(entry)
+  }
+
+  /**
+   * Stop a runtime's process; resolves once it exited. A turn in progress ends
+   * with the process, so its 'working' mark must not carry over, or a new idle
+   * process looks mid-turn until it ends a turn.
+   */
+  private async stopRuntimeEntry(entry: SessionRuntimeEntry): Promise<void> {
     entry.info = { ...entry.info, activity: null }
     this.emitSessionRuntime(entry)
-    entry.manager.stop()
+    await entry.manager.stopAndWait()
   }
 
   /** Close a session tab without deleting a non-empty session from disk. */
@@ -1349,6 +1526,10 @@ export class WorkspaceManager {
       this.focusedRepoByWorkspace.delete(workspaceId)
       await rm(this.repoMapPath(workspaceId), { force: true })
     }
+    await removeRoleFiles(workspaceId)
+    await rm(workspaceCheckpoints(workspace), { recursive: true, force: true }).catch(() => {
+      appLog.warn('workspaces', 'Could not remove workspace checkpoints')
+    })
 
     const result: WorkspaceRemoveResult = {
       worktreeRemoved,

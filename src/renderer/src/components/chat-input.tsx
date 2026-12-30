@@ -10,10 +10,11 @@ import { ComposerPermissionMenu } from './composer-permission-menu'
 import { CommandResults } from './command-results'
 import { ModelSelector } from './model-selector'
 import { VoiceMicButton } from './voice-mic-button'
+import { AttachmentStorageControl } from './attachment-storage-control'
 import { useVoiceDictation } from '../voice/use-voice-dictation'
 import { applyInterim } from '../../../shared/voice-composer'
 import { ThinkingLevelSelector } from './thinking-level-selector'
-import { CornerDownLeft, Square, Paperclip, X, FileText, StickyNote, Users, Search, AlertCircle } from 'lucide-react'
+import { CornerDownLeft, Square, Paperclip, X, File as FileIcon, FileText, StickyNote, Users, Search, AlertCircle, GitCompare, Terminal as TerminalIcon } from 'lucide-react'
 import {
   SUPPORTED_IMAGE_EXTENSIONS,
   type FileSearchResult,
@@ -36,6 +37,14 @@ import { isFileDrag } from '../../../shared/folder-drop'
 import { droppedAttachmentFiles, readDroppedAttachment } from '../utils/dropped-attachments'
 import { readAttachmentBatch, type AttachmentSource } from '../utils/attachment-batch'
 import { readFileAsBase64 } from '../utils/file-base64'
+import type { Translate } from '../../../shared/i18n'
+import { formatIpcError } from '../utils/ipc-error'
+import {
+  buildContextMentionAttachment,
+  listMentionCandidates,
+  type ContextMentionKind,
+  type MentionCandidate,
+} from '../utils/context-mentions'
 
 const MAX_INPUT_HEIGHT = 160
 const MIN_INPUT_HEIGHT = 40
@@ -48,6 +57,22 @@ const MAX_MENTION_RESULTS = 10
 interface MentionState {
   start: number
   query: string
+}
+
+function contextMentionDescription(kind: ContextMentionKind, t: Translate): string {
+  switch (kind) {
+    case 'diff': return t('chat.mentionPopup.context.diff')
+    case 'staged': return t('chat.mentionPopup.context.staged')
+    case 'terminal': return t('chat.mentionPopup.context.terminal')
+  }
+}
+
+function contextMentionEmptyError(kind: ContextMentionKind, t: Translate): string {
+  switch (kind) {
+    case 'diff': return t('chat.mentionPopup.empty.diff')
+    case 'staged': return t('chat.mentionPopup.empty.staged')
+    case 'terminal': return t('chat.mentionPopup.empty.terminal')
+  }
 }
 
 // Detect an @-file mention immediately left of the caret: an `@` at the start of
@@ -84,7 +109,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
   const { composer, voice } = session
   const { scopeKey, focusRequested: composerFocusRequested, loading: sessionLoading,
     active, streaming: isStreaming, pendingInsert, clearPendingInsert, recordPrompt,
-    searchFiles, submit: submitDraft, stop, pickAttachments, clearFocusRequest, getPathForFile } = composer
+    searchFiles, readContextMention, submit: submitDraft, stop, pickAttachments, clearFocusRequest, getPathForFile, stageDroppedAttachment, settleAttachment } = composer
   const composerColumn = messageColumnClass(session.settings.chatWidth)
   const engineLabel = agentEngineLabel(session.engine) ?? DEFAULT_AGENT_ENGINE_LABEL
   const bindingsRef = useRef(composer)
@@ -242,12 +267,12 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
   }, [cancelDictation, markDraftEdited])
 
   // @-file mention autocomplete. `mention` is the token being typed (null when
-  // inactive); `mentionResults` are the workspace files matching it and
-  // `mentionIndex` is the highlighted row. The textarea keeps focus throughout —
+  // inactive); `mentionResults` are the workspace files matching it (null until
+  // its search answers) and `mentionIndex` is the highlighted row. The textarea keeps focus throughout —
   // the popup is an inline overlay, not a modal — so its keys are handled in the
   // textarea's own onKeyDown.
   const [mention, setMention] = useState<MentionState | null>(null)
-  const [mentionResults, setMentionResults] = useState<FileSearchResult[]>([])
+  const [mentionResults, setMentionResults] = useState<FileSearchResult[] | null>(null)
   const [mentionIndex, setMentionIndex] = useState(0)
 
   useLayoutEffect(() => {
@@ -265,7 +290,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     draft.current = ''
     setSlashToken(null)
     setMention(null)
-    setMentionResults([])
+    setMentionResults(null)
     setIsReadingAttachments(false)
     const saveOwnerDraft = draftOwner.saveDraft
 
@@ -297,15 +322,15 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
   }, [composer, ownsComposer, resizeTextarea])
 
   // Search the workspace for the active mention query (debounced). An empty
-  // query yields no results, so the popup stays hidden until the user types.
+  // query has no results, so a bare `@` shows no popup until the user types.
   useEffect(() => {
     if (!mention) {
-      setMentionResults([])
+      setMentionResults(null)
       return
     }
     const query = mention.query
     if (!query.trim()) {
-      setMentionResults([])
+      setMentionResults(null)
       return
     }
     let cancelled = false
@@ -325,33 +350,71 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     }
   }, [mention, ownsComposer, searchFiles])
 
+  const mentionCandidates = useMemo(
+    () => mention ? listMentionCandidates(mention.query, mentionResults, readContextMention !== undefined) : [],
+    [mention, mentionResults, readContextMention])
+
   // Keep the highlight in range as results change.
   useEffect(() => {
     setMentionIndex(0)
-  }, [mentionResults])
+  }, [mentionCandidates])
 
-  // Replace the `@<query>` token with a path reference (`@<relativePath> `) so
-  // Pi reads the file itself with its own tools — unlike the 📎 attach button,
-  // which inlines the whole file content.
+  // Replace the `@<query>` token: file mentions insert `@<relativePath> ` so
+  // the agent reads the file with its own tools; built-in context mentions
+  // (`@diff`, `@staged`, `@terminal`) remove the token and attach live context.
   const selectMention = useCallback(
-    (result: FileSearchResult) => {
+    (candidate: MentionCandidate<FileSearchResult>) => {
       const ta = textareaRef.current
       if (!ta || !mention) return
       const pos = ta.selectionStart
-      const token = `@${result.relativePath} `
-      ta.value = ta.value.slice(0, mention.start) + token + ta.value.slice(pos)
-      const caret = mention.start + token.length
-      ta.setSelectionRange(caret, caret)
+      if (candidate.kind === 'file') {
+        const token = `@${candidate.file.relativePath} `
+        ta.value = ta.value.slice(0, mention.start) + token + ta.value.slice(pos)
+        const caret = mention.start + token.length
+        ta.setSelectionRange(caret, caret)
+        resizeTextarea(ta)
+        ta.focus()
+        setMention(null)
+        setMentionResults(null)
+        markDraftEdited()
+        return
+      }
+
+      ta.value = ta.value.slice(0, mention.start) + ta.value.slice(pos)
+      ta.setSelectionRange(mention.start, mention.start)
       resizeTextarea(ta)
       ta.focus()
       setMention(null)
-      setMentionResults([])
+      setMentionResults(null)
       markDraftEdited()
+
+      if (!readContextMention) return
+      const kind = candidate.option.kind
+      owner.pendingReads += 1
+      setIsReadingAttachments(true)
+      setAttachError(null)
+      void readContextMention(kind)
+        .then((raw) => {
+          if (!ownsComposer()) return
+          const attachment = buildContextMentionAttachment(kind, raw, Date.now())
+          if (!attachment) {
+            setAttachError(contextMentionEmptyError(kind, t))
+            return
+          }
+          addAttachment(attachment)
+        })
+        .catch((err) => {
+          if (ownsComposer()) setAttachError(formatIpcError(err))
+        })
+        .finally(() => {
+          owner.pendingReads = Math.max(0, owner.pendingReads - 1)
+          if (ownsComposer() && owner.pendingReads === 0) setIsReadingAttachments(false)
+        })
     },
-    [mention, resizeTextarea, markDraftEdited]
+    [mention, resizeTextarea, markDraftEdited, readContextMention, owner, ownsComposer, addAttachment, t]
   )
 
-  const mentionOpen = mention !== null && mentionResults.length > 0
+  const mentionOpen = mention !== null && mentionCandidates.length > 0
 
   // Commands matching the current slash token, grouped for display. The popup
   // renders only while there are matches; `/` alone lists everything.
@@ -408,6 +471,13 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     }
     owner.submitting = true
     try {
+      // Publish before even queueing: queues and conversation history carry the final path.
+      for (const attachment of captured.attachments) {
+        if (attachment.kind !== 'file' || !attachment.stageId) continue
+        if (!settleAttachment) throw new Error(t('chat.attach.attachFailed'))
+        await settleAttachment(attachment.stageId, 'keep')
+      }
+      if (!ownsComposer()) return
       const consumed = await submitDraft(message, captured.attachments, intent)
       if (!consumed || !ownsComposer()) return
       recordPrompt(message)
@@ -427,7 +497,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     } finally {
       owner.submitting = false
     }
-  }, [owner, ownsComposer, submitDraft, scopeKey, cancelDictation, recordPrompt, resetComposer, updateAttachments, saveDraft])
+  }, [owner, ownsComposer, submitDraft, scopeKey, cancelDictation, recordPrompt, resetComposer, updateAttachments, saveDraft, settleAttachment, t])
   const handleSend = useCallback((message: string) => { void submit(message, 'send') }, [submit])
   const handleSendNow = useCallback((message: string) => { void submit(message, 'send-now') }, [submit])
 
@@ -564,6 +634,12 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     const frame = requestAnimationFrame(() => {
       const textarea = textareaRef.current
       if (!textarea) return
+      // A sibling's picker may already have focus before this composer mounts,
+      // so the focusin listener below would never see the user's choice.
+      if (document.activeElement?.closest(':popover-open')) {
+        clearFocusRequest()
+        return
+      }
       textarea.focus()
       if (document.activeElement === textarea) {
         clearFocusRequest()
@@ -622,12 +698,15 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
     event.preventDefault()
     if (isDisabled) return
     setAttachError(null)
-    void stageAttachmentBatch(files.map((file) => ({
-      label: file.name,
-      path: getPathForFile?.(file) || `drop://${file.name}-${file.size}-${file.lastModified}`,
-      read: () => readDroppedAttachment(file),
-    })))
-  }, [isDisabled, stageAttachmentBatch, getPathForFile])
+    void stageAttachmentBatch(files.map((file) => {
+      const diskPath = getPathForFile?.(file) || ''
+      return {
+        label: file.name,
+        path: diskPath || `drop://${file.name}-${file.size}-${file.lastModified}`,
+        read: () => readDroppedAttachment(file, { diskPath, stageFile: stageDroppedAttachment }),
+      }
+    }))
+  }, [isDisabled, stageAttachmentBatch, getPathForFile, stageDroppedAttachment])
 
   // The whole chat pane takes file drops, not only the composer box. Claiming
   // a file drag here also hides the window's folder-drop overlay; a drop with
@@ -664,14 +743,22 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
   }, [dropZoneRef, handleDrop, isDisabled])
 
   const removeAttachment = useCallback((index: number) => {
+    if (owner.submitting) return
+    const removed = attachmentsRef.current[index]
     updateAttachments(attachmentsRef.current.filter((_, i) => i !== index))
-  }, [updateAttachments])
+    if (removed?.kind === 'file' && removed.stageId) {
+      void settleAttachment?.(removed.stageId, 'discard').catch(error => {
+        if (ownsComposer()) setAttachError(error instanceof Error ? error.message : String(error))
+      })
+    }
+  }, [owner, ownsComposer, settleAttachment, updateAttachments])
 
   useChatKeyboard(handleSend, handleSendNow, textareaRef, {
     active,
     streaming: isStreaming,
     escape: composer.escape,
     onEscape: composer.escape === 'hide' ? () => { void composer.hide?.() } : handleAbort,
+    scope: dropZoneRef,
   })
 
   return (
@@ -688,6 +775,8 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
             {t('chat.attach.dropHint')}
           </div>
         )}
+        {composer.recoveryFailed && <div role="alert" className="m-2 text-xs text-error">{t('chat.draftRecoveryFailed')}</div>}
+        {composer.sendUnconfirmed && <div role="status" className="m-2 text-xs text-warning">{t('chat.sendUnconfirmed')}</div>}
         {attachError && (
           <div role="alert" className="m-2 flex items-start gap-2 rounded-lg border border-error/30 bg-error/10 p-2 text-xs text-error">
             <AlertCircle size={16} className="mt-0.5 shrink-0" />
@@ -734,23 +823,37 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
         {mentionOpen && (
           <div className="absolute bottom-full left-0 right-0 z-20 mb-2 overflow-hidden rounded-xl border border-border-strong bg-surface shadow-2xl">
             <div className="max-h-80 overflow-y-auto py-1">
-              {mentionResults.map((result, i) => (
+              {mentionCandidates.map((candidate, i) => (
                 <button
-                  key={result.path}
+                  key={candidate.kind === 'context' ? `context:${candidate.option.kind}` : candidate.file.path}
                   // preventDefault on mousedown so clicking a row doesn't blur the
                   // textarea (which would close the popup before onClick fires).
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => selectMention(result)}
+                  onClick={() => selectMention(candidate)}
                   onMouseMove={(e) => { if (isPointerMovement(e)) setMentionIndex(i) }}
                   className={`flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors ${
                     i === mentionIndex ? 'bg-card' : 'hover:bg-surface-hover/50'
                   }`}
                 >
-                  <FileText size={13} className="shrink-0 text-dim" />
-                  <span className="truncate text-sm text-primary">{result.name}</span>
-                  <span className="ml-auto truncate pl-3 text-xs text-faint">
-                    {result.relativePath}
-                  </span>
+                  {candidate.kind === 'context' ? (
+                    <>
+                      {candidate.option.kind === 'terminal'
+                        ? <TerminalIcon size={13} className="shrink-0 text-accent-fg" />
+                        : <GitCompare size={13} className="shrink-0 text-accent-fg" />}
+                      <span className="truncate text-sm font-medium text-primary">{candidate.option.token}</span>
+                      <span className="ml-auto truncate pl-3 text-xs text-faint">
+                        {contextMentionDescription(candidate.option.kind, t)}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <FileText size={13} className="shrink-0 text-dim" />
+                      <span className="truncate text-sm text-primary">{candidate.file.name}</span>
+                      <span className="ml-auto truncate pl-3 text-xs text-faint">
+                        {candidate.file.relativePath}
+                      </span>
+                    </>
+                  )}
                 </button>
               ))}
             </div>
@@ -776,10 +879,14 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
                     alt={att.name}
                     className="h-full w-full object-cover"
                   />
+                ) : att.kind === 'file' ? (
+                  <FileIcon size={22} className="shrink-0 text-dim" />
                 ) : (
                   <FileText size={22} className="shrink-0 text-dim" />
                 )}
-                {att.kind !== 'image' && <span className="w-full truncate text-center" title={att.name}>{att.name}</span>}
+                {att.kind !== 'image' && (
+                  <span className="w-full truncate text-center" title={att.kind === 'file' ? att.path : att.name}>{att.name}</span>
+                )}
                 <button
                   type="button"
                   onClick={() => removeAttachment(i)}
@@ -795,6 +902,8 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
 
         <textarea
           ref={textareaRef}
+          data-chat-composer={scopeKey}
+          dir="auto"
           placeholder={
             isDisabled
               ? t('chat.composer.placeholderNotRunning', { agent: engineLabel })
@@ -842,7 +951,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
             if (mentionOpen) {
               if (e.key === 'ArrowDown') {
                 e.preventDefault()
-                setMentionIndex((i) => Math.min(i + 1, mentionResults.length - 1))
+                setMentionIndex((i) => Math.min(i + 1, mentionCandidates.length - 1))
                 return
               }
               if (e.key === 'ArrowUp') {
@@ -853,7 +962,8 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
               if (e.key === 'Enter' || e.key === 'Tab') {
                 e.preventDefault()
                 e.stopPropagation()
-                selectMention(mentionResults[mentionIndex])
+                const selected = mentionCandidates[mentionIndex]
+                if (selected) selectMention(selected)
                 return
               }
               if (e.key === 'Escape') {
@@ -931,7 +1041,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
           }}
         />
 
-        <div className="@container/composer font-chat flex items-center gap-1 px-2 pb-2 pt-0">
+        <div className="@container/composer font-chat flex flex-wrap items-center gap-1 px-2 pb-2 pt-0">
           <ComposerPermissionMenu />
           <button
             onClick={handleAttachFile}
@@ -943,6 +1053,9 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
             <Paperclip size={15} />
           </button>
           <VoiceMicButton dictation={dictation} disabled={isDisabled} openSettings={voice.openSettings} globalShortcuts={voice.globalShortcuts ?? false} />
+          {composer.attachmentStorage && composer.cleanAttachmentStorage && (
+            <AttachmentStorageControl key={scopeKey} inspect={composer.attachmentStorage} clean={composer.cleanAttachmentStorage} />
+          )}
           {composer.openNotes && <button
             onClick={composer.openNotes}
             className="hover:bg-highlight-strong flex items-center justify-center rounded-md p-1.5 text-dim hover:text-secondary transition-colors"
@@ -981,7 +1094,7 @@ export function ChatInput({ dropZoneRef }: ChatInputProps): React.JSX.Element {
             </button>
           )}
 
-          <div className="ml-auto flex min-w-0 items-center gap-1">
+          <div className="ml-auto flex max-w-full shrink-0 items-center gap-1">
             {!isDisabled && (
               <div className="flex min-w-0 items-center rounded-lg border border-border-strong bg-card">
                 <ModelSelector compact className="min-w-0" />

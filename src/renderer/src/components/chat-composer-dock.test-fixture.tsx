@@ -40,8 +40,9 @@ function mount(accept: boolean) {
     engine: 'pi', settings: DEFAULT_SETTINGS, permissionMode: 'ask-edits',
     models: {
       scopeKey: 'A', status: 'running', model: null, thinkingLevel: null,
+      fastModeEnabled: null, fastModeActive: null,
       pendingModel: null, pendingThinkingLevel: null, useDefaults: false, locked: false, open: false,
-      setOpen: () => {}, list: async () => [], select: async () => {}, selectThinking: async () => {}, cycle: async () => {},
+      setOpen: () => {}, list: async () => [], select: async () => {}, selectThinking: async () => {}, selectFastMode: async () => {}, cycle: async () => {},
     },
     composer: {
       scopeKey: 'A', active: true, loading: false, streaming: false, sending: false,
@@ -75,7 +76,7 @@ function mount(accept: boolean) {
   function render(): void {
     root.render(
       <I18nextProvider i18n={i18n}>
-        <ChatSessionContext.Provider value={bindings}>
+        <ChatSessionContext.Provider value={{ ...bindings }}>
           <ChatComposerDock centered={state.centered} dropZoneRef={dropZoneRef} />
         </ChatSessionContext.Provider>
       </I18nextProvider>
@@ -89,6 +90,10 @@ function mount(accept: boolean) {
   }
   return {
     state, textarea, isFloating,
+    requestFocus: (clear: () => void) => {
+      bindings.composer = { ...bindings.composer, focusRequested: true, clearFocusRequest: clear }
+      flushSync(render)
+    },
     type: (text: string) => {
       const element = textarea()
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(element, text)
@@ -133,6 +138,21 @@ export async function run(): Promise<ChromiumProbeResult[]> {
     await tick()
     check(!p.isFloating(), 'A refused prompt must leave the chat empty')
     check(p.textarea().value === FIRST_PROMPT, 'A refused prompt must stay in the box')
+  })
+  await scenario('a late composer focus request leaves a sibling picker searchable', true, async (p) => {
+    const picker = document.createElement('div')
+    picker.popover = 'manual'
+    const search = document.createElement('input')
+    picker.append(search)
+    document.body.append(picker)
+    try {
+      picker.showPopover()
+      search.focus()
+      let cleared = false
+      p.requestFocus(() => { cleared = true })
+      await until(() => cleared, 'the pending focus request to settle')
+      check(document.activeElement === search, 'A loading split must not take focus from the model search')
+    } finally { picker.remove() }
   })
   return results
 }

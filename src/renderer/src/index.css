@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+[data-split-drop]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+[data-split-drop='before']::after { right: 50%; }
+[data-split-drop='after']::after { left: 50%; }
+
 /* Vendored OpenMoji COLRv1 color emoji font — sharp vector emoji that read well
    on dark backgrounds. Used as the emoji fallback across chat, code, and diff. */
 @font-face {
@@ -153,6 +166,12 @@
     margin-bottom: 0;
   }
 
+  .markdown-body .katex,
+  .markdown-body .katex-display {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
   /* Wide display math scrolls inside the message instead of widening it. */
   .markdown-body .katex-display {
     overflow-x: auto;
@@ -166,7 +185,7 @@
     display: inline-block;
     width: 0.375rem;
     height: 1em;
-    margin-left: 0.125rem;
+    margin-inline-start: 0.125rem;
     vertical-align: text-bottom;
     background: var(--color-accent);
     border-radius: 1px;
@@ -187,6 +206,8 @@
   }
 
   .markdown-body code {
+    direction: ltr;
+    unicode-bidi: isolate;
     font-family: var(--ui-font-family, 'Inter Variable', system-ui, sans-serif);
     font-size: 1em;
     color: var(--color-md-code);
@@ -205,6 +226,8 @@
   }
 
   .markdown-body pre {
+    direction: ltr;
+    unicode-bidi: isolate;
     margin: 0.75em 0;
     border-radius: 8px;
     overflow-x: auto;
@@ -225,7 +248,7 @@
   .markdown-body ul,
   .markdown-body ol {
     margin: 0.5em 0;
-    padding-left: 1.5em;
+    padding-inline-start: 1.75em;
   }
 
   /* Tailwind's preflight strips list markers; chat Markdown needs them back. */
@@ -247,8 +270,8 @@
   }
 
   .markdown-body blockquote {
-    border-left: 3px solid var(--color-border);
-    padding-left: 1em;
+    border-inline-start: 3px solid var(--color-border);
+    padding-inline-start: 1em;
     margin: 0.75em 0;
     color: var(--color-secondary);
   }
@@ -274,7 +297,7 @@
   .markdown-body td {
     padding: 0.25em 0.5em;
     border: 1px solid var(--color-border);
-    text-align: left;
+    text-align: start;
   }
 
   .markdown-body th {

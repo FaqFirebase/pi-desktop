@@ -2,21 +2,26 @@ import { create } from 'zustand'
 import { applyThemeSettings, rememberBootTheme, setUserThemes, watchSystemTheme } from './utils/theme'
 import { applyLanguageSetting } from './i18n'
 import { applyUiFont } from './utils/ui-font'
+import { unsavedSettingsDraft } from './utils/settings-autosave'
 import { t } from '../../shared/i18n'
 import { agentEngineLabel, DEFAULT_AGENT_ENGINE_LABEL } from '../../shared/agent-engine-label'
 import { buildPlanningPrompt } from '../../shared/planning-prompt'
 import { isContinueShortcut } from '../../shared/continue-turn'
 import { composePrompt, resendPrompt } from './utils/compose-prompt'
+import { clearChatDraftsForSession, clearChatDraftsForWorkspace } from './utils/ssh-chat-draft'
 import { firstQueued, withQueued, withoutQueued, withoutChats, type SendQueueHold, type SendQueueHolds, type SendQueues } from './send-queue'
 import { withEditorTerminal, withoutEditorTerminal } from './editor-terminal-state'
 import type { TerminalSlot } from '../../shared/terminal-slot'
 import type { ExtensionStatuses } from '../../shared/extension-status'
 import { hiddenTabsAfterActivation, moveProjectTab, projectTabs, readHiddenProjectTabs, readProjectTabOrder, rememberHiddenProjectTabs, rememberProjectTabOrder } from './utils/tab-navigation'
+import { readWorkspaceLayout, toggleWorkspaceLayout, type WorkspaceLayout } from './utils/focus-mode'
 import type { DisplayAttachment, DisplayMessage } from './message-parsing'
 import { appendPromptHistory, applyChatStreamUpdate, applyChatToolExecution, chatEventNotice, parseChatMessage, retainChatMessageIdentity, turnErrorText, type ChatToolCall } from './chat-session-state'
 import { isStoppedAnswer } from '../../shared/stopped-answer'
 import { createStaleGuard } from './utils/stale-guard'
+import { createChatSearchJumpRequest, type ChatSearchJumpRequest } from './utils/chat-search-jump'
 import { formatIpcError } from './utils/ipc-error'
+import { createFrameBatch } from './frame-batch'
 import { splitClaudeCliMarkers } from './claude-cli-markers'
 import { markUnansweredToolCallsRunning, settleRunningToolCall } from './reattached-tool-calls'
 import { normalizePiCommands, type PiCommand } from '../../shared/pi-command'
@@ -28,6 +33,8 @@ import { clampSidebarWidth } from '../../shared/sidebar-width'
 import { workspaceNameFromFolderPath } from '../../shared/folder-drop'
 import { pathsEqual } from '../../shared/path-compare'
 import { isBrowserPaneUrl } from '../../shared/browser-pane'
+import { SPLIT_PANE_SLOTS, type SplitPaneSlot } from '../../shared/split-pane'
+import type { QuickChatTarget } from '../../shared/quick-chat'
 import { EDITED_TITLE_MAX_CHARS, sessionPreview, stripInjectedPreamble, truncateTitle } from '../../shared/session-preview'
 import { validateModelsConfig, mergeModelsConfig, type ModelsConfig } from '../../shared/models-config'
 import {
@@ -135,10 +142,11 @@ export function sidePanelHidesPreview(panel: ChatSidePanel | null): boolean {
 
 // ─── Composer Draft ──────────────────────────────────────────────────────────
 
-// A staged attachment: either inlined as text or sent to Pi as an image block.
+// A staged attachment: inlined as text, sent to Pi as an image block, or referenced by disk path.
 export type ComposerAttachment =
   | { kind: 'text'; name: string; path: string; content: string }
   | { kind: 'image'; name: string; path: string; image: PromptImage }
+  | { kind: 'file'; name: string; path: string; stageId?: string }
 
 /** Unsent composer content for one workspace: its text and staged files. */
 export interface ComposerDraft {
@@ -349,7 +357,21 @@ function sessionNamePatch(
  */
 export type LinkedTaskDialogView = { view: 'start'; setId?: string } | { view: 'edit'; setId: string | null }
 
-interface AppState {
+export type SplitColumn = 'main' | SplitPaneSlot
+export type SplitPlacement = 'before' | 'after' | 'swap'
+
+/** One open split pane; `target` and `focus` apply when it mounts. */
+export interface SplitPaneEntry {
+  slot: SplitPaneSlot
+  target: QuickChatTarget | null
+  focus: boolean
+  /** The runtime the pane shows now; its session tab is marked as shown beside. */
+  runtimeId: string | null
+  /** Share of the row (flex grow), against the main chat's `mainSplitWeight`. */
+  weight: number
+}
+
+interface AppState extends WorkspaceLayout {
   // Pi process
   piStatus: PiProcessStatus
   /** Non-null only while piStatus is 'starting'. */
@@ -407,11 +429,19 @@ interface AppState {
   // session/workspace from Home). In-app session switches leave it untouched so
   // the chat restores each session's remembered scroll position instead.
   chatScrollBottomNonce: number
+  // A Sessions content-search jump waiting for its session's history to
+  // settle on screen; the chat panel consumes it exactly once (apply or
+  // drop) via consumeChatSearchJump. Null when no jump is pending.
+  pendingChatSearchJump: ChatSearchJumpRequest | null
   // Chat side panel: which secondary view (file tree, diff, or Tasks) is open
   // in the chat workspace. Lifted into the store so it survives navigating
   // away from chat (e.g. into Settings) and back.
   chatSidePanel: ChatSidePanel | null
-  sidebarOpen: boolean
+  /** Keep mounted slots stable; only the visual order changes on a move. */
+  splitPanes: SplitPaneEntry[]
+  splitOrder: SplitColumn[]
+  /** The main chat's share of the row while panes are open. */
+  mainSplitWeight: number
   terminalOpen: boolean
   // Workspaces with a terminal editor in their editor slot, and the slot each
   // workspace's terminal panel shows (see editor-terminal-state.ts).
@@ -419,13 +449,13 @@ interface AppState {
   shownTerminalSlot: Record<string, TerminalSlot>
   reviewOpen: boolean
   settings: AppSettings | null
-  // Unsaved edits from the Settings panel (theme, piPath, permission mode,
-  // toggles, font sizes). Overlaid on `settings` so the form reflects them on
-  // reopen and they survive view switches; the terminal/editor read their font
-  // sizes from here so unsaved changes apply on remount. Cleared on Save/Reset.
+  // Settings panel edits not yet on disk (theme, piPath, permission mode,
+  // toggles, font sizes). The panel saves them by itself a moment after the
+  // last change. Overlaid on `settings` so previews (terminal/editor font
+  // sizes, chat width) follow an edit at once.
   settingsDraft: Partial<AppSettings>
-  // Unsaved per-scope permission-rules edits from the Settings panel; survive
-  // view switches like settingsDraft. null = no pending edits for that scope.
+  // Per-scope permission-rules edits from the Settings panel not yet on disk;
+  // saved like settingsDraft. null = no pending edits for that scope.
   permissionRulesDrafts: Record<PermissionRulesScope, PermissionRule[] | null>
   commands: PiCommand[]
 
@@ -536,11 +566,6 @@ interface AppState {
   taskLauncherOpen: boolean
   /** The linked task dialog on screen, or null when it is closed. */
   linkedTaskDialog: LinkedTaskDialogView | null
-  // Unsent composer text and attachments per workspace id ('' when no
-  // workspace is open), so switching projects never carries one project's
-  // draft into another.
-  composerDrafts: Record<string, ComposerDraft>
-  saveComposerDraft: (workspaceId: string, draft: ComposerDraft) => void
   /**
    * Messages sent while the agent was busy, per chat (session runtime id, see
    * send-queue.ts). A chat's queue shows and goes out only in that chat.
@@ -594,6 +619,12 @@ interface AppActions {
   stopPi: () => Promise<void>
   restartPi: (options?: Record<string, unknown>) => Promise<void>
   /**
+   * Reload the active session's agent process (extensions, skills, commands,
+   * and settings) while keeping its bound session. Refuses to interrupt a turn
+   * in progress.
+   */
+  reloadPi: () => Promise<void>
+  /**
    * Bring every live session to the saved permission mode. A session that is
    * idle restarts at once; one in the middle of a turn keeps running with its
    * old tool set until the user restarts it (see the chat panel notice).
@@ -607,11 +638,16 @@ interface AppActions {
   recordPrompt: (text: string) => void
 
   // Prompts
-  sendPrompt: (message: string, options?: { images?: PromptImage[]; attachments?: DisplayAttachment[] }) => Promise<void>
+  sendPrompt: (
+    message: string,
+    options?: { images?: PromptImage[]; attachments?: DisplayAttachment[] },
+    onRefused?: () => void,
+    onDeliveryUnknown?: () => void,
+  ) => Promise<boolean>
   sendSteer: (message: string) => Promise<void>
   sendFollowUp: (message: string) => Promise<void>
   /** Continue the previous turn without a new user message. */
-  continueTurn: () => Promise<void>
+  continueTurn: () => Promise<boolean>
   runCouncil: (request: string) => Promise<void>
   approveCouncilPlan: () => Promise<void>
   reviseCouncilPlan: (feedback: string) => Promise<void>
@@ -635,8 +671,19 @@ interface AppActions {
    * switcher): auto-switches or creates the owning workspace first, then
    * switches to the session and shows Chat. The previous session runtime keeps
    * running in the background while the new one hydrates.
+   *
+   * `options.searchQuery` (Sessions content matches only) additionally asks
+   * the chat to open its find bar at that query's first hit once this
+   * session settles on screen. The request is registered only after the
+   * workspace guard passes, so a declined confirm leaves no jump behind;
+   * a plain open (no query) supersedes any jump still pending.
    */
-  openSessionItem: (session: SessionListItem) => Promise<void>
+  openSessionItem: (session: SessionListItem, options?: { searchQuery?: string }) => Promise<void>
+  /**
+   * Drop the pending chat-search jump with `nonce` (applied or stale). A
+   * newer click's request carries a higher nonce and survives.
+   */
+  consumeChatSearchJump: (nonce: number) => void
   reloadActiveSession: (options?: { refreshList?: boolean }) => Promise<void>
   refreshSessionState: () => Promise<void>
   refreshSubagentTasks: () => Promise<void>
@@ -672,9 +719,10 @@ interface AppActions {
   cycleModel: () => Promise<void>
   listModels: () => Promise<ModelInfo[]>
 
-  // Thinking
+  // Thinking and model speed
   setThinkingLevel: (level: string) => Promise<boolean>
   cycleThinkingLevel: () => Promise<void>
+  setFastMode: (enabled: boolean) => Promise<void>
 
   // Context compaction
   compactContext: () => Promise<void>
@@ -690,7 +738,16 @@ interface AppActions {
   // Resolves false when a dirty-editor discard was declined (only a panel
   // that hides the preview asks).
   setChatSidePanel: (panel: ChatSidePanel | null) => Promise<boolean>
+  /** Open a pane showing `target`, or a new task; false when every slot is in use. */
+  openSplitPane: (target?: QuickChatTarget, index?: number) => boolean
+  placeSplitColumn: (source: SplitColumn | { runtimeId: string }, target: SplitColumn, placement: SplitPlacement) => void
+  /** Close a pane. Its session keeps running; one the pane only looked at closes. */
+  closeSplitPane: (slot: SplitPaneSlot) => void
+  setSplitPaneRuntime: (slot: SplitPaneSlot, runtimeId: string | null) => void
+  /** Split the combined share of two neighbouring columns; `leftShare` is the left one's fraction. */
+  resizeSplitColumns: (left: SplitColumn, right: SplitColumn, leftShare: number) => void
   toggleSidebar: () => void
+  toggleLayout: (item: keyof WorkspaceLayout) => void
   toggleTerminal: () => void
   // Show the editor slot of a workspace's terminal panel in the chat view.
   showEditorTerminal: (workspaceId: string) => void
@@ -701,16 +758,25 @@ interface AppActions {
   loadSettings: () => Promise<void>
   setSettingsDraft: (patch: Partial<AppSettings>) => void
   clearSettingsDraft: () => void
+  // Drop the draft keys that `written` saved; keys edited again keep waiting.
+  settleSettingsDraft: (written: Partial<AppSettings>) => void
+  // Drop a scope's rules draft once `written` is on disk, unless it changed since.
+  settlePermissionRulesDraft: (scope: PermissionRulesScope, written: PermissionRule[]) => void
   setPermissionRulesDraft: (scope: PermissionRulesScope, rules: PermissionRule[] | null) => void
   setPermissionMode: (mode: PermissionMode) => Promise<void>
   toggleSessionGroupCollapsed: (projectPath: string) => Promise<void>
   // Remember the last Browser pane page of a workspace (http/https only).
   saveBrowserPaneUrl: (workspacePath: string, url: string) => Promise<void>
   updateSkillGroups: (change: (groups: SkillGroup[]) => SkillGroup[]) => Promise<void>
+  /** Pins or unpins SSH servers shown on Home and in the sidebar; saved at once. */
+  updateSshHosts: (change: (hosts: string[]) => string[]) => Promise<void>
   saveSidebarWidth: (width: number) => Promise<void>
   loadCommands: () => Promise<void>
 
   // Events
+  /** An event from main: streamed text waits for the next frame, the rest applies now. */
+  receivePiEvent: (event: PiRpcEvent) => void
+  /** Applies one event to the shown chat. */
   handlePiEvent: (event: PiRpcEvent) => void
   handlePendingPromptCounts: (counts: PendingPromptCounts) => void
   handleWorkspaceActivity: (map: WorkspaceActivityMap) => void
@@ -882,6 +948,9 @@ function withoutSession(map: Record<string, number>, sessionId: string): Record<
 let sessionLoadGeneration = 0
 let historyLoadId = 0
 let sessionStateRequestId = 0
+// Each Sessions content-match click gets a fresh jump nonce, so repeat clicks
+// on the same session/query re-apply instead of looking already consumed.
+let chatSearchJumpSeq = 0
 let historyLoadingRuntime: string | null = null
 // Activation intents have their own sequence: a declined or superseded request
 // must not invalidate the retained chat's session I/O, which is what
@@ -938,6 +1007,14 @@ let switchPipeline: Promise<void> = Promise.resolve()
 // The last-session lookup a start must wait for, so a send or a model-picker
 // open during the lookup joins the resumed session instead of racing it.
 let pendingLastSessionOpen: Promise<boolean> | null = null
+/** The GUI command that restarts the chat's agent process (typed as `/reload`). */
+export const RELOAD_COMMAND_NAME = 'reload'
+const RELOAD_COMMAND = `/${RELOAD_COMMAND_NAME}`
+// Scopes (runtime or workspace) with a /reload restart in flight, so rapid
+// repeated triggers do not double-restart the same session.
+const reloadingScopes = new Set<string>()
+/** The one reload scope of a chat with no workspace open. */
+const NO_WORKSPACE_RELOAD_SCOPE = 'no-workspace'
 
 // Attach backfills ride the same pipeline as session switches so their
 // get_messages can never run concurrently with a switch's (each response is a
@@ -984,7 +1061,7 @@ let agentRunStarts = 0
  * reports a turn's prompt after the turn's own agent_end: a late report for an
  * earlier prompt must not end a newer turn.
  */
-let latestPrompt: { generation: number; runsAtSend: number } | null = null
+let latestPrompt: { generation: number; runsAtSend: number; onResult?: (event: PiPromptResultEvent) => void } | null = null
 
 /** The chat text for a prompt the engine refused, which may come with no reason. */
 function refusalText(reason: string): string {
@@ -1090,6 +1167,17 @@ export function turnActivityTimes(): { startedAt: number; lastEventAt: number } 
   return { startedAt: turnStartedAt, lastEventAt: lastAgentEventAt }
 }
 
+// Streamed text waits for the next frame (createFrameBatch). A held update
+// belongs to the chat shown when it arrived: one that comes due after a switch
+// is dropped, and the chat now shown fills its stream from main.
+const streamUpdates = createFrameBatch<{ event: PiRpcEvent; runtimeId: string | null }>(
+  ({ event, runtimeId }) => {
+    const state = useAppStore.getState()
+    if (runtimeId === state.activeSessionRuntimeId) state.handlePiEvent(event)
+  },
+  ({ event }) => event.type === 'message_update',
+)
+
 // Whether the last finished assistant message of the running turn carried an
 // error. A later message (an automatic retry that worked) clears it.
 let turnFailed = false
@@ -1133,25 +1221,36 @@ async function sendTurnCommand(
   set: ZustandSet,
   get: () => AppState & AppActions,
   send: () => Promise<unknown>,
-  outcomeEvent: boolean
-): Promise<void> {
+  outcomeEvent: boolean,
+  onRefused?: () => void,
+): Promise<boolean> {
   const gen = sessionLoadGeneration
   const workspaceId = get().activeWorkspace?.id
   // The answer belongs to the chat the command was sent from.
   const isCurrent = (): boolean => gen === sessionLoadGeneration && workspaceId === get().activeWorkspace?.id
   const runsAtSend = agentRunStarts
   // Set before the command goes out: OMP can report the outcome before its answer.
-  latestPrompt = { generation: gen, runsAtSend }
+  let refused = false
+  const early = new Set<string>()
+  let acknowledgedId: string | undefined = undefined
+  latestPrompt = { generation: gen, runsAtSend, onResult: onRefused && ((event) => {
+    if (!event.id || !promptResultRefusal(event)) return
+    if (!acknowledgedId) early.add(event.id)
+    else if (event.id === acknowledgedId && !refused) { refused = true; onRefused() }
+  }) }
   const response = await send()
-  if (!isCurrent()) return
+  acknowledgedId = (response as { id?: string } | null)?.id
+  refused = !!acknowledgedId && early.has(acknowledgedId)
   // None of these answers starts a turn, so no agent_end will end the stream.
   const refusal = promptRefusal(response)
+  if (!isCurrent()) return !refusal && !refused
   if (refusal) endTurnWithoutAgent(set, get, refusal.reason)
   // OMP answers a local slash command (`/context`) in the response itself.
   else if (promptRanWithoutAgent(response)) endTurnWithoutAgent(set, get)
   else if (agentRunStarts === runsAtSend && !outcomeEvent) {
     await endTurnUnlessRunning(set, get, isCurrent, runsAtSend)
   }
+  return !refusal && !refused
 }
 
 // Keeps the refusal line's React key stable across history loads.
@@ -1450,9 +1549,14 @@ async function applyPinChange(
   }
 }
 
+/** Put a notice in the chat as a system message. */
+function addSystemNotice(get: StoreGet, content: string): void {
+  get().addMessage({ id: generateId(), role: 'system', content, timestamp: Date.now() })
+}
+
 /** Put the reason an action failed in the chat as a system message. */
 function reportChatError(get: StoreGet, errorText: (detail: string) => string, err: unknown): void {
-  get().addMessage({ id: generateId(), role: 'system', content: errorText(formatIpcError(err)), timestamp: Date.now() })
+  addSystemNotice(get, errorText(formatIpcError(err)))
 }
 
 /** The reply of a session command (fork, clone) the agent can refuse. */
@@ -1574,8 +1678,12 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   workflowPanelFilter: null,
   workflowPanelWorkspaceId: null,
   chatScrollBottomNonce: 0,
+  pendingChatSearchJump: null,
   chatSidePanel: null,
-  sidebarOpen: true,
+  splitPanes: [],
+  splitOrder: ['main'],
+  mainSplitWeight: 1,
+  ...readWorkspaceLayout(),
   terminalOpen: false,
   editorTerminalWorkspaces: [],
   shownTerminalSlot: {},
@@ -1639,17 +1747,6 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   commandPaletteOpen: false,
   taskLauncherOpen: false,
   linkedTaskDialog: null,
-  composerDrafts: {},
-  saveComposerDraft: (workspaceId, draft) => set((state) => {
-    // The composer saves on unmount and on workspace change, which also fires
-    // after its workspace was removed; a removed workspace keeps no draft.
-    const isRemovedWorkspace = workspaceId !== '' && !state.workspaces.some((w) => w.id === workspaceId)
-    const composerDrafts = { ...state.composerDrafts }
-    const hasContent = draft.text !== '' || draft.attachments.length > 0
-    if (hasContent && !isRemovedWorkspace) composerDrafts[workspaceId] = draft
-    else delete composerDrafts[workspaceId]
-    return { composerDrafts }
-  }),
   sendQueues: {},
   heldSendQueues: {},
   queuePrompt: (chatId, text, attachments) =>
@@ -1770,6 +1867,39 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     }
   },
 
+  reloadPi: async () => {
+    const { piStatus, isStreaming, piEngine, activeSessionRuntimeId, activeWorkspace } = get()
+    const scopeKey = activeSessionRuntimeId ?? activeWorkspace?.id ?? NO_WORKSPACE_RELOAD_SCOPE
+    if (reloadingScopes.has(scopeKey)) return
+    const agent = agentEngineLabel(piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL
+    if (piStatus === 'starting') {
+      addSystemNotice(get, t('store.messages.reloadWhileStarting', { agent }))
+      return
+    }
+    if (isStreaming) {
+      addSystemNotice(get, t('store.messages.reloadWhileStreaming', { agent }))
+      return
+    }
+    reloadingScopes.add(scopeKey)
+    const isCurrent = captureChatScope(get)
+    try {
+      if (piStatus === 'running') {
+        await get().restartPi()
+      } else {
+        await get().startPi()
+      }
+      if (!isCurrent()) return
+      const next = get()
+      if (next.piStatus === 'running') {
+        addSystemNotice(get, t('store.messages.reloaded', { agent: agentEngineLabel(next.piEngine) ?? DEFAULT_AGENT_ENGINE_LABEL }))
+      } else if (next.piStatus === 'error') {
+        addSystemNotice(get, t('store.messages.error', { detail: next.piError || t('store.messages.unknownError') }))
+      }
+    } finally {
+      reloadingScopes.delete(scopeKey)
+    }
+  },
+
   applyPermissionModeToSessions: async () => {
     const isCurrent = captureChatScope(get)
     const restartedRuntimeIds = await window.piDesktop.pi.applyPermissionMode()
@@ -1810,21 +1940,25 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
 
   // ─── Prompts ──────────────────────────────────────────────────────────
 
-  sendPrompt: async (message, options) => {
+  sendPrompt: async (message, options, onRefused, onDeliveryUnknown) => {
     const trimmed = message.trim().toLowerCase()
     if (trimmed === '/workflow' || trimmed === '/workflows') {
       // Route through the action so a session-scoped filter can never leak
       // into the global view opened from chat.
       get().setWorkflowPanelOpen(true)
-      return
+      return true
     }
     if (trimmed.startsWith('/workflows run ')) get().setWorkflowPanelOpen(true)
 
-    if (!options?.images?.length && isContinueShortcut(message)) {
-      await get().continueTurn()
-      return
+    if (!options?.images?.length && !options?.attachments?.length && trimmed === RELOAD_COMMAND) {
+      await get().reloadPi()
+      return true
     }
-    if (get().piStatus !== 'running' && !(await startStoppedRuntime(get))) return
+
+    if (!options?.images?.length && isContinueShortcut(message)) {
+      return get().continueTurn()
+    }
+    if (get().piStatus !== 'running' && !(await startStoppedRuntime(get))) return false
     releaseInterruptedSendQueue(set, get().activeSessionRuntimeId)
 
     const { sessionState, settings } = get()
@@ -1857,17 +1991,17 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       if (isStreaming) {
         // Queue as steering during streaming, carrying any image attachments.
         recordLocalEcho(message, get().commands)
-        await window.piDesktop.commands.steer(message, options?.images)
+        return !promptRefusal(await window.piDesktop.commands.steer(message, options?.images))
       } else {
         const prompt = settings?.permissionMode === 'plan-readonly'
           ? buildPlanningPrompt(message)
           : message
-        // Record the text actually sent (plan mode wraps it), not the text
-        // displayed — Pi's message_start echo carries the sent form.
-        recordLocalEcho(prompt, get().commands)
-        await sendTurnCommand(set, get, () => window.piDesktop.commands.prompt(prompt, options), reportsPromptOutcome(get().piEngine))
+        // The echo is matched after parsing, which drops the plan-mode wrapper.
+        recordLocalEcho(stripInjectedPreamble(prompt), get().commands)
+        return await sendTurnCommand(set, get, () => window.piDesktop.commands.prompt(prompt, options), reportsPromptOutcome(get().piEngine), onRefused)
       }
     } catch (err) {
+      onDeliveryUnknown?.()
       get().addMessage({
         id: generateId(),
         role: 'system',
@@ -1875,6 +2009,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         timestamp: Date.now(),
       })
       if (!isStreaming) set({ isStreaming: false })
+      return false
     }
   },
 
@@ -1910,7 +2045,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   },
 
   continueTurn: async () => {
-    if (get().piStatus !== 'running' && !(await startStoppedRuntime(get))) return
+    if (get().piStatus !== 'running' && !(await startStoppedRuntime(get))) return false
     const { isStreaming, activeSessionRuntimeId } = get()
     if (isStreaming) {
       // Continuing a running turn stops it first, as the Stop button does: its
@@ -1922,7 +2057,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     }
     try {
       // OMP sends no prompt_result for resume, and Pi none at all.
-      await sendTurnCommand(set, get, () => window.piDesktop.commands.continueTurn(), false)
+      return await sendTurnCommand(set, get, () => window.piDesktop.commands.continueTurn(), false)
     } catch (err) {
       get().addMessage({
         id: generateId(),
@@ -1931,6 +2066,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         timestamp: Date.now(),
       })
       if (!isStreaming) set({ isStreaming: false })
+      return false
     }
   },
 
@@ -2449,7 +2585,9 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     }
   },
 
-  openSessionItem: async (session) => {
+  openSessionItem: async (session, options) => {
+    const intent = ++chatSearchJumpSeq
+    if (get().pendingChatSearchJump) set({ pendingChatSearchJump: null })
     // Auto-switch workspace if the session is from a different project. Skip
     // the resume+history load — switchSession below loads the target session
     // once. Paths are compared the way main compares them (case-insensitive on
@@ -2467,13 +2605,24 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         if (newWs && !(await get().activateWorkspace(newWs.id, { awaitingSession: true }))) return
       }
     }
+    if (intent !== chatSearchJumpSeq) return
     // switchSession's working-workspace guard covers the live-turn cases from
     // here on: the turn's own session re-attaches instead of switching, and
     // opening a different session of a mid-turn workspace warns first.
     await get().switchSession(session.path, projectPath)
+    if (intent !== chatSearchJumpSeq) return
+    if (options?.searchQuery) {
+      const jump = createChatSearchJumpRequest(session, options.searchQuery, intent)
+      if (jump) set({ pendingChatSearchJump: jump })
+    }
     // Bring the chat into view (may be on Settings/Notes/etc.). In-app
     // switches keep their remembered scroll position, so no force-to-bottom.
     get().setCurrentView('chat')
+  },
+
+  consumeChatSearchJump: (nonce) => {
+    if (get().pendingChatSearchJump?.nonce !== nonce) return
+    set({ pendingChatSearchJump: null })
   },
 
   refreshSessionState: async () => {
@@ -2552,7 +2701,11 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       const activeHasContent =
         (sessionState?.messageCount ?? 0) > 0 || get().messages.some((message) => message.role === 'user')
       const hasActiveSession = activeHasContent && sessionState?.sessionFile
-        ? list.some((item) => item.path === sessionState.sessionFile || item.sessionId === sessionState.sessionId)
+        ? list.some((item) =>
+            pathsEqual(item.path, sessionState.sessionFile!) ||
+            item.sessionId === sessionState.sessionId ||
+            (item.piSessionId !== undefined && item.piSessionId === sessionState.sessionId)
+          )
         : false
 
       const sessionList = hasActiveSession
@@ -2743,6 +2896,12 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     return true
   },
 
+  setFastMode: async (enabled) => {
+    const response = await window.piDesktop.fastMode.set(enabled) as { success?: boolean; error?: string } | null
+    if (!response?.success) throw new Error(response?.error || t('store.messages.unknownError'))
+    await get().refreshSessionState()
+  },
+
   cycleThinkingLevel: async () => {
     try {
       const response = await window.piDesktop.thinking.cycleLevel() as { success?: boolean } | null
@@ -2840,7 +2999,74 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     return true
   },
 
-  toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
+  openSplitPane: (target, index) => {
+    const { splitOrder, splitPanes } = get()
+    const slot = SPLIT_PANE_SLOTS.find((candidate) => !splitOrder.includes(candidate))
+    if (slot === undefined) return false
+    const order = splitOrder.slice()
+    order.splice(index ?? order.length, 0, slot)
+    set({
+      currentView: 'chat',
+      splitOrder: order,
+      splitPanes: [...splitPanes, { slot, target: target ?? null, focus: true, runtimeId: null, weight: 1 }],
+    })
+    return true
+  },
+  placeSplitColumn: (source, target, placement) => {
+    const { splitOrder, splitPanes, sessionRuntimes, openSplitPane } = get()
+    const to = splitOrder.indexOf(target)
+    if (to < 0) return
+    let column: SplitColumn
+    if (typeof source === 'object') {
+      const runtime = sessionRuntimes[source.runtimeId]
+      if (!runtime || runtime.closed) return
+      const pane = splitPanes.find((item) => item.runtimeId === runtime.runtimeId)
+      if (!pane) {
+        openSplitPane(source, to + (placement === 'before' ? 0 : 1))
+        return
+      }
+      column = pane.slot
+    } else column = source
+    const from = splitOrder.indexOf(column)
+    if (from < 0 || from === to) return
+    const order = splitOrder.slice()
+    if (placement === 'swap') {
+      order[from] = target
+      order[to] = column
+    } else {
+      order.splice(from, 1)
+      order.splice(order.indexOf(target) + (placement === 'after' ? 1 : 0), 0, column)
+    }
+    if (order[from] !== column) set({ splitOrder: order })
+  },
+  closeSplitPane: (slot) => {
+    set((state) => {
+      const splitPanes = state.splitPanes.filter((pane) => pane.slot !== slot)
+      // The next split starts from equal columns again.
+      const splitOrder = state.splitOrder.filter((column) => column !== slot)
+      return { splitPanes, splitOrder, ...(splitPanes.length ? {} : { mainSplitWeight: 1 }) }
+    })
+    // Unbinding releases the session; main closes it only if the pane merely looked at it.
+    window.piDesktop.splitPanes[slot].newDraft().catch((error: unknown) => console.error('[split-pane] Failed to release a pane:', error))
+  },
+  resizeSplitColumns: (left, right, leftShare) => set((state) => {
+    const weightOf = (column: 'main' | SplitPaneSlot): number =>
+      column === 'main' ? state.mainSplitWeight : state.splitPanes.find((pane) => pane.slot === column)?.weight ?? 1
+    const total = weightOf(left) + weightOf(right)
+    const leftWeight = total * leftShare
+    return {
+      mainSplitWeight: left === 'main' ? leftWeight : right === 'main' ? total - leftWeight : state.mainSplitWeight,
+      splitPanes: state.splitPanes.map((pane) =>
+        pane.slot === left ? { ...pane, weight: leftWeight } : pane.slot === right ? { ...pane, weight: total - leftWeight } : pane),
+    }
+  }),
+  setSplitPaneRuntime: (slot, runtimeId) => set((state) => {
+    if (!state.splitPanes.some((pane) => pane.slot === slot && pane.runtimeId !== runtimeId)) return state
+    return { splitPanes: state.splitPanes.map((pane) => pane.slot === slot ? { ...pane, runtimeId } : pane) }
+  }),
+
+  toggleSidebar: () => get().toggleLayout('sidebarOpen'),
+  toggleLayout: (item) => set((state) => toggleWorkspaceLayout(state, item)),
 
   toggleTerminal: () => set((state) => ({ terminalOpen: !state.terminalOpen })),
 
@@ -2900,6 +3126,14 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   clearSettingsDraft: () =>
     set({ settingsDraft: {}, permissionRulesDrafts: { global: null, workspace: null } }),
 
+  settleSettingsDraft: (written) =>
+    set((state) => ({ settingsDraft: unsavedSettingsDraft(state.settingsDraft, written) })),
+
+  settlePermissionRulesDraft: (scope, written) =>
+    set((state) => state.permissionRulesDrafts[scope] === written
+      ? { permissionRulesDrafts: { ...state.permissionRulesDrafts, [scope]: null } }
+      : {}),
+
   setPermissionMode: async (mode) => {
     if (!(await get().confirmSessionChange('permissionMode'))) return
     const updated = await window.piDesktop.settings.save({ permissionMode: mode })
@@ -2920,6 +3154,19 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     try {
       const updated = await window.piDesktop.settings.save({ skillGroups })
       if (get().settings?.skillGroups === skillGroups) set({ settings: updated })
+    } catch {
+      await get().loadSettings()
+    }
+  },
+
+  updateSshHosts: async (change) => {
+    const current = get().settings
+    if (!current) return
+    const sshHosts = change(current.sshHosts)
+    set({ settings: { ...current, sshHosts } })
+    try {
+      const updated = await window.piDesktop.settings.save({ sshHosts })
+      if (get().settings?.sshHosts === sshHosts) set({ settings: updated })
     } catch {
       await get().loadSettings()
     }
@@ -2960,8 +3207,12 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
 
   // ─── Event Handling ───────────────────────────────────────────────────
 
-  handlePiEvent: (event) => {
+  receivePiEvent: (event) => {
     lastAgentEventAt = Date.now()
+    streamUpdates.push({ event, runtimeId: get().activeSessionRuntimeId })
+  },
+
+  handlePiEvent: (event) => {
     if ((event.type === 'message_update' || event.type === 'tool_execution_start' || event.type === 'tool_execution_update') && !get().isStreaming) {
       // An attach can miss agent_start. Live output is stronger evidence than
       // a runtime snapshot that is still loading.
@@ -3189,6 +3440,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         // Before any turn started for it, the prompt ran none: a refusal after
         // admission (its error reaches no message_end), a finished command, or a stop.
         if (latestPrompt?.generation === sessionLoadGeneration && latestPrompt.runsAtSend === agentRunStarts) {
+          latestPrompt.onResult?.(event as PiPromptResultEvent)
           endTurnWithoutAgent(set, get, promptResultRefusal(event as PiPromptResultEvent)?.reason)
         }
         break
@@ -4055,6 +4307,8 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     try {
       const result = await window.piDesktop.session.delete(session.path)
       if (result.ok) {
+        // The deleted session's unsent draft goes with it, in every surface's storage.
+        clearChatDraftsForSession(session.path)
         // Refresh list and prune the archive and pin entries locally
         set((state) => ({
           archivedSessions: withoutSession(state.archivedSessions, session.sessionId),
@@ -4346,7 +4600,8 @@ async function removeConfirmedWorkspace(get: StoreGet, set: ZustandSet, workspac
   try {
     const result = await window.piDesktop.workspace.remove(workspaceId)
     await get().loadWorkspaces()
-    get().saveComposerDraft(workspaceId, EMPTY_COMPOSER_DRAFT)
+    // Every unsent draft scoped to the removed workspace — new tasks included — goes with it.
+    clearChatDraftsForWorkspace(workspaceId)
     // Main stops the workspace's chats without a closed marker for each.
     forgetChats(set, get, Object.values(get().sessionRuntimes)
       .filter((runtime) => runtime.workspaceId === workspaceId)

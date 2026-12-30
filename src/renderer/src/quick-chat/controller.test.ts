@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { beforeEach, test, type TestContext } from 'node:test'
 import { setImmediate as flush } from 'node:timers/promises'
 import { DEFAULT_SETTINGS } from '../../../shared/default-settings'
 import { t } from '../../../shared/i18n'
@@ -7,7 +7,29 @@ import type { ModelInfo, PiExtensionUiRequest, PiResponseEvent, PiRpcEvent, Prom
 import type { QuickChatApi, QuickChatBinding, QuickChatContext, QuickChatSnapshot, QuickChatUpdate } from '../../../shared/quick-chat'
 import { THEME_SCHEMA_V1 } from '../../../shared/theme/theme-file'
 import { QuickChatController } from './controller'
+import type { FrameScheduler } from '../frame-batch'
 import { targetOptions } from './presentation'
+import { chatDraftKey, clearChatDraftsWhere, readSshChatDraft } from '../utils/ssh-chat-draft'
+
+// Every harness reuses the same session paths, so a previous test's in-window
+// draft copy must not leak into the next test's composer.
+beforeEach(() => { clearChatDraftsWhere(() => true) })
+
+/** A fake `window.localStorage` backed by a Map the test can inspect and prefill. */
+function draftStorage(ctx: TestContext): { rows: Map<string, string>; storage: Storage } {
+  const rows = new Map<string, string>()
+  const storage = {
+    getItem: (k: string) => rows.get(k) ?? null,
+    setItem: (k: string, v: string) => rows.set(k, v),
+    removeItem: (k: string) => rows.delete(k),
+    key: (index: number) => [...rows.keys()][index] ?? null,
+    get length() { return rows.size },
+  } as unknown as Storage
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: storage } })
+  ctx.after(() => { if (original) Object.defineProperty(globalThis, 'window', original); else Reflect.deleteProperty(globalThis, 'window') })
+  return { rows, storage }
+}
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (error: Error) => void } {
   // The renderer's ES2022 library target does not expose Promise.withResolvers.
@@ -20,7 +42,7 @@ function binding(id: string, version = 1): QuickChatBinding {
   return { version, runtime: { runtimeId: id, workspaceId: `workspace-${id}`, sessionPath: `/sessions/${id}.jsonl`, sessionId: id, status: 'running', pid: 12, error: null, activity: null, active: id === 'B' } }
 }
 function snapshot(target: QuickChatBinding, patch: Partial<QuickChatSnapshot> = {}): QuickChatSnapshot {
-  return { binding: target, messages: [], streaming: null, request: null, model: null, thinkingLevel: null, permissionMode: null, ...patch }
+  return { binding: target, messages: [], streaming: null, request: null, model: null, thinkingLevel: null, fastModeEnabled: null, fastModeActive: null, permissionMode: null, ...patch }
 }
 function message(text: string, id: string, role = 'assistant'): Record<string, unknown> {
   return { id, role, content: [{ type: 'text', text }], timestamp: 1730000000000 }
@@ -32,14 +54,32 @@ function model(provider: string, id: string, efforts?: string[]): ModelInfo {
 function typeDraft(controller: QuickChatController, text: string): void {
   controller.saveDraft({ text, attachments: controller.getState().attachments })
 }
-function harness(initial: QuickChatBinding | null = binding('A')): {
+/** Frames that come only when the test paints one. */
+type ManualFrames = FrameScheduler & { paint: () => void }
+function manualFrames(): ManualFrames {
+  let next = 1
+  const callbacks = new Map<number, () => void>()
+  return {
+    request: (callback) => { callbacks.set(next, callback); return next++ },
+    cancel: (handle) => { callbacks.delete(handle) },
+    paint: () => {
+      const due = [...callbacks.values()]
+      callbacks.clear()
+      for (const callback of due) callback()
+    },
+  }
+}
+/** `emit` and `event` paint a frame after each update; `deliver` leaves the painting to the test. */
+function harness(initial: QuickChatBinding | null = binding('A'), sshHost?: string, surface?: string): {
   api: QuickChatApi; controller: QuickChatController; context: QuickChatContext
   emit: (update: QuickChatUpdate) => void; event: (event: PiRpcEvent, target?: QuickChatBinding) => void
+  deliver: (event: PiRpcEvent) => void; frames: ManualFrames
   submissions: Array<{ version: number; text: string; mode: 'prompt' | 'steer'; images?: PromptImage[]; model?: { provider: string; modelId: string }; thinkingLevel?: string }>
   answers: Array<{ version: number; id: string; response: Record<string, unknown> }>
   creations: string[]; stops: number[]
   modelCalls: Array<{ provider: string; modelId: string; version: number }>
   thinkingCalls: Array<{ level: string; version: number }>
+  fastModeCalls: Array<{ enabled: boolean; version: number }>
   picks: () => number
   hides: () => number
 } {
@@ -60,6 +100,8 @@ function harness(initial: QuickChatBinding | null = binding('A')): {
   const answers: Array<{ version: number; id: string; response: Record<string, unknown> }> = []
   const modelCalls: Array<{ provider: string; modelId: string; version: number }> = []
   const thinkingCalls: Array<{ level: string; version: number }> = []
+  const fastModeCalls: Array<{ enabled: boolean; version: number }> = []
+  const frames = manualFrames()
   const api: QuickChatApi = {
     getContext: async () => context,
     selectTarget: async (target) => {
@@ -89,15 +131,175 @@ function harness(initial: QuickChatBinding | null = binding('A')): {
     openSettings: async () => {},
     setRuntimeModel: async (input) => { modelCalls.push({ provider: input.provider, modelId: input.modelId, version: input.version }); return { type: 'response', command: 'set_model', success: true } },
     setRuntimeThinking: async (input) => { thinkingCalls.push({ level: input.level, version: input.version }); return { type: 'response', command: 'set_thinking_level', success: true } },
+    setRuntimeFastMode: async (input) => { fastModeCalls.push({ enabled: input.enabled, version: input.version }); return { type: 'response', command: 'set_fast_mode', success: true } },
     hide: async () => { hides++ }, openInMain: async () => {},
     onUpdate: (callback) => { listener = callback; return () => { listener = null } },
     reportRendererError: async () => undefined,
   }
-  return { api, controller: new QuickChatController(api), context, submissions, answers, creations, stops, hides: () => hides, modelCalls, thinkingCalls, picks: () => picks,
-    emit: (update) => { listener?.(update) },
-    event: (event, target = current!) => { listener?.({ type: 'event', event, version: target.version, runtimeId: target.runtime.runtimeId }) },
+  const deliver = (event: PiRpcEvent, target = current!): void => {
+    listener?.({ type: 'event', event, version: target.version, runtimeId: target.runtime.runtimeId })
+  }
+  return { api, controller: new QuickChatController(api, frames, sshHost, surface), context, submissions, answers, creations, stops, hides: () => hides, modelCalls, thinkingCalls, fastModeCalls, picks: () => picks,
+    emit: (update) => { listener?.(update); frames.paint() },
+    event: (event, target) => { deliver(event, target); frames.paint() },
+    deliver, frames,
   }
 }
+
+test('SSH pane restores by session path, not runtime; refusal retains the local copy, acceptance removes it', async (ctx) => {
+  const rows = new Map<string, string>()
+  const storage = { getItem: (k: string) => rows.get(k) ?? null, setItem: (k: string, v: string) => rows.set(k, v), removeItem: (k: string) => rows.delete(k) }
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: storage } })
+  ctx.after(() => { if (original) Object.defineProperty(globalThis, 'window', original); else Reflect.deleteProperty(globalThis, 'window') })
+  const target = binding('A')
+  const first = harness(target, 'user@host')
+  const key = chatDraftKey('user@host', first.context.workspaces[0], target.runtime.sessionPath)
+  const draft = { text: '/command not sent', attachments: [{ kind: 'file' as const, name: 'archive', path: '/remote/file', stageId: 'stage' }] }
+  rows.set(key, JSON.stringify(draft))
+  first.controller.start()
+  await flush()
+  assert.deepEqual(first.controller.readDraft(), draft)
+  assert.equal(first.submissions.length, 0)
+  first.api.submitText = async () => ({ type: 'response', command: 'prompt', success: false, error: 'denied' })
+  assert.equal(await first.controller.submit(), false)
+  assert.deepEqual(readSshChatDraft(key), draft)
+  await first.controller.newTask()
+  typeDraft(first.controller, 'only in this new task')
+  // The new task's draft is durable under its own key; the saved session's is untouched.
+  const newKey = chatDraftKey('user@host', first.context.workspaces[0], null, 'quick')
+  assert.deepEqual(readSshChatDraft(key), draft)
+  assert.deepEqual(readSshChatDraft(newKey), { text: 'only in this new task', attachments: [] })
+  assert.equal(rows.size, 2)
+  first.controller.dispose()
+  const second = harness({ ...target, runtime: { ...target.runtime, runtimeId: 'replacement' } }, 'user@host')
+  second.controller.start()
+  await flush()
+  assert.deepEqual(second.controller.readDraft(), draft)
+  assert.equal(second.submissions.length, 0)
+  assert.equal(await second.controller.submit(), true)
+  assert.equal(rows.has(key), false)
+  assert.deepEqual(readSshChatDraft(newKey), { text: 'only in this new task', attachments: [] })
+  second.controller.dispose()
+})
+
+test('SSH pane marks a draft whose send failed without an answer as possibly sent, across a reopen', async (ctx) => {
+  const rows = new Map<string, string>()
+  const storage = { getItem: (k: string) => rows.get(k) ?? null, setItem: (k: string, v: string) => rows.set(k, v), removeItem: (k: string) => rows.delete(k) }
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: storage } })
+  ctx.after(() => { if (original) Object.defineProperty(globalThis, 'window', original); else Reflect.deleteProperty(globalThis, 'window') })
+  const target = binding('A')
+  const first = harness(target, 'user@host')
+  first.controller.start()
+  await flush()
+  typeDraft(first.controller, 'run the migration')
+  first.api.submitText = async () => { throw new Error('SSH link closed') }
+  assert.equal(await first.controller.submit(), false)
+  assert.equal(first.controller.getState().sendUnconfirmed, true)
+  first.controller.dispose()
+  const reopened = harness(target, 'user@host')
+  reopened.controller.start()
+  await flush()
+  assert.equal(reopened.controller.readDraft().text, 'run the migration')
+  assert.equal(reopened.controller.getState().sendUnconfirmed, true)
+  typeDraft(reopened.controller, '')
+  assert.equal(reopened.controller.getState().sendUnconfirmed, false)
+  assert.equal(rows.size, 0)
+  reopened.controller.dispose()
+})
+
+test('local pane restores a saved session draft across a reopen without sending it; refusal keeps it, acceptance clears it', async (ctx) => {
+  const { rows } = draftStorage(ctx)
+  const target = binding('A')
+  const first = harness(target)
+  const key = chatDraftKey(undefined, first.context.workspaces[0], target.runtime.sessionPath)
+  first.controller.start()
+  await flush()
+  typeDraft(first.controller, 'local unsent draft')
+  first.api.submitText = async () => ({ type: 'response', command: 'prompt', success: false, error: 'denied' })
+  assert.equal(await first.controller.submit(), false)
+  assert.equal(first.controller.readDraft().text, 'local unsent draft')
+  assert.deepEqual(readSshChatDraft(key), { text: 'local unsent draft', attachments: [] })
+  first.controller.dispose()
+
+  const reopened = harness(target)
+  reopened.controller.start()
+  await flush()
+  assert.equal(reopened.controller.readDraft().text, 'local unsent draft')
+  assert.equal(reopened.submissions.length, 0, 'recovery fills the composer, it never replays the draft')
+  assert.equal(await reopened.controller.submit(), true)
+  assert.equal(rows.has(key), false)
+  assert.equal(reopened.controller.readDraft().text, '')
+  reopened.controller.dispose()
+})
+
+test('a local new-task draft survives a reopen and is cleared, not migrated, when its first send lands', async (ctx) => {
+  const { rows } = draftStorage(ctx)
+  const first = harness(null)
+  const newKey = chatDraftKey(undefined, first.context.workspaces[0], null, 'quick')
+  first.controller.start()
+  await flush()
+  typeDraft(first.controller, 'draft for a fresh task')
+  assert.deepEqual(readSshChatDraft(newKey), { text: 'draft for a fresh task', attachments: [] })
+  first.controller.dispose()
+
+  const reopened = harness(null)
+  reopened.controller.start()
+  await flush()
+  assert.equal(reopened.controller.readDraft().text, 'draft for a fresh task')
+  assert.equal(reopened.submissions.length, 0)
+  assert.equal(await reopened.controller.submit(), true)
+  assert.equal(reopened.submissions.at(-1)?.text, 'draft for a fresh task')
+  const createdKey = chatDraftKey(undefined, reopened.context.workspaces[0], reopened.controller.getState().binding?.runtime.sessionPath)
+  assert.equal(rows.has(newKey), false, 'the sent text is not left behind as a new-task draft')
+  assert.equal(rows.has(createdKey), false, 'nor parked under the created session')
+  reopened.controller.dispose()
+})
+
+test('an unsaved runtime keeps its draft under its surface key and migrates it when the session path appears', async (ctx) => {
+  const { rows } = draftStorage(ctx)
+  const unsaved = binding('A')
+  unsaved.runtime.sessionPath = null
+  const surface = 'split:1'
+  const h = harness(unsaved, undefined, surface)
+  const newKey = chatDraftKey(undefined, h.context.workspaces[0], null, surface)
+  const savedKey = chatDraftKey(undefined, h.context.workspaces[0], '/sessions/A.jsonl', surface)
+  h.controller.start()
+  await flush()
+  typeDraft(h.controller, 'typed before the path existed')
+  assert.deepEqual(readSshChatDraft(newKey), { text: 'typed before the path existed', attachments: [] })
+  h.emit({ type: 'binding', binding: { ...unsaved, version: 2, runtime: { ...unsaved.runtime, sessionPath: '/sessions/A.jsonl' } } })
+  await flush()
+  assert.equal(h.controller.readDraft().text, 'typed before the path existed')
+  assert.equal(rows.has(newKey), false, 'the unsaved copy retires on migration')
+  assert.deepEqual(readSshChatDraft(savedKey), { text: 'typed before the path existed', attachments: [] })
+  assert.equal(h.submissions.length, 0)
+  h.controller.dispose()
+})
+
+test('two panes drafting new tasks in one project keep separate drafts across a reopen', async (ctx) => {
+  draftStorage(ctx)
+  const first = harness(null, undefined, 'split:1')
+  const second = harness(null, undefined, 'split:2')
+  first.controller.start()
+  second.controller.start()
+  await flush()
+  typeDraft(first.controller, 'pane one only')
+  typeDraft(second.controller, 'pane two only')
+  first.controller.dispose()
+  second.controller.dispose()
+
+  const reopenedFirst = harness(null, undefined, 'split:1')
+  const reopenedSecond = harness(null, undefined, 'split:2')
+  reopenedFirst.controller.start()
+  reopenedSecond.controller.start()
+  await flush()
+  assert.equal(reopenedFirst.controller.readDraft().text, 'pane one only')
+  assert.equal(reopenedSecond.controller.readDraft().text, 'pane two only')
+  reopenedFirst.controller.dispose()
+  reopenedSecond.controller.dispose()
+})
 
 test('popup stays bound while main changes active session, filters events, and isolates drafts', async () => {
   const h = harness()
@@ -156,14 +358,31 @@ test('offset deltas recover missing prefixes and snapshot overlap never duplicat
   h.api.getSnapshot = () => pending.promise
   h.controller.start()
   await flush()
-  h.event({ type: 'message_update', message: {}, assistantMessageEvent: { type: 'text_delta', delta: ' world', offset: 5 } })
-  h.event({ type: 'message_update', message: {}, assistantMessageEvent: { type: 'thinking_delta', delta: 'ing', offset: 5 } })
+  h.event({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: ' world', offset: 5 } })
+  h.event({ type: 'message_update', assistantMessageEvent: { type: 'thinking_delta', delta: 'ing', offset: 5 } })
   pending.resolve(snapshot(binding('A'), { streaming: { content: 'Hello world', thinking: 'Thinking' } }))
   await flush()
   assert.equal(h.controller.getState().content, 'Hello world')
   assert.equal(h.controller.getState().thinking, 'Thinking')
-  h.event({ type: 'message_update', message: {}, assistantMessageEvent: { type: 'text_delta', delta: '!', offset: 11 } })
+  h.event({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: '!', offset: 11 } })
   assert.equal(h.controller.getState().content, 'Hello world!')
+  h.controller.dispose()
+})
+
+test('streamed text waits for a frame, and any other event applies it first', async () => {
+  const h = harness()
+  h.controller.start()
+  await flush()
+  h.deliver({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'Hel', offset: 0 } })
+  h.deliver({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'lo', offset: 3 } })
+  assert.equal(h.controller.getState().content, '')
+  h.frames.paint()
+  assert.equal(h.controller.getState().content, 'Hello')
+
+  h.deliver({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: ' there', offset: 5 } })
+  h.deliver({ type: 'tool_execution_start', toolCallId: 'read-1', toolName: 'read', args: { path: 'a.ts' } })
+  assert.equal(h.controller.getState().content, 'Hello there')
+  assert.equal(h.controller.getState().tools.get('read-1')?.name, 'read')
   h.controller.dispose()
 })
 
@@ -176,7 +395,7 @@ test('a snapshot for one assistant message cannot fill a later message', async (
   const loading = h.controller.reloadSnapshot()
   h.event({ type: 'message_end', message: message('old answer', 'old') })
   h.event({ type: 'agent_start' })
-  h.event({ type: 'message_update', message: {}, assistantMessageEvent: { type: 'text_delta', delta: 'New', offset: 0 } })
+  h.event({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'New', offset: 0 } })
   pending.resolve(snapshot(binding('A'), { streaming: { content: 'old answer long enough to overwrite', thinking: 'old reasoning' } }))
   await loading
   assert.equal(h.controller.getState().content, 'New')
@@ -515,7 +734,7 @@ test('another prompt result cannot restore a steer draft or erase a running answ
   const running = binding('A')
   running.runtime.activity = 'working'
   h.api.getSnapshot = async () => snapshot(running, { streaming: { content: 'still working', thinking: '' } })
-  h.event({ type: 'message_update', message: { role: 'assistant' }, assistantMessageEvent: { type: 'text_delta', delta: 'still working', offset: 0 } })
+  h.event({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'still working', offset: 0 } })
   typeDraft(h.controller, 'steer the running task')
   await h.controller.submit()
   h.event({ type: 'prompt_result', id: 'main-window-command', agentInvoked: false, status: 'error', error: { message: 'unrelated refusal' } })
@@ -1009,9 +1228,12 @@ test('model/thinking choices are refused while a request waits for an answer', a
   assert.equal(chosen, false)
   const thinking = await h.controller.setThinkingChoice('high')
   assert.equal(thinking, false)
+  const fastMode = await h.controller.setFastModeChoice(true)
+  assert.equal(fastMode, false)
   assert.equal(h.controller.getState().preparedModel, null)
   assert.deepEqual(h.modelCalls, [])
   assert.deepEqual(h.thinkingCalls, [])
+  assert.deepEqual(h.fastModeCalls, [])
   h.controller.dispose()
 })
 
@@ -1023,6 +1245,23 @@ test('a thinking choice on an idle running session switches live and is not kept
   assert.equal(chosen, true)
   assert.deepEqual(h.thinkingCalls, [{ level: 'high', version: 1 }])
   assert.equal(h.controller.getState().preparedThinkingLevel, null)
+  h.controller.dispose()
+})
+
+test('fast mode applies live, refreshes engine state, and preserves an unsupported-model error', async () => {
+  const h = harness()
+  h.controller.start()
+  await flush()
+  h.api.getSnapshot = async () => snapshot(h.controller.getState().binding!, { fastModeEnabled: true, fastModeActive: true })
+  assert.equal(await h.controller.setFastModeChoice(true), true)
+  assert.deepEqual(h.fastModeCalls, [{ enabled: true, version: 1 }])
+  assert.equal(h.controller.getState().fastModeEnabled, true)
+  assert.equal(h.controller.getState().fastModeActive, true)
+  h.api.setRuntimeFastMode = async () => { throw new Error('Fast mode is unavailable for the current model.') }
+  assert.equal(await h.controller.setFastModeChoice(false), false)
+  assert.equal(h.controller.getState().error, 'Fast mode is unavailable for the current model.')
+  assert.equal(h.controller.getState().fastModeEnabled, true)
+  assert.equal(h.controller.getState().switching, false)
   h.controller.dispose()
 })
 
@@ -1209,7 +1448,7 @@ test('stream activity cannot hide the confirmed model and thinking level from a 
     const loading = h.controller.reloadSnapshot()
     h.event({ type: 'agent_start' })
     h.event({
-      type: 'message_update', message: {},
+      type: 'message_update',
       assistantMessageEvent: { type: 'text_delta', delta: 'Live answer', offset: 0 },
     })
     pending.resolve(snapshot(binding('A'), {

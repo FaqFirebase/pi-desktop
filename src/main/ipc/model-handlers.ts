@@ -33,6 +33,11 @@ export function registerModelHandlers(ctx: IpcContext): void {
     return getActivePi().sendCommand({ type: 'get_available_models' })
   })
 
+  ipcMain.handle(IPC_CHANNELS.FAST_MODE_SET, async (_event, enabled: unknown) => {
+    if (typeof enabled !== 'boolean') throw new Error('enabled must be a boolean')
+    return changeModelState({ type: 'set_fast_mode', enabled })
+  })
+
   ipcMain.handle(IPC_CHANNELS.THINKING_SET_LEVEL, async (_event, level: unknown) => {
     if (!isString(level)) throw new Error('level must be a string')
     return changeModelState({ type: 'set_thinking_level', level })

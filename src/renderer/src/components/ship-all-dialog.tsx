@@ -155,15 +155,15 @@ export function ShipAllDialog({ workspaceId, rows, defaultTitle, onClose, onShip
             <>
               <label className="block text-xs text-muted">
                 {t('conveyor.dialog.commitMessageLabel')}
-                <textarea autoFocus rows={3} value={message} onChange={(event) => setMessage(event.target.value)} disabled={busy} className={`${FIELD} resize-y`} />
+                <textarea autoFocus dir="auto" rows={3} value={message} onChange={(event) => setMessage(event.target.value)} disabled={busy} className={`${FIELD} resize-y`} />
               </label>
               <label className="block text-xs text-muted">
                 {t('conveyor.dialog.titleLabel')}
-                <input value={title} onChange={(event) => setTitle(event.target.value)} disabled={busy} className={FIELD} />
+                <input dir="auto" value={title} onChange={(event) => setTitle(event.target.value)} disabled={busy} className={FIELD} />
               </label>
               <label className="block text-xs text-muted">
                 {t('conveyor.dialog.descriptionLabel')}
-                <textarea rows={5} value={body} onChange={(event) => setBody(event.target.value)} disabled={busy} className={`${FIELD} resize-y`} />
+                <textarea dir="auto" rows={5} value={body} onChange={(event) => setBody(event.target.value)} disabled={busy} className={`${FIELD} resize-y`} />
               </label>
               <fieldset className="min-w-0">
                 <legend className="text-xs text-muted">{t('repoSets.ship.repositoriesLabel')}</legend>

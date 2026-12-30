@@ -21,7 +21,14 @@ import {
   Maximize2,
   Minimize2,
   Trash2,
+  Send,
 } from 'lucide-react'
+import { buildContextMentionAttachment } from '../utils/context-mentions'
+import {
+  extractTerminalContext,
+  registerWorkspaceTerminalReader,
+  unregisterWorkspaceTerminalReader,
+} from '../utils/terminal-context'
 
 // Build the xterm color theme from the active app theme's CSS variables so the
 // terminal matches whichever theme (dark/light/nord/gruvbox/breeze) is applied.
@@ -112,6 +119,8 @@ function TerminalFrame({ workspaceId, visible }: { workspaceId: string; visible:
   const panelRef = useRef<HTMLDivElement>(null)
   const [programLabels, setProgramLabels] = useState<Partial<Record<TerminalSlot, string>>>({})
   const terminalsRef = useRef<Partial<Record<TerminalSlot, XTerm>>>({})
+  const shownSlotRef = useRef<TerminalSlot>(shownSlot)
+  shownSlotRef.current = shownSlot
 
   const registerTerminal = useCallback((slot: TerminalSlot, terminal: XTerm | null) => {
     if (terminal) terminalsRef.current[slot] = terminal
@@ -121,7 +130,29 @@ function TerminalFrame({ workspaceId, visible }: { workspaceId: string; visible:
     setProgramLabels((labels) => ({ ...labels, [slot]: label }))
   }, [])
 
-  const sessionProps = { workspaceId, maximized, registerTerminal, setProgramLabel }
+  // The selection or recent output of the terminal on screen, else of the shell.
+  const readShownTerminal = useCallback((): string => {
+    const terminal = terminalsRef.current[shownSlotRef.current] ?? terminalsRef.current.shell
+    return terminal ? extractTerminalContext(terminal) : ''
+  }, [])
+
+  useEffect(() => {
+    registerWorkspaceTerminalReader(workspaceId, readShownTerminal)
+    return () => unregisterWorkspaceTerminalReader(workspaceId, readShownTerminal)
+  }, [workspaceId, readShownTerminal])
+
+  const sendToChat = useCallback((rawText?: string) => {
+    const attachment = buildContextMentionAttachment('terminal', rawText ?? readShownTerminal(), Date.now())
+    if (!attachment) return
+    if (useAppStore.getState().stagePickedAttachments(workspaceId, [attachment])) {
+      // A maximized terminal leaves the composer no height: restore it so the
+      // attachment and the focused composer are on screen.
+      setMaximized(false)
+      useAppStore.setState({ composerFocusRequested: true })
+    }
+  }, [workspaceId, readShownTerminal])
+
+  const sessionProps = { workspaceId, maximized, registerTerminal, setProgramLabel, onSendToChat: sendToChat }
 
   return (
     <div
@@ -171,6 +202,15 @@ function TerminalFrame({ workspaceId, visible }: { workspaceId: string; visible:
         </div>
         <div className="flex items-center gap-1">
           <button
+            type="button"
+            onClick={() => sendToChat()}
+            className="rounded p-1 text-faint hover:text-muted transition-colors"
+            title={t('terminal.sendToChatTitle')}
+            aria-label={t('common.sendToChat')}
+          >
+            <Send size={12} />
+          </button>
+          <button
             onClick={() => terminalsRef.current[shownSlot]?.clear()}
             className="rounded p-1 text-faint hover:text-muted transition-colors"
             title={t('terminal.clearTitle')}
@@ -210,13 +250,14 @@ interface TerminalSessionProps {
   maximized: boolean
   registerTerminal: (slot: TerminalSlot, terminal: XTerm | null) => void
   setProgramLabel: (slot: TerminalSlot, label: string) => void
+  onSendToChat: (text?: string) => void
 }
 
 // One PTY's xterm. The shell starts when first shown and restarts on a key
 // after it exits. The editor starts once on mount; its exit closes its tab.
 // The editor's PTY is not stopped on unmount: a remount (a changed folder)
 // attaches to the running editor, and main stops it with the workspace.
-function TerminalSession({ workspaceId, slot, visible, maximized, registerTerminal, setProgramLabel }: TerminalSessionProps): React.JSX.Element {
+function TerminalSession({ workspaceId, slot, visible, maximized, registerTerminal, setProgramLabel, onSendToChat }: TerminalSessionProps): React.JSX.Element {
   const { i18n } = useTranslation()
   const appliedThemeId = useAppliedThemeId()
   const fontSize = useAppStore(selectTerminalFontSize)
@@ -370,7 +411,7 @@ function TerminalSession({ workspaceId, slot, visible, maximized, registerTermin
           if (terminal) {
             showContextMenu(
               e,
-              buildTerminalContextMenu(terminal, usesCtrlClipboardShortcuts(window.piDesktop.system.platform))
+              buildTerminalContextMenu(terminal, usesCtrlClipboardShortcuts(window.piDesktop.system.platform), onSendToChat)
             )
           }
         }}

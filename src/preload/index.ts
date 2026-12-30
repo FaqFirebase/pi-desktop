@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { KeepAwakeStatus } from '../shared/keep-awake'
+import type { CheckpointApi } from '../shared/turn-checkpoint'
 import type { TerminalSlot } from '../shared/terminal-slot'
 import type { DetectedEditor, OpenPathRequest, OpenPathResult } from '../shared/editors'
 import type {
@@ -8,6 +9,8 @@ import type {
   PiStartOptions,
   PiStatus,
   SessionListItem,
+  SessionSearchOptions,
+  SessionSearchMatch,
   SessionDeleteResult,
   ArchivedSessionsMap,
   PinnedSessionsMap,
@@ -52,6 +55,8 @@ import type {
   VoiceProgressEvent,
   VoiceSaveServerKeyResult,
   AttachmentReadResult,
+  StagedAttachmentResult,
+  AttachmentStorage,
   OpenDialogOptions,
   OpenAttachmentDialogOptions,
   PathKindResult,
@@ -100,11 +105,19 @@ import type {
   GitConveyorPullRequestOptions,
   GitConveyorPullRequestResult,
   I18nEnvironment,
+  ModelInfo,
 } from '../shared/ipc-contracts'
 import type { ThemeFile } from '../shared/theme/theme-file'
 import type { SubagentListResult, SubagentTranscriptRef, SubagentTranscriptResult } from '../shared/subagent-task'
+import type { AgentMonitor, AgentChange } from '../shared/agent-monitor'
+import type { RoleSelectors } from '../shared/agent-roles'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
-import type { QuickChatShortcutStatus } from '../shared/quick-chat'
+import {
+  SSH_ALIASES, SSH_ARGUMENT, SSH_CONNECT, SSH_COPY_TEXT, SSH_DISCONNECTED, SSH_INSPECT, SSH_INSTALL, SSH_RECONNECT, isSshCopyText,
+  type SshTarget, type SshProblem, type SshInspection,
+} from '../shared/ssh'
+import type { QuickChatApi, QuickChatShortcutStatus } from '../shared/quick-chat'
+import { SPLIT_PANE_SLOTS, SPLIT_PANE_UPDATE, splitPaneChannels, type SplitPaneSlot, type SplitPaneUpdate } from '../shared/split-pane'
 import type { BrowserPaneGuestEvent } from '../shared/browser-pane'
 import type { ChatImportListing, ChatImportListRequest, ChatImportProgress, ChatImportRequest, ChatImportResult } from '../shared/chat-import'
 
@@ -118,6 +131,17 @@ ipcRenderer.on('menu:settings', () => {
 // ─── Type Definitions for the Exposed API ────────────────────────────────────
 
 interface PiDesktopAPI {
+  ssh: {
+    host: string | null
+    aliases(): Promise<string[]>
+    inspect(host: string): Promise<SshInspection>
+    install(host: string): Promise<SshProblem | 'cancelled' | null>
+    connect(target: SshTarget): Promise<SshProblem | null>
+    reconnect(): Promise<SshProblem | 'cancelled' | null>
+    copyText(text: string): Promise<void>
+    onDisconnect(callback: () => void): () => void
+    setPathPicker(picker: (title: string | undefined, directory: boolean) => Promise<string | null>): void
+  }
   // Pi process lifecycle
   pi: {
     start(options?: PiStartOptions): Promise<PiStatus>
@@ -153,6 +177,7 @@ interface PiDesktopAPI {
     clone(): Promise<unknown>
     list(cwd?: string): Promise<SessionListItem[]>
     listAll(cwd?: string): Promise<SessionListItem[]>
+    search(options: SessionSearchOptions): Promise<SessionSearchMatch[]>
     /** The session any start would continue for a registered project; null means a new session. */
     resumeTarget(cwd: string): Promise<string | null>
     getState(): Promise<unknown>
@@ -182,6 +207,11 @@ interface PiDesktopAPI {
     set(provider: string, modelId: string): Promise<unknown>
     cycle(): Promise<unknown>
     listAvailable(): Promise<unknown>
+  }
+
+  // Fast mode (OMP models that support it)
+  fastMode: {
+    set(enabled: boolean): Promise<unknown>
   }
 
   // Thinking
@@ -385,6 +415,8 @@ interface PiDesktopAPI {
     remove(id: string): Promise<void>
   }
 
+  checkpoints: CheckpointApi
+
   // File operations
   files: {
     /** One folder of the active workspace ('' = its root), in tree order. */
@@ -393,6 +425,10 @@ interface PiDesktopAPI {
     searchContent(query: string): Promise<FileSearchResult[]>
     read(path: string): Promise<string>
     readAttachment(path: string): Promise<AttachmentReadResult>
+    stageDroppedAttachment(name: string, dataBase64: string): Promise<StagedAttachmentResult>
+    settleAttachment(id: string, action: 'keep' | 'discard'): Promise<void>
+    attachmentStorage(): Promise<AttachmentStorage>
+    cleanAttachmentStorage(): Promise<AttachmentStorage>
     write(path: string, content: string): Promise<{ ok: boolean }>
     getDiff(filePath?: string): Promise<string>
     getStagedDiff(filePath?: string): Promise<string>
@@ -453,9 +489,18 @@ interface PiDesktopAPI {
     setPersistAgentSessions(enabled: boolean): Promise<void>
   }
 
+  /** One bound-chat API per split pane slot (the Quick Chat protocol on the pane's own channels). */
+  splitPanes: Record<SplitPaneSlot, QuickChatApi>
+
   // Subagent panel: OMP subagent list and per-subagent transcripts
   subagents: {
-    /** Both calls answer only while `runtimeId` is the active session runtime. */
+    /** These calls are scoped to the active session runtime. */
+    monitor(runtimeId: string, refresh: boolean): Promise<AgentMonitor | null>
+    changeRole(runtimeId: string, change: AgentChange): Promise<boolean>
+    /** Smol/Slow/Advisor as OMP's own config.yml assigns them; read only. */
+    roleDefaults(): Promise<RoleSelectors>
+    /** OMP's model catalog, even with no chat or project open. */
+    roleModels(): Promise<ModelInfo[]>
     list(runtimeId: string): Promise<SubagentListResult>
     getTranscript(runtimeId: string, ref: SubagentTranscriptRef, cursor: number): Promise<SubagentTranscriptResult>
   }
@@ -532,7 +577,77 @@ interface PiDesktopAPI {
 
 // ─── Implementation ──────────────────────────────────────────────────────────
 
+// same calls as preload/quick-chat.ts on the pane's channels. kept apart on purpose:
+// a sandboxed preload can't require a shared chunk, and QuickChatApi plus the
+// split-pane channel record make a missing call a compile error in both
+function splitPaneApi(slot: SplitPaneSlot): QuickChatApi {
+  const channel = splitPaneChannels(slot)
+  return {
+    getContext: () => ipcRenderer.invoke(channel.context),
+    selectTarget: (target) => ipcRenderer.invoke(channel.select, target),
+    createSession: (workspaceId) => ipcRenderer.invoke(channel.createSession, workspaceId),
+    newDraft: () => ipcRenderer.invoke(channel.newDraft),
+    pickWorkspace: (path) => ipcRenderer.invoke(channel.pickWorkspace, path),
+    stop: (version) => ipcRenderer.invoke(channel.stop, version),
+    getSnapshot: (version) => ipcRenderer.invoke(channel.snapshot, version),
+    submitText: (input) => ipcRenderer.invoke(channel.submit, input),
+    respond: (input) => ipcRenderer.invoke(channel.respond, input),
+    listModels: (target) => ipcRenderer.invoke(channel.listModels, target),
+    searchFiles: (input) => ipcRenderer.invoke(channel.searchFiles, input),
+    listCommands: (target) => ipcRenderer.invoke(channel.listCommands, target),
+    voiceStatus: () => ipcRenderer.invoke(channel.voiceStatus),
+    voiceTranscribe: (audio) => ipcRenderer.invoke(channel.voiceTranscribe, audio),
+    openSettings: () => ipcRenderer.invoke(channel.openSettings),
+    setRuntimeModel: (input) => ipcRenderer.invoke(channel.setRuntimeModel, input),
+    setRuntimeThinking: (input) => ipcRenderer.invoke(channel.setRuntimeThinking, input),
+    setRuntimeFastMode: (input) => ipcRenderer.invoke(channel.setRuntimeFastMode, input),
+    hide: () => ipcRenderer.invoke(channel.hide),
+    pickAttachment: () => ipcRenderer.invoke(channel.pickAttachment),
+    stageDroppedAttachment: (input) => ipcRenderer.invoke(channel.stageDroppedAttachment, input),
+    settleAttachment: (id, action) => ipcRenderer.invoke(channel.settleAttachment, { id, action }),
+    attachmentStorage: () => ipcRenderer.invoke(channel.attachmentStorage),
+    cleanAttachmentStorage: () => ipcRenderer.invoke(channel.cleanAttachmentStorage),
+    getPathForFile: (file) => sshHost ? '' : webUtils.getPathForFile(file),
+    openInMain: () => ipcRenderer.invoke(channel.openInMain),
+    onUpdate: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, message: SplitPaneUpdate): void => {
+        if (message.slot === slot) callback(message.update)
+      }
+      ipcRenderer.on(SPLIT_PANE_UPDATE, listener)
+      return () => { ipcRenderer.removeListener(SPLIT_PANE_UPDATE, listener) }
+    },
+    reportRendererError: (record) => ipcRenderer.invoke(IPC_CHANNELS.RENDERER_ERROR_REPORT, record),
+  }
+}
+
+const sshHost = process.argv.find(arg => arg.startsWith(SSH_ARGUMENT))?.slice(SSH_ARGUMENT.length) || null
+let pickRemotePath: Parameters<PiDesktopAPI['ssh']['setPathPicker']>[0]
+let disconnected = false
+if (sshHost) ipcRenderer.on(SSH_DISCONNECTED, () => { disconnected = true })
+
 const api: PiDesktopAPI = {
+  ssh: {
+    host: sshHost,
+    aliases: () => ipcRenderer.invoke(SSH_ALIASES),
+    inspect: host => ipcRenderer.invoke(SSH_INSPECT, host),
+    install: host => ipcRenderer.invoke(SSH_INSTALL, host),
+    connect: target => ipcRenderer.invoke(SSH_CONNECT, target),
+    async reconnect() {
+      if (!sshHost || !disconnected || !navigator.userActivation.isActive) throw new Error('Invalid SSH reconnect request')
+      return ipcRenderer.invoke(SSH_RECONNECT)
+    },
+    async copyText(text) {
+      if (!sshHost || !navigator.userActivation.isActive || !isSshCopyText(text)) throw new Error('Invalid SSH copy request')
+      await ipcRenderer.invoke(SSH_COPY_TEXT, text)
+    },
+    onDisconnect(callback) {
+      if (disconnected) callback()
+      const notify = (): void => callback()
+      ipcRenderer.on(SSH_DISCONNECTED, notify)
+      return () => ipcRenderer.removeListener(SSH_DISCONNECTED, notify)
+    },
+    setPathPicker: picker => { pickRemotePath = picker },
+  },
   pi: {
     start: (options?: PiStartOptions) => ipcRenderer.invoke(IPC_CHANNELS.PI_START, options),
     stop: () => ipcRenderer.invoke(IPC_CHANNELS.PI_STOP),
@@ -563,6 +678,7 @@ const api: PiDesktopAPI = {
     clone: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_CLONE),
     list: (cwd) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_LIST, cwd),
     listAll: (cwd) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_LIST_ALL, cwd),
+    search: (options) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_SEARCH, options),
     resumeTarget: (cwd) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_RESUME_TARGET, cwd),
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_STATE),
     getMessages: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_GET_MESSAGES),
@@ -588,6 +704,10 @@ const api: PiDesktopAPI = {
     set: (provider, modelId) => ipcRenderer.invoke(IPC_CHANNELS.MODEL_SET, provider, modelId),
     cycle: () => ipcRenderer.invoke(IPC_CHANNELS.MODEL_CYCLE),
     listAvailable: () => ipcRenderer.invoke(IPC_CHANNELS.MODEL_LIST_AVAILABLE),
+  },
+
+  fastMode: {
+    set: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.FAST_MODE_SET, enabled),
   },
 
   thinking: {
@@ -780,12 +900,23 @@ const api: PiDesktopAPI = {
     remove: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_REMOVE, id),
   },
 
+  checkpoints: {
+    list: (scope) => ipcRenderer.invoke(IPC_CHANNELS.CHECKPOINT_LIST, scope),
+    setEnabled: (scope, enabled) => ipcRenderer.invoke(IPC_CHANNELS.CHECKPOINT_ENABLE, scope, enabled),
+    preview: (scope, id, path) => ipcRenderer.invoke(IPC_CHANNELS.CHECKPOINT_PREVIEW, scope, id, path),
+    restore: (scope, id, paths) => ipcRenderer.invoke(IPC_CHANNELS.CHECKPOINT_RESTORE, scope, id, paths),
+  },
+
   files: {
     listDir: (relativeDir) => ipcRenderer.invoke(IPC_CHANNELS.FILE_LIST_DIR, relativeDir),
     search: (query) => ipcRenderer.invoke(IPC_CHANNELS.FILE_SEARCH, query),
     searchContent: (query) => ipcRenderer.invoke(IPC_CHANNELS.FILE_SEARCH_CONTENT, query),
     read: (path) => ipcRenderer.invoke(IPC_CHANNELS.FILE_READ, path),
     readAttachment: (path) => ipcRenderer.invoke(IPC_CHANNELS.FILE_READ_ATTACHMENT, path),
+    stageDroppedAttachment: (name, dataBase64) => ipcRenderer.invoke(IPC_CHANNELS.FILE_STAGE_DROPPED_ATTACHMENT, name, dataBase64),
+    settleAttachment: (id, action) => ipcRenderer.invoke(IPC_CHANNELS.FILE_SETTLE_ATTACHMENT, id, action),
+    attachmentStorage: () => ipcRenderer.invoke(IPC_CHANNELS.FILE_ATTACHMENT_STORAGE),
+    cleanAttachmentStorage: () => ipcRenderer.invoke(IPC_CHANNELS.FILE_CLEAN_ATTACHMENT_STORAGE),
     write: (path, content) => ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE, path, content),
     getDiff: (filePath) => ipcRenderer.invoke(IPC_CHANNELS.FILE_DIFF, filePath),
     getStagedDiff: (filePath) => ipcRenderer.invoke(IPC_CHANNELS.FILE_STAGED_DIFF, filePath),
@@ -797,10 +928,14 @@ const api: PiDesktopAPI = {
   },
 
   system: {
-    openDialog: (options) => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_DIALOG, options),
-    openAttachmentDialog: (options) => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_ATTACHMENT_DIALOG, options),
+    openDialog: (options) => sshHost ? pickRemotePath(options?.title, !options?.mode || options.mode === 'directory') : ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_DIALOG, options),
+    openAttachmentDialog: async (options) => {
+      if (!sshHost) return ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_OPEN_ATTACHMENT_DIALOG, options)
+      const path = await pickRemotePath(options?.title, false)
+      return path ? [path] : []
+    },
     getPath: (name) => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_GET_PATH, name),
-    getPathForFile: (file) => webUtils.getPathForFile(file),
+    getPathForFile: (file) => sshHost ? '' : webUtils.getPathForFile(file),
     pathKind: (path) => ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_PATH_KIND, path),
     // Sandboxed preload still has a process polyfill with platform.
     platform: process.platform,
@@ -824,7 +959,13 @@ const api: PiDesktopAPI = {
     setPersistAgentSessions: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.WORKFLOW_SET_PERSISTENCE, enabled),
   },
 
+  splitPanes: Object.fromEntries(SPLIT_PANE_SLOTS.map((slot) => [slot, splitPaneApi(slot)])) as Record<SplitPaneSlot, QuickChatApi>,
+
   subagents: {
+    monitor: (runtimeId, refresh) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_MONITOR_READ, runtimeId, refresh),
+    changeRole: (runtimeId, change) => ipcRenderer.invoke(IPC_CHANNELS.AGENT_MONITOR_CHANGE, runtimeId, change),
+    roleDefaults: () => ipcRenderer.invoke(IPC_CHANNELS.AGENT_ROLE_DEFAULTS),
+    roleModels: () => ipcRenderer.invoke(IPC_CHANNELS.AGENT_ROLE_MODELS),
     list: (runtimeId) => ipcRenderer.invoke(IPC_CHANNELS.SUBAGENT_LIST, runtimeId),
     getTranscript: (runtimeId, ref, cursor) => ipcRenderer.invoke(IPC_CHANNELS.SUBAGENT_GET_TRANSCRIPT, runtimeId, ref, cursor),
   },

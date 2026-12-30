@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseAgentMessage } from './message-parsing'
 import { PI_CONTINUE_PROMPT } from '../../shared/continue-turn'
+import { buildPlanningPrompt } from '../../shared/planning-prompt'
 import { IMPORTED_MESSAGE_API, IMPORTED_MESSAGE_MODEL, IMPORTED_MESSAGE_PROVIDER } from '../../shared/chat-import'
 
 test('parses user image blocks into named attachments', () => {
@@ -115,6 +116,16 @@ test('a user message Pi expanded from /skill: shows as the typed command', () =>
     content: '<skill name="review" location="/skills/review/SKILL.md">\nReview the diff.\n</skill>\n\ncheck the tests',
   })
   assert.equal(parsed?.content, '/skill:review check the tests')
+})
+
+test('a planning-mode user message shows only what was typed', () => {
+  const parsed = parseAgentMessage({ role: 'user', content: buildPlanningPrompt('map the build steps') })
+  assert.equal(parsed?.content, 'map the build steps')
+})
+
+test('a user message that only mentions planning mode keeps its text', () => {
+  const text = 'Why does it say You are in read-only planning mode.?'
+  assert.equal(parseAgentMessage({ role: 'user', content: text })?.content, text)
 })
 
 test('returns null for non-objects and unknown roles', () => {

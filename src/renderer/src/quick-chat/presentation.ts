@@ -1,5 +1,5 @@
 import { t as defaultT } from '../../../shared/i18n'
-import { matchesShortcut, type KeyboardShortcuts, type ShortcutKeyEvent } from '../../../shared/keyboard-shortcuts'
+import { matchesShortcut, type KeyboardShortcuts, type ShortcutAction, type ShortcutKeyEvent } from '../../../shared/keyboard-shortcuts'
 import type { QuickChatBinding, QuickChatContext, QuickChatTarget } from '../../../shared/quick-chat'
 import type { DisplayMessage } from '../message-parsing'
 
@@ -86,11 +86,20 @@ export function targetOptions(context: QuickChatContext, t = defaultT): TargetOp
   }
   return options.sort((a, b) => b.updatedAt - a.updatedAt)
 }
+/** A session another split pane already shows is left out, so one runtime has one pane and one approval dialog. */
+export function withoutRuntimes(options: TargetOption[], runtimeIds: readonly string[]): TargetOption[] {
+  return options.filter((option) => !('runtimeId' in option.target && runtimeIds.includes(option.target.runtimeId)))
+}
 export function selectedTarget(options: TargetOption[], binding: QuickChatBinding | null): TargetOption | undefined {
   return binding ? options.find((option) => 'runtimeId' in option.target && option.target.runtimeId === binding.runtime.runtimeId) : undefined
 }
 
 type QuickChatKeyAction = 'hide' | 'newTask' | 'models'
+
+/** A split pane's root. Keys pressed inside it belong to that pane's session. */
+export const CHAT_PANE_SELECTOR = '[data-chat-scope="pane"]'
+/** App shortcuts a split pane runs for its own session (see quickChatKeyAction). */
+export const PANE_SHORTCUT_ACTIONS: ReadonlySet<ShortcutAction> = new Set<ShortcutAction>(['newSession', 'modelSelector'])
 
 /**
  * The popup command a key runs. The Quick Chat key hides the popup from inside it, as the

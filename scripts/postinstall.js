@@ -4,6 +4,8 @@
  * verifies that Electron's binary was actually placed on disk.
  *
  * Steps:
+ *   0. Patch parakeet.js's tokenizer so voice dictation keeps spaces before
+ *      non-Latin words (see scripts/patch-parakeet-tokenizer.js).
  *   1. Run electron-builder install-app-deps to rebuild native modules
  *      against Electron's ABI.
  *   2. Verify the Electron binary was actually placed in
@@ -22,6 +24,7 @@
 const { spawnSync } = require('child_process')
 const fs = require('fs')
 const path = require('path')
+const { patchParakeetTokenizer } = require('./patch-parakeet-tokenizer')
 
 const ROOT = path.resolve(__dirname, '..')
 const IS_WINDOWS = process.platform === 'win32'
@@ -113,5 +116,6 @@ function verifyElectronBinary() {
   log('electron binary downloaded and extracted')
 }
 
+patchParakeetTokenizer(ROOT, log)
 rebuildNativeModules()
 verifyElectronBinary()

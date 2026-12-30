@@ -28,7 +28,8 @@ export async function readAttachmentBatch(
   const batch: AttachmentBatch = { attachments: [], errors: [] }
   for (const source of sources) {
     try {
-      batch.attachments.push({ ...(await source.read()), path: source.path })
+      const read = await source.read()
+      batch.attachments.push({ ...read, path: read.kind === 'file' && read.path ? read.path : source.path })
     } catch (error) {
       batch.errors.push(`${source.label}: ${error instanceof Error ? formatIpcError(error) : t('chat.attach.attachFailed')}`)
     }

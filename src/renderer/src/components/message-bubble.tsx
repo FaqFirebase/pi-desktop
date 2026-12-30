@@ -23,9 +23,11 @@ import { LineNumberedCode } from './line-numbered-code'
 import { MarkdownRenderer } from './markdown-renderer'
 import { ReadOnlyChatContext } from './read-only-chat-context'
 import { CopyButton } from './copy-button'
+import { useCopyFeedback } from '../hooks/use-copy-feedback'
 import { useContextMenu, buildMessageContextMenu, buildOpenPathMenuItems } from './context-menu'
 import { RelativeTime } from '../utils/relative-time'
 import { isImeComposing } from '../utils/ime-composing'
+import { DirectionalText } from './directional-text'
 import { clsx } from 'clsx'
 import { splitAttachedFiles } from '../../../shared/untrusted-data'
 import {
@@ -60,7 +62,7 @@ function MessageBubbleImpl({
   hideModelHeader?: boolean
 }): React.JSX.Element {
   const view = useContext(ReadOnlyChatContext)
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopyFeedback()
   const allThinkingExpanded = useAppStore((state) => state.allThinkingExpanded)
   const [showThinking, setShowThinking] = useState(allThinkingExpanded ?? message.initiallyShowThinking ?? false)
   // A collapse-or-expand-all command overrides this block's own toggle once, when it arrives.
@@ -72,11 +74,7 @@ function MessageBubbleImpl({
   const [isEditing, setIsEditing] = useState(false)
   const [editContent, setEditContent] = useState(message.content)
 
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(message.content)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
+  const handleCopy = () => copy(message.content)
 
   const handleEdit = () => {
     setEditContent(message.content)
@@ -259,6 +257,7 @@ function UserMessage({
         <div className="w-full max-w-[80%]">
           <textarea
             ref={editRef}
+            dir="auto"
             value={editContent}
             onChange={(e) => onEditContentChange(e.target.value)}
             onKeyDown={(e) => {
@@ -322,7 +321,9 @@ function UserMessage({
               ))}
             </div>
           )}
-          {attachedFiles.text && <div className="font-chat whitespace-pre-wrap break-words">{attachedFiles.text}</div>}
+          {attachedFiles.text && (
+            <DirectionalText as="div" text={attachedFiles.text} className="font-chat whitespace-pre-wrap break-words" />
+          )}
         </div>
         {/* Actions */}
         <div className="mt-1 flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">

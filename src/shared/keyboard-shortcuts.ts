@@ -1,5 +1,5 @@
 export const SHORTCUT_ACTIONS = [
-  'modelSelector', 'sidebar', 'files', 'diff', 'terminal', 'review',
+  'modelSelector', 'sidebar', 'focusMode', 'files', 'diff', 'terminal', 'review',
   'newSession', 'previousProject', 'nextProject', 'previousSession', 'nextSession',
   'commitPush', 'settings', 'commandPalette', 'notes', 'thinkingBlocks', 'pushToTalk', 'globalDictation', 'quickChat',
 ] as const
@@ -18,6 +18,7 @@ export const DEFAULT_KEYBOARD_SHORTCUTS: KeyboardShortcuts = {
   // system display switcher there. Clear of the editor's and terminal's keys.
   commitPush: 'Mod+Shift+H',
   sidebar: 'Mod+B',
+  focusMode: 'Mod+Shift+B',
   files: 'Mod+Shift+E',
   review: 'Mod+Shift+U',
   newSession: 'Mod+N',
@@ -163,6 +164,11 @@ export function normalizeKeyboardShortcuts(value: unknown): KeyboardShortcuts {
     const parsed = parseShortcut(binding)
     if (binding === null || parsed) result[action] = parsed?.join('+') ?? null
   }
+  // Older settings may already assign this new default. Keep that user's binding
+  // instead of making the duplicate block every app shortcut on upgrade.
+  if (!('focusMode' in value) && ['darwin', 'win32'].some((platform) =>
+    duplicateShortcutOwner(shortcutProblem(result, platform), 'focusMode') !== null
+  )) result.focusMode = null
   return result
 }
 

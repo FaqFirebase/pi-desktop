@@ -33,6 +33,35 @@ function model(id: string): ModelInfo {
   return { id, name: id, provider: 'provider', api: 'test', baseUrl: '', reasoning: true, input: ['text'], contextWindow: 1000, maxTokens: 100, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }
 }
 
+test('fast mode forwards the toggle and refreshes runtime state only on success', async () => {
+  handlers.clear()
+  const commands: Array<Record<string, unknown>> = []
+  let notifications = 0
+  let supported = true
+  const manager = {
+    id: 'A',
+    sendCommand: async (command: Record<string, unknown>) => {
+      commands.push(command)
+      return { success: supported, error: supported ? undefined : 'Fast mode is unavailable for the current model.' }
+    },
+  }
+  registerModelHandlers({
+    getActivePi: () => manager,
+    workspaceManager: {
+      runtimeIdFor: () => 'A',
+      notifySessionRuntimeState: () => { notifications++ },
+    },
+  } as unknown as IpcContext)
+  const enabled = await handlers.get(IPC_CHANNELS.FAST_MODE_SET)!({}, true) as { success: boolean }
+  assert.equal(enabled.success, true)
+  supported = false
+  const refused = await handlers.get(IPC_CHANNELS.FAST_MODE_SET)!({}, false) as { success: boolean; error: string }
+  assert.equal(refused.success, false)
+  assert.equal(refused.error, 'Fast mode is unavailable for the current model.')
+  assert.deepEqual(commands, [{ type: 'set_fast_mode', enabled: true }, { type: 'set_fast_mode', enabled: false }])
+  assert.equal(notifications, 1)
+})
+
 test('a model change completing after main switches to B still refreshes the popup bound to A', async () => {
   const binding: QuickChatBinding = { version: 1, runtime: { runtimeId: 'A', workspaceId: 'workspace', sessionPath: '/a.jsonl', sessionId: 'a', status: 'running', pid: 1, error: null, activity: null, active: false } }
   let currentModel = model('old')

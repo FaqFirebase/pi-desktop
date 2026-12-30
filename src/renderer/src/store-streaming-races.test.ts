@@ -58,7 +58,7 @@ beforeEach(() => {
 const answer = (text: string) => ({ role: 'assistant', content: [{ type: 'text', text }] })
 function stream(text: string): void {
   useAppStore.getState().handlePiEvent({
-    type: 'message_update', message: answer(text), assistantMessageEvent: { type: 'text_delta', delta: text },
+    type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: text },
   })
 }
 function finish(text: string): void {

@@ -16,7 +16,7 @@ export function ChatToolRail(): React.JSX.Element {
   const runningSubagents = useAppStore((state) => countRunningSubagentTasks(state.subagentTasks))
 
   return (
-    <nav className="flex w-10 shrink-0 flex-col items-center gap-1 border-l border-border bg-app py-2">
+    <nav className="order-last flex w-10 shrink-0 flex-col items-center gap-1 border-l border-border bg-app py-2">
       <RailButton
         icon={<ShieldCheck size={16} />}
         active={reviewOpen}

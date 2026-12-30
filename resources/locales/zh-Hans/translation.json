@@ -1,11 +1,8 @@
 {
   "activity": {
     "completed": "已在后台完成",
-    "completedInAnotherWorkspace": "已在另一个工作区的后台完成",
     "failed": "因错误停止",
-    "failedInAnotherWorkspace": "在另一个工作区因错误停止",
-    "working": "Pi 正在工作",
-    "workingInAnotherWorkspace": "Pi 正在另一个工作区工作"
+    "working": "Pi 正在工作"
   },
   "app": {
     "crashScreen": {
@@ -63,6 +60,11 @@
       "pasteFailed": "无法粘贴图片",
       "readImageFailed": "无法读取图片数据",
       "reading": "正在添加附件…",
+      "storage": "此主机上的附件存储空间",
+      "storageClean": "释放空间",
+      "storageConfirm": "删除已弃用的副本和 {{days}} 天未使用的草稿？原始文件、较新的草稿和对话中使用的文件都会保留。",
+      "storageFailed": "无法读取或清理附件存储。",
+      "storageUsage": "共占用 {{total}}。已弃用的副本：{{files}} 个（{{available}}）。",
       "unknownMimeType": "未知",
       "unsupportedImageType": "不支持的图片类型（{{mimeType}}）。请使用 PNG、JPEG、GIF 或 WebP。"
     },
@@ -83,6 +85,7 @@
       "planWithCouncil": "使用委员会规划",
       "startEngineFirst": "请先启动 Pi/OMP 再使用委员会规划"
     },
+    "draftRecoveryFailed": "无法在此设备上读取或保存草稿。请在关闭前复制草稿。",
     "emptyState": {
       "chooseProject": "选择一个项目 — 发送消息后 {{agent}} 即会启动。",
       "pickProject": "选择一个项目，并描述你想要完成的内容。",
@@ -90,6 +93,12 @@
       "starting": "正在启动 {{agent}} 智能体…",
       "title": "要让 {{agent}} 处理什么？",
       "waitingOnEngine": "{{agent}} 已启动 — 正在等待引擎完成加载。本地模型可能需要一些时间…"
+    },
+    "examples": {
+      "debug": "帮我调试错误",
+      "structure": "解释这个项目的结构",
+      "tests": "运行测试套件",
+      "todos": "查找所有 TODO 注释"
     },
     "extensionUi": {
       "editFallbackTitle": "编辑",
@@ -106,7 +115,17 @@
     },
     "loadingSession": "正在加载会话…",
     "mentionPopup": {
-      "insertHint": "↑↓ 选择 · Enter/Tab 插入路径 · Esc 关闭"
+      "context": {
+        "diff": "",
+        "staged": "",
+        "terminal": ""
+      },
+      "empty": {
+        "diff": "",
+        "staged": "",
+        "terminal": ""
+      },
+      "insertHint": "↑↓ 选择 · Enter/Tab 插入 · Esc 关闭"
     },
     "message": {
       "branchFromHere": "从此处创建分支",
@@ -157,6 +176,7 @@
       "sendNowHint": "现在把这条消息发送到正在运行的回合中",
       "title": "排队的消息"
     },
+    "sendUnconfirmed": "此消息发送失败，但可能在连接断开前已送达智能体。再次发送前请先查看对话。",
     "startingAgent": "正在启动智能体…",
     "stopButton": {
       "ariaLabel": "停止生成",
@@ -171,6 +191,34 @@
       "finished": "已完成",
       "liveViewUnavailable": "此运行没有实时视图。",
       "loading": "正在加载…",
+      "monitor": {
+        "advisor": "Advisor",
+        "advisorToggle": "为本次会话启用 Advisor",
+        "advisorUnavailable": "本次会话不支持开启或关闭 Advisor。",
+        "allProjects": "为所有项目设置模型",
+        "busy": "会话空闲时可以更改设置。",
+        "changeFailed": "无法应用更改。请刷新后重试。",
+        "chooseModel": "为 {{role}} 选择模型",
+        "confirmModel": "在此工作区中为 {{role}} 使用 {{model}}？",
+        "confirmReset": "移除此工作区中为 {{role}} 单独指定的模型？",
+        "lastUsed": "上次使用：{{value}}",
+        "main": "主智能体",
+        "noModels": "没有可用的模型。",
+        "off": "已关闭",
+        "onDemand": "按需调用",
+        "partial": "部分会话用量数据缺失。",
+        "piHint": "要管理 Smol、Slow 和 Advisor，请在设置中选择 {{agent}}，然后新建会话。",
+        "recommendations": "建议",
+        "reset": "重置",
+        "resetModel": "重置此工作区中的 {{role}} 模型",
+        "restart": "当前对话处于空闲状态，将立即为此对话重启 {{agent}}。此工作区的其他对话将在下次启动时应用更改。",
+        "reviewing": "正在审查",
+        "sessionUsage": "会话用量",
+        "slow": "Slow",
+        "smol": "Smol",
+        "unavailable": "无法加载智能体详情。请尝试刷新。",
+        "unknownModel": "模型未知"
+      },
       "progressOnly": "此运行结束后会显示完整记录。",
       "refreshFailed": "无法刷新。",
       "running": "正在运行",
@@ -251,6 +299,9 @@
     "newRepoSet": {
       "description": "创建仓库组：用于关联任务的一组仓库"
     },
+    "reload": {
+      "description": "重新加载扩展、技能、命令和设置"
+    },
     "resume": {
       "description": "打开会话列表"
     },
@@ -297,6 +348,7 @@
     "save": "保存",
     "selectAll": "全选",
     "send": "发送",
+    "sendToChat": "发送到聊天",
     "settings": "设置",
     "showSidebar": "显示侧边栏",
     "skills": "技能",
@@ -601,6 +653,18 @@
     "noStagedChanges": "无已暂存更改",
     "openFile": "打开文件",
     "refreshAriaLabel": "刷新差异",
+    "review": {
+      "addButton": "",
+      "addCommentAriaLabel": "",
+      "addCommentTitle": "",
+      "clearAll": "",
+      "inStagedView_other": "",
+      "inWorkingView_other": "",
+      "pendingCount_other": "",
+      "placeholder": "",
+      "removeCommentAriaLabel": "",
+      "staleHeading": ""
+    },
     "sessionFilter": {
       "description": "仅显示此聊天中 edit/write 调用涉及的文件。完整文件差异可能包含其他会话的更改，也可能遗漏 Shell 和子代理的更改。关闭筛选可查看整个项目。推送操作始终针对整个分支。",
       "label": "此会话涉及的文件",
@@ -639,8 +703,10 @@
       "unknownError": "未知错误"
     },
     "fileService": {
+      "binaryFile": "此文件是二进制文件，代码编辑器不会打开它",
       "refusedRead": "拒绝读取当前工作区之外的内容",
-      "refusedWrite": "拒绝写入当前工作区之外的内容"
+      "refusedWrite": "拒绝写入当前工作区之外的内容",
+      "tooLargeToOpen": "此文件对代码编辑器来说过大（最大 {{limit}} MB）"
     },
     "fs": {
       "blockedWrite": "无法写入“{{path}}”（{{code}}）。在 Windows 上这通常是受控文件夹访问（勒索软件保护）阻止了更改。你可以在 Windows 安全中心 → 病毒和威胁防护 → 勒索软件保护 →“通过受控文件夹访问允许应用”中允许 Pi Desktop，或者把本项目移出“文档”/“桌面”到不受保护的文件夹（例如 C:\\dev）。"
@@ -728,6 +794,7 @@
       "alreadyAttached": "会话文件已绑定到活动运行时",
       "attachedToDifferentWorkspace": "会话已绑定到另一个工作区的运行时",
       "ompNoClone": "OMP 引擎不支持克隆会话",
+      "openInAnotherProcess": "此会话已在另一个代理进程中打开。请先在那里关闭它。",
       "openInAnotherWindow": "此会话已在另一个 Pi Desktop 窗口中打开。请先在那里关闭它。",
       "pathMustExist": "{{field}} 必须指向一个已存在的 Pi 会话文件",
       "projectMismatch": "会话所属项目与当前工作区不匹配",
@@ -794,11 +861,50 @@
     }
   },
   "files": {
+    "editor": {
+      "close": "",
+      "completions": "",
+      "controlCharacter": "",
+      "currentMatch": "",
+      "find": "",
+      "foldedCode": "",
+      "foldedLines": "",
+      "foldLine": "",
+      "go": "",
+      "goToLine": "",
+      "label": "",
+      "matchCase": "",
+      "next": "",
+      "onLine": "",
+      "previous": "",
+      "regexp": "",
+      "replace": "",
+      "replaceAll": "",
+      "replacedMatches": "",
+      "replacedOnLine": "",
+      "replaceField": "",
+      "selectAllMatches": "",
+      "selectionDeleted": "",
+      "to": "",
+      "unfold": "",
+      "unfoldedLines": "",
+      "unfoldLine": "",
+      "wholeWord": ""
+    },
     "preview": {
       "closeTitle": "关闭编辑器",
       "modifiedBadge": "已修改",
       "previewViewTitle": "预览",
       "readFailed": "读取文件失败",
+      "recoveryChanged": "远程文件在开始编辑后已更改。使用本地副本前，请先比较两个版本。",
+      "recoveryCopy": "此设备上未保存的副本",
+      "recoveryDiscard": "丢弃本地副本",
+      "recoveryError": "无法读取或更新本地恢复副本。关闭前请另存一份文本。",
+      "recoveryHint": "远程文件未更改。使用本地副本会将其载入编辑器，但不会保存到远程文件。",
+      "recoveryList": "此设备上未保存的 SSH 文件",
+      "recoveryMissing": "远程文件不存在或无法读取。你可以复制下方文本；不会重新创建该文件。",
+      "recoveryRemote": "当前远程文件",
+      "recoveryUse": "在编辑器中使用本地副本",
       "revertTitle": "还原更改",
       "savedBadge": "已保存",
       "saveFailed": "保存文件失败",
@@ -949,6 +1055,8 @@
       "unreadable": "无法读取 {{file}}：{{detail}}"
     },
     "selector": {
+      "allProviders": "所有提供商",
+      "clearSearch": "清除搜索",
       "current": "当前",
       "currentModelTitle": "{{model}}\n{{hint}}",
       "loadFailed": "无法加载模型",
@@ -1023,6 +1131,7 @@
       "systemOpenFailed": "系统无法打开此文件或文件夹。"
     },
     "refusalTitle": "无法打开",
+    "showInExplorer": "在文件资源管理器中显示",
     "showInFolder": "在文件夹中显示"
   },
   "packages": {
@@ -1101,9 +1210,9 @@
     },
     "addRuleButton": "添加规则",
     "copyFromGlobalButton": "从全局复制",
-    "copyFromGlobalTitle": "将全局规则列表复制到此工作区（保存前会替换下方列表）",
+    "copyFromGlobalTitle": "将全局规则列表复制到此工作区（替换下方列表）",
     "exportTitle": "将下方列表导出为 JSON 文件",
-    "importTitle": "从 JSON 文件导入规则（保存前会替换下方列表）",
+    "importTitle": "从 JSON 文件导入规则（替换下方列表）",
     "legend": "拒绝规则始终优先，其次是允许规则，最后由上方的模式决定。使用 * 作为通配符。",
     "loadErrorMessage": "已保存的规则文件无效，已被忽略：{{error}}",
     "noRules": "暂无规则——全部由上方的模式决定。",
@@ -1278,6 +1387,59 @@
     }
   },
   "review": {
+    "checkpoints": {
+      "blockedDirty": "恢复文件前，请保存或关闭有未保存更改的编辑器。",
+      "blockedStreaming": "回合运行期间无法恢复。",
+      "captureLabel": "捕获回合检查点",
+      "compare": "比较",
+      "compareLoading": "正在加载比较…",
+      "compareUnavailable": "此文件没有可用的文本比较。",
+      "conflict": "检查点后已更改",
+      "conflictDisabled": "此文件自检查点以来已更改。",
+      "created": "已创建",
+      "deleted": "已删除",
+      "description": "默认关闭。开启后，从下一回合开始捕获每回合的文件编辑，并存储在运行代理的主机上。关闭将停止未来的捕获；现有检查点仍会列出。",
+      "enabledOff": "回合检查点已关闭。未来的回合不会被捕获。",
+      "enabledOn": "回合检查点已开启。从下一回合开始捕获。",
+      "forkButton": "分叉会话",
+      "forkConfirm": "分叉会话",
+      "forkedStatus": "已从本回合分叉会话。磁盘上的文件未更改。",
+      "forkMessage": "这将从本回合开始处分叉对话。它不会更改磁盘上的文件。如有需要，请单独恢复检查点文件。",
+      "forkNotStarted": "会话未分叉。",
+      "forkTitle": "从本回合分叉会话？",
+      "heading": "回合检查点",
+      "hideComparison": "隐藏比较",
+      "loading": "正在加载回合检查点…",
+      "modified": "已修改",
+      "moreLines": "更多比较行未显示。",
+      "noChanges": "本回合前后文本相同。",
+      "noScope": "打开工作区和会话后即可使用回合检查点。",
+      "notPresentAfter": "此文件在本回合后不存在。",
+      "notPresentBefore": "此文件在本回合前不存在。",
+      "offEmpty": "此工作区的回合检查点已关闭。",
+      "onEmpty": "尚无检查点。包含文件编辑的已完成回合将显示在此处。",
+      "partial": "部分",
+      "partialWarning": "只能恢复列出的文件。Shell 命令和不支持的编辑不会被记录。",
+      "refreshAriaLabel": "刷新回合检查点",
+      "restoreBusy": "回合正在运行，因此未恢复此检查点。",
+      "restoreConfirmLabel": "恢复文件",
+      "restoreConfirmMessage": "磁盘上的文件将被替换为检查点状态。此操作不会分叉会话。\n\n{{files}}",
+      "restoreConflictStatus": "文件自检查点以来已更改，因此未恢复。",
+      "restoredFileStatus": "{{path}} 已从检查点恢复。",
+      "restoreFailedStatus": "无法恢复此检查点。",
+      "restoreFile": "恢复",
+      "restoreFileAriaLabel": "从此检查点恢复 {{path}}",
+      "restoreFileTitle": "恢复此文件？",
+      "restoreTurnAriaLabel": "从检查点恢复本回合的所有文件",
+      "restoreTurnButton": "恢复整个回合",
+      "restoreTurnStatus": "本回合的文件已恢复。",
+      "restoreTurnTitle": "恢复整个回合？",
+      "restoreUnavailableStatus": "此检查点已不再可用。",
+      "scopeChangedStatus": "活动工作区或会话已更改，因此未恢复任何内容。请刷新检查点后重试。",
+      "toggleFailedStatus": "无法更新回合检查点：{{detail}}",
+      "wholeTurnConflictNote": "由于文件自检查点以来已更改，无法恢复整个回合。未受影响的文件仍可单独恢复。",
+      "workingNote": "回合正在运行。回合结束后即可恢复和分叉。"
+    },
     "gitStatusUnavailable": "无法获取 Git 状态",
     "heading": "审查",
     "openDiffButton": "打开差异审查",
@@ -1334,7 +1496,14 @@
       "showCurrentProjectOnly": "仅显示当前项目的会话",
       "showEveryProject": "显示所有项目的会话"
     },
-    "searchPlaceholder": "搜索会话或项目…",
+    "search": {
+      "clear": "清除搜索",
+      "matchCount_other": "{{count}} 处匹配",
+      "roleAssistant": "助手",
+      "roleUser": "你",
+      "searching": "正在搜索消息…"
+    },
+    "searchPlaceholder": "搜索会话、项目或消息内容…",
     "sessionActions": {
       "ariaLabel": "会话操作",
       "title": "会话操作（或右键点击该行）"
@@ -1359,7 +1528,6 @@
   "settings": {
     "actions": {
       "reset": "恢复默认设置",
-      "save": "保存设置",
       "saved": "已保存！"
     },
     "agentInstallation": {
@@ -1379,6 +1547,18 @@
       "rescanTitle": "重新扫描已安装的智能体",
       "scanningStatus": "正在扫描常见安装位置和 PATH…",
       "selectDialogTitle": "选择智能体可执行文件或目录"
+    },
+    "agentRoles": {
+      "advisorDescription": "Advisor 开启时审查主代理的工作。",
+      "change": "更改…",
+      "intro": "每个新的 {{agent}} 会话在各角色上使用的模型。Subagents 面板中的项目选择优先于此处。",
+      "modelThinking": "模型默认",
+      "ompDefaultModel": "{{agent}} 默认：{{model}}",
+      "ompDefaultUnset": "{{agent}} 默认（未设置）",
+      "saveFailed": "无法保存模型，请重试。",
+      "slowDescription": "细致的工作：深度审查、规划和难题。",
+      "smolDescription": "快速、低成本的工作：标题、摘要和简单查询。",
+      "useOmpDefault": "使用 {{agent}} 默认"
     },
     "autoScroll": {
       "description": "自动滚动到新消息",
@@ -1539,13 +1719,12 @@
       "actionWithShortcut": "{{action}}（{{shortcut}}）",
       "commandPalette": "命令面板",
       "commitPush": "审查 / 提交并推送",
-      "description": "点击快捷键并按下包含 Cmd 或 Ctrl 的新组合。更改立即生效；保存后重启仍有效。会话导航在当前项目的已打开会话之间循环。其他原生菜单和编辑器快捷键保持不变。按 Escape 取消录制。“在任意应用中语音听写”快捷键在其他应用位于前台时也有效，保存后生效。",
+      "description": "点击快捷键并按下包含 Cmd 或 Ctrl 的新组合。更改立即生效并自动保存。会话导航在当前项目的已打开会话之间循环。其他原生菜单和编辑器快捷键保持不变。按 Escape 取消录制。“在任意应用中语音听写”快捷键在其他应用位于前台时也有效。",
       "disable": "禁用",
       "disableAction": "禁用{{action}}的快捷键",
       "disabled": "已禁用",
       "duplicate": "{{action}}与{{other}}使用了相同的快捷键，请选择其他组合。",
       "globalDictation": "在任意应用中语音听写：按一次开始或停止",
-      "globalUnsaved": "保存后才会应用更改。下方系统注册状态仍对应已保存的设置。",
       "heading": "键盘快捷键",
       "inUse": "{{shortcut}} 已被{{action}}使用，请选择其他组合。",
       "invalid": "请使用 Cmd 或 Ctrl 加字母、数字、标点键、空格键或 F1–F12。",
@@ -1735,7 +1914,6 @@
       "ariaLabel": "打开项目文件夹",
       "titleWithShortcut": "打开项目文件夹（Ctrl/Cmd+O）"
     },
-    "promptsWaitingInOtherWorkspaces_other": "其他工作区有 {{count}} 个 Pi 询问待回应",
     "recentSessions": {
       "emptyInProject": "此项目中还没有会话。",
       "emptyNoProject": "打开一个项目以查看其会话。",
@@ -1800,6 +1978,43 @@
     "refreshAriaLabel": "刷新技能",
     "runButton": "运行",
     "selectPrompt": "选择一个技能以查看其 SKILL.md"
+  },
+  "splitPane": {
+    "add": "分屏：在旁边打开一个聊天",
+    "close": "关闭窗格",
+    "full": "所有分屏窗格都已占用",
+    "label": "分屏窗格：{{title}}",
+    "move": "拖动以移动视图，或聚焦此处后使用左右方向键",
+    "openBeside": "在旁边打开",
+    "showInMain": "在主视图中显示",
+    "shownBeside": "已在旁边打开。点击转到该窗格"
+  },
+  "ssh": {
+    "auth": "SSH 身份验证失败。请检查账户并将密钥加载到 SSH 代理中。",
+    "busy": "此账户已有远程窗口。请在该窗口中打开其他文件夹。",
+    "connect": "通过 SSH 连接",
+    "disconnected": "SSH 已断开。重新连接以恢复工作。不会自动发送任何内容。",
+    "failed": "无法启动远程会话。请检查助手和远程 Shell。",
+    "folder": "服务器上的绝对路径",
+    "folderOptional": "可选：另外打开的文件夹",
+    "hint": "从 SSH 配置中选择可信主机或输入地址。也可以粘贴 ssh 加别名。",
+    "host": "SSH 别名或用户@主机",
+    "installConnect": "安装并连接",
+    "installDetail": "将使用 npm 在 ~/.local/share/pi-desktop-ssh 中安装助手和 node-pty，不会开放端口。",
+    "installPrompt": "要在 {{host}} 上安装或更新 Pi Desktop 助手吗？",
+    "invalidFolder": "远程文件夹不存在或无法访问。",
+    "lastProjects": "重新打开上次的项目",
+    "network": "无法连接主机。请检查别名、网络和 OpenSSH 安装。",
+    "openServer": "连接到 {{host}} 并重新打开上次的项目",
+    "pin": "在主页和侧边栏显示 {{host}}",
+    "reconnect": "重新连接",
+    "runtime": "服务器需要 Linux、Node.js 22+ 和 flock。安装还需要 npm 和 tar。",
+    "setup": "安装失败。请检查编译器、npm 访问权限及现有助手目录。",
+    "test": "测试连接",
+    "trust": "SSH 主机密钥未知或已更改。请先在终端中验证指纹。",
+    "unpin": "不再在主页和侧边栏显示 {{host}}",
+    "updateConnect": "更新并连接",
+    "updateDetail": "此服务器上的助手来自其他版本的 Pi Desktop，部分操作会失败。更新会通过 npm 替换 ~/.local/share/pi-desktop-ssh 中的助手。请先关闭此服务器的远程窗口。"
   },
   "stats": {
     "heatmap": {
@@ -2008,6 +2223,9 @@
       "notGitRepository": "此项目不是 Git 仓库。要另开对话请使用“新建会话”，或打开 Git 项目以使用隔离标签页。",
       "openFolderError": "打开文件夹错误：{{detail}}",
       "pinError": "置顶错误：{{detail}}",
+      "reloaded": "已重新加载 {{agent}}。",
+      "reloadWhileStarting": "{{agent}} 正在启动，无法重新加载。请在就绪后重试。",
+      "reloadWhileStreaming": "{{agent}} 正在回复，无法重新加载。请先停止当前轮次。",
       "removedPackage": "已移除 {{spec}}",
       "removePackageFailed": "移除失败",
       "removeWorkspaceError": "移除工作区错误：{{detail}}",
@@ -2051,6 +2269,9 @@
     "maximizeLabel": "最大化终端",
     "restartHint": "按任意键启动新的 Shell",
     "restoreLabel": "还原终端",
+    "sendOutputToChat": "",
+    "sendSelectionToChat": "",
+    "sendToChatTitle": "",
     "tabs": {
       "editor": "编辑器",
       "shell": "终端"
@@ -2115,7 +2336,9 @@
   },
   "thinking": {
     "effort": "思考强度",
-    "effortWithLevel": "思考强度：{{level}}"
+    "effortWithFastMode": "思考强度：{{level}}；快速模式已开启",
+    "effortWithLevel": "思考强度：{{level}}",
+    "fastMode": "快速模式"
   },
   "time": {
     "justNow": "刚刚"
@@ -2336,6 +2559,13 @@
       "stepResultLabel": "步骤结果",
       "subtitle": "{{phase}} · {{source}}"
     }
+  },
+  "workspaceLayout": {
+    "exitFocusMode": "退出专注模式",
+    "focusMode": "专注模式",
+    "layout": "布局",
+    "projectTabs": "项目标签页",
+    "sessionTabs": "会话标签页"
   },
   "workspaceTabs": {
     "closeSessionTab": "关闭会话标签页",

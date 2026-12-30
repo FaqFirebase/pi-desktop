@@ -2,14 +2,19 @@ import { createContext, useContext, type ReactNode } from 'react'
 import type { AgentEngineKind, AppSettings, FileSearchResult, ModelInfo, PermissionMode, PiExtensionUiRequest, PiStatus, VoiceStatus } from '../../shared/ipc-contracts'
 import type { GuiCommand, PiCommand } from '../../shared/pi-command'
 import type { ComposerAttachment, ComposerDraft } from './store'
+import type { ContextMentionKind } from './utils/context-mentions'
 import type { QueuedPrompt, SendQueueHold } from './send-queue'
 import type { AttachmentBatch } from './utils/attachment-batch'
+import type { AttachmentStorage, StagedAttachmentResult } from '../../shared/ipc-contracts'
 
 export interface ChatModelBindings {
   scopeKey: string
   status: PiStatus['status']
   model: ModelInfo | null
   thinkingLevel: string | null
+  /** Null means the runtime does not expose OMP fast-mode state. */
+  fastModeEnabled: boolean | null
+  fastModeActive: boolean | null
   pendingModel: { provider: string; modelId: string; name?: string } | null
   pendingThinkingLevel: string | null
   /** Defaults describe a new draft, never an unconfirmed saved runtime. */
@@ -20,6 +25,7 @@ export interface ChatModelBindings {
   list(): Promise<ModelInfo[]>
   select(model: ModelInfo): Promise<void>
   selectThinking(level: string): Promise<void>
+  selectFastMode(enabled: boolean): Promise<void>
   cycle(): Promise<void>
 }
 
@@ -50,6 +56,9 @@ export interface ChatComposerBindings {
   saveDraft(draft: ComposerDraft): void
   /** Host-side draft replacement: send acknowledgement or rejection recovery. */
   draftVersion?: number
+  recoveryFailed?: boolean
+  /** The last send of this recovered draft failed after it may have reached the agent. */
+  sendUnconfirmed?: boolean
   history: readonly string[]
   historyBlocked?: boolean
   recordPrompt(text: string): void
@@ -59,7 +68,12 @@ export interface ChatComposerBindings {
   escape: 'abort' | 'hide'
   hide?(): Promise<void> | void
   searchFiles(query: string): Promise<FileSearchResult[]>
+  readContextMention?(kind: ContextMentionKind): Promise<string>
   pickAttachments(): Promise<AttachmentBatch>
+  stageDroppedAttachment?(name: string, dataBase64: string): Promise<StagedAttachmentResult>
+  settleAttachment?(id: string, action: 'keep' | 'discard'): Promise<void>
+  attachmentStorage?(): Promise<AttachmentStorage>
+  cleanAttachmentStorage?(): Promise<AttachmentStorage>
   getPathForFile?(file: File): string
   commands: PiCommand[]
   guiCommands: Array<GuiCommand & { run(): void }>

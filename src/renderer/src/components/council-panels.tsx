@@ -149,6 +149,7 @@ export function CouncilPanels(): React.JSX.Element | null {
           <div className="flex gap-2">
             <input
               type="text"
+              dir="auto"
               value={reviseText}
               onChange={(e) => setReviseText(e.target.value)}
               onKeyDown={(e) => {

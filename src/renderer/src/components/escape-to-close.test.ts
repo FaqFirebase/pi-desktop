@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runChromiumProbe } from './chromium-probe.test-helper'
 
-const SCENARIO_COUNT = 5
+const SCENARIO_COUNT = 6
 
 test('Escape that closes a menu or a modal does not stop the running turn', async (t) => {
   const run = await runChromiumProbe(new URL('./escape-to-close.test-fixture.tsx', import.meta.url), 'EscapeToCloseProbe')

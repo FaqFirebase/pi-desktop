@@ -11,6 +11,7 @@ import { isBrowserPaneUrl } from '../shared/browser-pane'
 import { WorkspaceManager } from './workspace-manager'
 import { councilRuns } from './council-manager'
 import { registerIpcHandlers, loadAppSettings, saveAppSettings, type IpcRegistration } from './ipc-handlers'
+import { setRoleDefaults } from './agent-roles'
 import { LAUNCH_WORKSPACE_ENV_VAR, launchWorkspaceData, launchWorkspacePathFromData, resolveLaunchWorkspace } from './launch-workspace'
 import { installLinuxApplicationEntry } from './linux-application-entry'
 import { setPiExecutableOverride, cleanupPiChildTempDir } from './pi-rpc-manager'
@@ -35,6 +36,7 @@ import { CLEAN_EXIT_REASON, crashRecoveryAction } from './renderer-crash-recover
 import { RENDERER_LOG_SCOPE } from './renderer-error-log'
 import { PI_DESKTOP_PRODUCT_NAME } from '../shared/product-name'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
+import { registerSshWindows } from './ssh-window'
 import { VOICE_PROTOCOL_SCHEME, handleVoiceProtocolRequest } from './voice-protocol'
 import { getVoiceModelsDir } from './voice-model-store'
 import { applyVoiceGpuSwitches, readVoiceDeviceSync } from './voice-gpu-switches'
@@ -44,6 +46,7 @@ import { disableCwdExecutableSearch } from './windows-exe-search'
 import { WINDOW_BACKGROUND_COLOR } from './window-appearance'
 import { configureSessionClaims, SESSION_CLAIMS_DIR_NAME } from './session-claims'
 import { destroyQuickChatWindow, getQuickChatWindow, hideQuickChatWindow, isQuickChatOpenRequested, setQuickChatQuittingHandler, toggleQuickChatWindow } from './quick-chat-window'
+import { watchWindowZoomKeys } from './window-zoom'
 
 // First, before anything spawns: Windows must never run a program from the
 // working directory (usually the workspace) when it is started by bare name.
@@ -342,6 +345,7 @@ function createMainWindow(): BrowserWindow {
   // only the visible bar is hidden. autoHideMenuBar is left off so Alt won't
   // reveal it.
   window.setMenuBarVisibility(false)
+  watchWindowZoomKeys(window.webContents)
 
   // The renderer's <title> replaces the window title; keep the instance label.
   if (windowHints.titleLabel) {
@@ -643,7 +647,7 @@ app.whenReady().then(async () => {
   }
 
   // Initialize workspace manager
-  workspaceManager = new WorkspaceManager()
+  workspaceManager = new WorkspaceManager(undefined, (targetPath) => shell.trashItem(targetPath))
   await workspaceManager.initialize()
 
   // Honor PI_DESKTOP_WORKSPACE if set: switch to (or create) the named workspace.
@@ -672,6 +676,7 @@ app.whenReady().then(async () => {
   // The agent runs under the profile OMP_PROFILE or a `--profile` in the
   // default args selects, and the app reads that profile's files.
   applyOmpLaunchArgs(settings.defaultArgs)
+  setRoleDefaults(settings.ompModelRoles)
 
   // Before the menu, window, and tray exist, so they are built in the saved language.
   applyLanguageSetting(settings.language)
@@ -688,6 +693,7 @@ app.whenReady().then(async () => {
   // lazy closure — mainWindow is created later and the notification wiring
   // only dereferences it at event time. showMainWindow recreates the window
   // when a notification is clicked after a full close (macOS).
+  registerSshWindows(() => mainWindow, PRELOAD_PATH, DEV_SERVER_URL || RENDERER_INDEX_URL)
   ipcRegistration = registerIpcHandlers(workspaceManager, {
     getWindow: () => mainWindow,
     showWindow: showMainWindow,

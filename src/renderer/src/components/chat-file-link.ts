@@ -1,11 +1,11 @@
 import { sidePanelHidesPreview, useAppStore, type PreviewTarget } from '../store'
-import { workspaceRelativePath } from '../utils/workspace-path'
-import { isAbsolutePath, isImagePath, parseFileReference } from '../utils/file-reference'
+import { joinWorkspacePath, workspaceRelativePath } from '../utils/workspace-path'
+import { isAbsolutePath, isImagePath, parseFileReference, pickReferencedFile, toForwardSlashes } from '../utils/file-reference'
 
 /** An absolute path relative to the active workspace root; null outside it or with no workspace. */
 function activeWorkspaceRelativePath(absolutePath: string): string | null {
   const root = useAppStore.getState().activeWorkspace?.path
-  return root ? workspaceRelativePath(root, absolutePath) : null
+  return root && !absolutePath.split('/').includes('..') ? workspaceRelativePath(root, absolutePath) : null
 }
 
 /**
@@ -40,36 +40,43 @@ export async function openFilePreview(file: Omit<PreviewTarget, 'kind'>): Promis
   return true
 }
 
-function normalize(path: string): string {
-  return path.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase()
+/** True when an absolute path names a file that exists (not a folder). */
+async function isExistingFile(absolutePath: string): Promise<boolean> {
+  const kind = await window.piDesktop.system.pathKind(absolutePath)
+  return kind.exists && !kind.isDirectory
 }
 
 /**
  * The file inline-code text refers to. Absolute paths count only inside the
- * active workspace (the code editor reads paths there; the HTML preview loads
- * via file:// so it works regardless), with the basename as relativePath so
- * the header stays readable and language/preview detection still works.
- * Relative names are resolved by searching the workspace on basename. Null
- * when nothing resolves.
+ * active workspace and only when the file exists (the code editor reads paths
+ * there; the HTML preview loads via file:// so it works regardless), with the
+ * basename as relativePath so the header stays readable and language/preview
+ * detection still works. Check the exact relative path before searching:
+ * generated files in dist, build and out are deliberately absent from search.
  */
 export async function resolveChatFileTarget(text: string): Promise<Omit<PreviewTarget, 'kind'> | null> {
   const original = text.trim()
-  const raw = original.replace(/\\/g, '/').replace(/^\.\//, '')
+  const raw = toForwardSlashes(original)
   const base = raw.split('/').pop() ?? raw
   if (!base) return null
 
   try {
+    const workspace = useAppStore.getState().activeWorkspace
+    if (!workspace || raw.split('/').includes('..')) return null
     if (isAbsolutePath(raw)) {
-      return activeWorkspaceRelativePath(raw) === null ? null : { name: base, path: original, relativePath: base }
+      if (activeWorkspaceRelativePath(raw) === null || !(await isExistingFile(original))) return null
+      if (workspace.id !== useAppStore.getState().activeWorkspace?.id) return null
+      return { name: base, path: original, relativePath: base }
     }
 
-    const results = await window.piDesktop.files.search(base)
-    const wanted = normalize(raw)
-    const match =
-      results.find((r) => normalize(r.relativePath) === wanted) ??
-      results.find((r) => normalize(r.relativePath).endsWith('/' + wanted)) ??
-      results.find((r) => r.name.toLowerCase() === base.toLowerCase()) ??
-      results[0]
+    if (raw.includes(':')) return null
+    const path = joinWorkspacePath(workspace.path, raw)
+    const exists = await isExistingFile(path)
+    if (workspace.id !== useAppStore.getState().activeWorkspace?.id) return null
+    if (exists) return { name: base, path, relativePath: raw }
+
+    const match = pickReferencedFile(await window.piDesktop.files.search(base), raw)
+    if (workspace.id !== useAppStore.getState().activeWorkspace?.id) return null
     return match ? { name: match.name, path: match.path, relativePath: match.relativePath } : null
   } catch {
     // File service unavailable or no active workspace.
@@ -84,7 +91,7 @@ export async function resolveChatFileTarget(text: string): Promise<Omit<PreviewT
  */
 export async function resolveChatFileAbsolutePath(text: string): Promise<string | null> {
   const original = text.trim()
-  if (isAbsolutePath(original.replace(/\\/g, '/'))) return original
+  if (isAbsolutePath(toForwardSlashes(original))) return original
   return (await resolveChatFileTarget(original))?.path ?? null
 }
 
@@ -94,16 +101,26 @@ export async function resolveChatFileAbsolutePath(text: string): Promise<string 
  */
 export async function resolveChatFileRelativePath(text: string): Promise<string | null> {
   const original = text.trim()
-  const normalized = original.replace(/\\/g, '/')
+  const normalized = toForwardSlashes(original)
   if (isAbsolutePath(normalized)) return activeWorkspaceRelativePath(normalized)
   return (await resolveChatFileTarget(original))?.relativePath ?? null
 }
 
 /**
- * Open the file referenced by inline-code text. Images open in the image viewer
- * pane; other files open in the code editor. No-op if nothing resolves.
+ * What a click on a chat file link did. `unresolved` means the text looked
+ * like a project file but nothing matched it; the caller then treats the click
+ * like it would on any other inline code.
  */
-export async function openFileFromChat(text: string): Promise<void> {
+export type ChatFileOpenOutcome = 'opened' | 'declined' | 'unresolved'
+
+/**
+ * Open the file referenced by inline-code text. Images open in the image viewer
+ * pane; other files open in the code editor. Returns the outcome instead of
+ * staying silent: a click that matched nothing must not look like a click that
+ * opened a file.
+ */
+export async function openFileFromChat(text: string): Promise<ChatFileOpenOutcome> {
   const target = await resolveChatFileTarget(text)
-  if (target) await openFilePreview(target)
+  if (!target) return 'unresolved'
+  return (await openFilePreview(target)) ? 'opened' : 'declined'
 }

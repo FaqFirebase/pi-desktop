@@ -3,7 +3,7 @@
 // module applies them. index.ts calls hardenBrowserPaneSession once at start
 // and watchBrowserPaneGuest for every guest of the partition.
 
-import { session, type Input, type WebContents } from 'electron'
+import { session, type WebContents } from 'electron'
 import { BROWSER_PANE_PARTITION } from '../shared/preview-partitions'
 import {
   browserPaneKeyAction,
@@ -12,12 +12,11 @@ import {
   type BrowserPaneGuestSignal,
 } from '../shared/browser-pane'
 import { IPC_CHANNELS } from '../shared/ipc-contracts'
-import type { ShortcutKeyEvent } from '../shared/keyboard-shortcuts'
 import { browserPanePopupAction, isBlockedBrowserPaneRequest } from './browser-pane-guest'
+import { KEY_DOWN_INPUT_TYPE, shortcutKeyEvent } from './shortcut-input'
 
 // Input events that count as the user acting in the page (see browserPanePopupAction).
 const USER_INPUT_EVENT_TYPES: ReadonlySet<string> = new Set(['mouseDown', 'rawKeyDown', 'keyDown'])
-const KEY_DOWN_INPUT_TYPE = 'keyDown'
 
 function browserPaneSession(): Electron.Session {
   return session.fromPartition(BROWSER_PANE_PARTITION)
@@ -51,18 +50,6 @@ export function hardenBrowserPaneSession(): void {
 /** True when `contents` is a Browser pane guest (its session is the pane's partition). */
 export function isBrowserPaneGuest(contents: WebContents): boolean {
   return contents.session === browserPaneSession()
-}
-
-function shortcutKeyEvent(input: Input): ShortcutKeyEvent {
-  return {
-    key: input.key,
-    code: input.code,
-    ctrlKey: input.control,
-    metaKey: input.meta,
-    altKey: input.alt,
-    shiftKey: input.shift,
-    isComposing: input.isComposing,
-  }
 }
 
 /**
